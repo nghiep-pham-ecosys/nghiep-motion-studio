@@ -1,0 +1,14 @@
+# A copy of the one lab-to-prod work ledger entry (content/work.yaml) that the post names, so the sample builds
+# without the lab-to-prod checkout. The ledger in lab-to-prod stays the source of truth. The post folder next to
+# this file is a copy of lab-to-prod content/2026-W49/2026-12-02-sim-p4 at commit e96530b (x.md and the short.*
+# files left out), plus antoine.py (src/process_sim_lab/antoine.py) and test_antoine.py (tests/test_antoine.py) of
+# process-sim-lab at the merge commit of PR #8 (01c6c10ca898bfd91a79606822abd0d2ddd27034, MIT licence), unchanged,
+# so the explainer can show the range check and the boiling-point test themselves.
+entries:
+  - id: psl-antoine-lmtd
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/8
+    merged: 2026-11-17
+    what: >-
+      Antoine vapour pressure for 3 components with NIST WebBook constants and valid ranges, and a
+      counter-current heat exchanger sized from the LMTD (A = Q / (U LMTD)).
