@@ -31,6 +31,7 @@ from motion_studio.subtitles import (  # noqa: E402
     Word,
     activity,
     align_lines,
+    anchor,
     burn_cmd,
     cues_from_lines,
     drift,
@@ -192,6 +193,18 @@ class MatchDriftAlignTest(unittest.TestCase):
     def test_first_and_last_words_are_matched(self):
         heard = words((0.5, 0.8, " Hello"), (0.8, 1.0, " there."), (2.0, 2.3, " General"), (2.3, 2.7, " Example"))
         self.assertEqual(match_words(["Hello there.", "General Acme"], heard), [(0, 1), (2, None)])
+
+    def test_anchor_skips_a_dropped_leading_word(self):
+        # Whisper dropped "the" of a short line; the same line is said again 1.5 s later in full.
+        cue = Cue(10.0, 11.0, "the valid range")
+        heard = words((10.05, 10.4, "valid"), (10.4, 10.8, "range"),
+                      (11.5, 11.6, "the"), (11.6, 11.9, "valid"), (11.9, 12.3, "range"))
+        self.assertEqual(anchor(cue, heard), 0)
+
+    def test_anchor_prefers_the_full_line_when_heard(self):
+        cue = Cue(10.0, 11.0, "the valid range")
+        heard = words((10.0, 10.1, "the"), (10.1, 10.4, "valid"), (10.4, 10.8, "range"))
+        self.assertEqual(anchor(cue, heard), 0)
 
     def test_drift_gate(self):
         cues = [Cue(0.5, 1.0, "one two"), Cue(2.0, 3.0, "three four"), Cue(4.0, 5.0, "five six"), Cue(6.0, 7.0, "seven")]

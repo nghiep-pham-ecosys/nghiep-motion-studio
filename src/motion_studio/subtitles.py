@@ -49,6 +49,7 @@ DRIFT_WINDOW_S = 60.0  # cues matched together (see local_matches)
 DRIFT_MARGIN_S = 10.0  # how far from its cues a recognised word may lie and still match
 RECHECK_S = 1.0  # a first word matched further than this from its cue is looked up again near the cue (anchor)
 ANCHOR_REACH_S = 3.0  # how far from the cue start that lookup searches; further off counts as unmatched
+DROPPABLE_LEADS = frozenset({"the", "to", "a", "an", "of", "and", "in", "on"})  # leading words Whisper drops from short lines
 CUE_GAP_S = 0.04
 
 
@@ -450,23 +451,31 @@ def local_matches(cues: list[Cue], words: list[Word], window_s: float = DRIFT_WI
 def anchor(cue: Cue, words: list[Word], reach_s: float = ANCHOR_REACH_S) -> int | None:
     """The recognised word within ``reach_s`` of the cue start that best starts the cue's text, or None.
 
-    A candidate equals the cue's first word; it scores one more for each of the next three words that also
-    match, and the closest of the best wins. Used when the sequence match put a cue's first word on the same
+    A candidate equals the cue's first word and scores 2 when one of the next three words heard also matches, else 1; the
+    closest of the best wins, so the same line said again a few seconds away does not beat the cue's own line. Used when the sequence match put a cue's first word on the same
     word said elsewhere ("It", "and" or a repeated sentence a few seconds away).
+
+    Whisper often drops a short leading function word ("the", "to", "a") of a short line. When the cue starts with
+    one, a word equal to the cue's second word is also a candidate, scored on the words after it, so the cue still
+    anchors on its own line instead of on the same line said again nearby.
     """
     toks = [t for t in (normalise(w) for w in cue.text.split()) if t]
     if not toks:
         return None
     heard = [normalise(w.text) for w in words]
+    starts = [0]
+    if len(toks) > 1 and toks[0] in DROPPABLE_LEADS:
+        starts.append(1)
     best: tuple[tuple[int, float], int] | None = None
-    for k, w in enumerate(words):
-        if abs(w.start_s - cue.start_s) > reach_s or heard[k] != toks[0]:
-            continue
-        following = [h for h in heard[k + 1:k + 8] if h][:3]
-        score = 1 + sum(1 for a, b in zip(toks[1:4], following) if a == b)
-        key = (score, -abs(w.start_s - cue.start_s))
-        if best is None or key > best[0]:
-            best = (key, k)
+    for s in starts:
+        for k, w in enumerate(words):
+            if abs(w.start_s - cue.start_s) > reach_s or heard[k] != toks[s]:
+                continue
+            following = [h for h in heard[k + 1:k + 8] if h][:3]
+            score = 1 + sum(1 for a, b in zip(toks[s + 1:s + 4], following) if a == b)
+            key = (min(score, 2), -abs(w.start_s - cue.start_s))
+            if best is None or key > best[0]:
+                best = (key, k)
     return best[1] if best else None
 
 
