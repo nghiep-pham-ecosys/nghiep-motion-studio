@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-01
-Narration: 8fd4c7380bbc
+Narration: 3f39151a38c4
 
 DRAFT for Nghiep's review: nothing below is ticked yet, so the gate's fact-check fails until a person checks each
 claim, ticks it and writes their name after `Reviewed-by:`. What the video states as fact: the meaning of each word
@@ -24,5 +24,5 @@ part (e) (the navigation-apps essay) was written for this video on the day's spe
 - [ ] The REP-105 frame tree map -> odom -> base_link, with each frame having one parent - source: https://github.com/ros-infrastructure/rep/blob/master/rep-0105.rst
 - [ ] The story's numbers (odom 2.0 m along x of map, base_link at (1, 0) turned 90 degrees left, the sensor 0.2 m ahead; root first (3.0, 0.2), reversed (1.2, 2.0), 2.55 m apart; the lesson's test agrees with tf2 within 1e-6) are the author's own results - source: the post "Where is the sensor? Frame order in tf2", its script frames.py and frames.expected, and test_frames.py of physic-ai-for-everyone at https://github.com/nghiep-pham-ecosys/physic-ai-for-everyone/commit/95922da34a15529a6e13ff145aeb513e75d65e24
 - [ ] IELTS Speaking Part 2: one minute to prepare with a cue card, then up to two minutes of speaking - source: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-speaking
-- [ ] IELTS Writing Task 2: an essay of at least 250 words in about 40 minutes (the sample has 258 words) - source: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-writing
+- [ ] IELTS Writing Task 2: an essay of at least 250 words in about 40 minutes (the sample has 269 words) - source: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-writing
 - [ ] The four writing criteria named on screen (task response, coherence and cohesion, lexical resource, grammatical range and accuracy) - source: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-writing
