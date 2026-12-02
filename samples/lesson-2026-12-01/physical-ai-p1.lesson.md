@@ -48,7 +48,7 @@ Câu hỏi: *"Can you walk us through a short demo of what you are building?"* K
 >
 > **Demo:** here I compose the three matrices by hand. Root first, the sensor lands at three point zero, zero point two. Now I swap the order... one point two, two point zero. Same numbers, wrong place, no error.
 >
-> **Takeaway:** the lesson's test checks my hand result against tf2 within one in a million, and the naming rule catches the mistake before the test does.
+> **Takeaway:** the lesson's test checks my hand result against tf2 within one in a million. The naming rule catches the mistake before the test does.
 
 Câu follow-up nên chuẩn bị: *"Why does each frame have only one parent?"* → gợi ý: vì các frame là một cây: từ gốc map tới mỗi frame chỉ có đúng một đường, nên tf2 ghép các phép biến đổi dọc đường đó và ra một kết quả duy nhất; nếu một frame có hai parent thì vị trí của nó không còn xác định.
 
@@ -68,13 +68,13 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài t
 
 *Describe a time when you got lost. You should say: where you were, why you got lost, what you did, and how you felt about it.*
 
-> I'd like to talk about the first time I visited a large industrial site as a young engineer.
+> I'd like to talk about the first time I visited a large industrial site. I was a young engineer then.
 >
-> The site had dozens of identical buildings, and the map I'd been given used a different orientation from the one I expected, so north on the map wasn't the direction I thought it was.
+> The site had dozens of identical buildings. The map I'd been given used a different orientation from the one I expected. So north on the map wasn't the direction I thought it was.
 >
 > I walked confidently for ten minutes in completely the wrong direction. In the end, I asked a security guard, who turned the map round for me and laughed.
 >
-> I felt embarrassed at the time, but it taught me something I still use today: before trusting any map, check which way it is facing.
+> I felt embarrassed at the time, but it taught me something. I still use it today: before trusting any map, check which way it is facing.
 
 **Part 3** (thảo luận, trả lời 4–5 câu)
 
@@ -83,19 +83,19 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài t
 
 **Từ/cụm band 7:** landmarks rather than distances · a different orientation · walked confidently · in completely the wrong direction · it taught me something · to some extent · building a picture in our heads · a trade-off rather than a loss.
 
-### (e) IELTS Writing Task 2 — bài mẫu band 7 (~260 từ, 40 phút)
+### (e) IELTS Writing Task 2 — bài mẫu band 7 (~270 từ, 40 phút)
 
 *Đề:* **Some people think that relying on navigation apps makes people worse at finding their own way. Others believe these apps have made travel easier and safer. Discuss both views and give your own opinion.**
 
-> Navigation apps have changed the way most people move around cities. While some argue that relying on them weakens our ability to find our own way, others believe they have made travel easier and safer. In my view, both claims are true, but the benefits outweigh the costs as long as people keep some basic skills.
+> Navigation apps have changed the way most people move around cities. Some argue that relying on them weakens our ability to find our own way. Others believe they have made travel easier and safer. In my view, both claims are true, but the benefits outweigh the costs. This is true as long as people keep some basic skills.
 >
-> Those who worry about these apps have a reasonable point. When a phone announces every turn, travellers no longer need to notice street names or landmarks, so they never build a mental picture of the area. As a result, if the battery dies or the signal is lost, they may have no idea where they are. A driver who has always followed spoken directions, for example, may struggle to find a familiar road without them.
+> Those who worry about these apps have a reasonable point. Today, a phone announces every turn. Travellers no longer need to notice street names or landmarks. As a result, they never build a mental picture of the area. If the battery dies or the signal is lost, they may have no idea where they are. Take, for example, a driver who has always followed spoken directions. Without them, that driver may struggle to find a familiar road.
 >
-> On the other hand, these apps solve real problems. They help visitors reach unfamiliar places without stopping to ask for help, and they can warn drivers about traffic jams or closed roads. For people with a poor sense of direction, this removes a great deal of stress. Moreover, sharing a live location allows friends or family to know where someone is, which makes travelling alone safer.
+> On the other hand, these apps solve real problems. They help visitors reach unfamiliar places without stopping to ask for help. They can also warn drivers about traffic jams or closed roads. For people with a poor sense of direction, this removes a great deal of stress. Moreover, people can share a live location with friends or family. They can see where someone is, which makes travelling alone safer.
 >
-> Personally, I believe the solution is not to give up the technology but to use it more actively. Checking the route on a map before leaving, rather than simply following the voice, keeps our own sense of direction working.
+> Personally, I believe the solution is not to give up the technology. The answer is to use it more actively. Check the route on a map before leaving, rather than simply following the voice. This keeps our own sense of direction working.
 >
-> In conclusion, navigation apps make travel easier, but users should still understand where they are going rather than trusting the screen blindly.
+> In conclusion, navigation apps make travel easier. But users should still understand where they are going. They should never trust the screen blindly.
 
 **Vì sao band 7 (để học theo):**
 
