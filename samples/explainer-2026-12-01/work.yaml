@@ -1,0 +1,15 @@
+# A copy of the one lab-to-prod work ledger entry (content/work.yaml) that the post names, so the sample builds
+# without the lab-to-prod checkout. The ledger in lab-to-prod stays the source of truth. The post folder next to
+# this file is a copy of lab-to-prod content/2026-W49/2026-12-01-physical-ai-p1 at commit e96530b (x.md and
+# linkedin.pdf left out), plus five files of physic-ai-for-everyone at the commit the entry names
+# (95922da34a15529a6e13ff145aeb513e75d65e24, Apache License 2.0, headers kept), unchanged, so the explainer can show
+# the lesson's code: pai_basics/rigid2d.py, pai_basics/circle_broadcaster.py, launch/frames.launch.py,
+# test/test_rigid2d.py and test/test_frames.py (all under ros2_ws/src/pai_basics/).
+entries:
+  - id: pai-tf2-frames
+    repo: physic-ai-for-everyone
+    ref: https://github.com/nghiep-pham-ecosys/physic-ai-for-everyone/commit/95922da34a15529a6e13ff145aeb513e75d65e24
+    merged: 2026-11-16
+    what: >-
+      A ROS 2 lesson on coordinate frames and tf2: a frame broadcaster, a 2D rigid transform helper
+      with tests, exercises and an English and Vietnamese lesson page.
