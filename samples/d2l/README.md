@@ -80,4 +80,5 @@ MOTION_STUDIO_REF_WAV=/path/to/own-voice.wav just explainer ../d2l-notes/units/u
 ```
 
 The reference clip is read in place and never copied into the repo or the job. The fact check of each video is a
-draft until a person ticks every claim (see "Explainer" in [docs/spec.md](../../docs/spec.md)).
+draft until a person ticks every claim (see "Explainer" in [docs/spec.md](../../docs/spec.md)). The builder reads `host.png` from the notes folder, so
+`d2l-notes/units/unit-NN/` keeps a copy of it.

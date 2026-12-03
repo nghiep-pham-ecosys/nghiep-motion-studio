@@ -506,10 +506,14 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(panels, {"code", "output", "chart", "points", "flow", "image"})
 
     def test_d2l_unit_1_in_both_languages(self) -> None:
+        # The notes live in the private d2l-notes repo, cloned next to this one; CI has only the talk files.
         folder = ROOT / "samples" / "d2l" / "unit-01"
+        notes = ROOT.parent / "d2l-notes" / "units" / "unit-01"
+        if not (notes / "notes.en.md").is_file():
+            self.skipTest("the d2l notes are in the private d2l-notes repo, not cloned here")
         for lang in ("en", "vi"):
             with self.subTest(lang=lang):
-                src, t = E.load_source(folder / f"notes.{lang}.md"), E.load_talk(folder / f"{lang}.talk.md")
+                src, t = E.load_source(notes / f"notes.{lang}.md"), E.load_talk(folder / f"{lang}.talk.md")
                 built = E.build_scenes(src, t, None)
                 self.assertEqual((E.job_name(src, t), built.doc["languages"]), (f"{lang}-d2l-u01", [lang]))
                 self.assertGreaterEqual(sum(1 for s in built.doc["scenes"] if "chapter" in s), 6)
