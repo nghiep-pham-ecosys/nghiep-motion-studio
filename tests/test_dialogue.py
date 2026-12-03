@@ -142,6 +142,9 @@ class TextTests(unittest.TestCase):
                          [(("post", False), ("s", True), (",", False)), (("judge", False),), (("LLM", True),),
                           (("judge", True),)])
 
+    def test_a_lone_star_is_the_multiplication_operator(self) -> None:
+        self.assertEqual(D.rich("A * B, *x*"), [(("A", False),), (("*", False),), (("B,", False),), (("x", False),)])
+
     def test_wrap_keeps_lines_inside_the_width(self) -> None:
         words = D.rich("one two three four five six seven eight nine ten " * 3)
         for line in D.wrap_rich(words, 40, 400):

@@ -383,7 +383,7 @@ def inset_filter(focus: tuple[float, float], side_px: int) -> str:
 
 class CardAdapter(Adapter):
     kind = KIND
-    version = "1"
+    version = "2"  # 2: a lone * in points and captions is drawn (the multiplication operator)
     paced = False  # narration + tail, like the dialogue kinds
     reads_run = True
 

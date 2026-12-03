@@ -370,6 +370,112 @@ class WriteSourceTests(Fixture):
                       E.draft_talk(E.load_source(path)))
 
 
+NOTES = """---
+series: example
+title: "Example Co notes, unit 1"
+date: 2026-11-30
+credit: "Based on the Example Co handbook, CC BY-SA 4.0"
+link: "Handbook: https://example.com/handbook"
+playlist: example-en
+playlist_title: "Example Co, unit by unit"
+---
+
+# Example Co notes, unit 1
+
+A tensor of 12 numbers, 0 to 11, reshaped to 3 rows of 4.
+"""
+
+RUN = ">>> x = arange(12)\n>>> x.sum()\n66\n"
+
+NARRATED = """Job: en-example-u01
+Lang: {lang}
+Narrator: Example Host | host.png
+
+## The tensor
+[code run/cells.txt 1-3 | Sum of 0 to 11]
+Host: We count 12 numbers. Their sum is 66.
+[points Shape | 3 rows of 4]
+Host: Then 3 rows of 4.
+"""
+
+
+class NarratedTests(unittest.TestCase):
+    """Study notes and a talk read by the owner's clone, in English or Vietnamese."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.unit = self.base / "unit-01"
+        (self.unit / "run").mkdir(parents=True)
+        (self.unit / "notes.md").write_text(NOTES, encoding="utf-8")
+        (self.unit / "run" / "cells.txt").write_text(RUN, encoding="utf-8")
+        (self.unit / "host.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def talk(self, text: str) -> Path:
+        path = self.unit / "u.talk.md"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_notes_source_reads_front_matter_and_files_below(self) -> None:
+        src = E.load_source(self.unit / "notes.md")
+        self.assertEqual((src.kind, src.title, src.date), ("notes", "Example Co notes, unit 1", "2026-11-30"))
+        self.assertEqual(sorted(src.texts), ["notes.md", "run/cells.txt"])
+
+    def test_vietnamese_talk_is_read_by_the_clone(self) -> None:
+        written = E.write_source(self.unit / "notes.md", self.talk(NARRATED.format(lang="vi")), self.base / "out")
+        self.assertEqual(written.job, "en-example-u01")
+        doc = json.loads(written.scenes.read_text(encoding="utf-8"))
+        self.assertEqual(doc["languages"], ["vi"])
+        self.assertNotIn("speakers", doc)
+        self.assertEqual(len(doc["scenes"]), 3)
+        for scene in doc["scenes"]:
+            self.assertNotIn("speaker", scene)
+            self.assertEqual(list(scene["narration"]), ["vi"])
+            v = scene["visual"]
+            self.assertEqual((v["kind"], v["image"], v["name"]), ("card", "media/host.png", "Example Host"))
+            self.assertEqual((v["label"], v["badge"]), ("Giọng AI", "Làm bằng AI"))
+        self.assertEqual(doc["scenes"][0]["chapter"], {"vi": "The tensor"})
+        self.assertTrue((self.base / "out" / "media" / "host.png").is_file())
+        from_dict(doc, self.base / "out")
+        topic = json.loads(written.topic.read_text(encoding="utf-8"))
+        self.assertEqual((topic["languages"], topic["cast"], topic["playlist"]),
+                         (["vi"], {"vi": {"preset": "host"}}, "example-en"))
+        self.assertEqual(load_topic(written.topic).job, "en-example-u01")
+        voices = json.loads((self.base / "out" / "voices.json").read_text(encoding="utf-8"))
+        repo = json.loads((ROOT / "voices.json").read_text(encoding="utf-8"))
+        self.assertEqual(voices["narrator"], repo["narrator"])  # the clone, as the repository names it
+        self.assertEqual(voices["playlists"]["presets"]["example-en"]["title"], "Example Co, unit by unit")
+        self.assertIn("study notes notes.md", (self.base / "out" / "factcheck.md").read_text(encoding="utf-8"))
+
+    def test_description_has_the_credit_and_the_clone_disclosure(self) -> None:
+        src = E.load_source(self.unit / "notes.md")
+        text = E.description_intro(src, "en", narrated=True)
+        self.assertIn("Based on the Example Co handbook, CC BY-SA 4.0", text)
+        self.assertIn("clone of the presenter's own voice", text)
+        self.assertIn("giọng AI nhân bản", E.description_intro(src, "vi", narrated=True))
+
+    def test_narrated_talks_refuse_mixing_bare_lines_and_numbers_without_source(self) -> None:
+        notes = self.unit / "notes.md"
+        bad = {
+            "a narrated talk has only 'Host:' lines": NARRATED.format(lang="en") + "Lan: Hello.\n",
+            "shows a panel on every line": NARRATED.format(lang="en") + "[still]\nHost: Hello.\n",
+            "need the header 'Narrator": "## A\n[points P | x]\nHost: Hello.\n",
+            "Lan and Minh speak English only": "Lang: vi\n## A\nLan: Xin chào.\n",
+            "Lang is one of": "Lang: fr\n## A\nLan: Hello.\n",
+        }
+        for message, text in bad.items():
+            with self.subTest(message=message), self.assertRaisesRegex(E.ExplainerError, message):
+                E.write_source(notes, self.talk(text), self.base / "out")
+        with self.assertRaisesRegex(E.ExplainerError, "no source"):
+            E.write_source(notes, self.talk(NARRATED.format(lang="en").replace("is 66", "is 67")), self.base / "out")
+        with self.assertRaisesRegex(E.ExplainerError, "names its Job"):
+            E.write_source(notes, self.talk(NARRATED.format(lang="en").replace("Job: en-example-u01\n", "")),
+                           self.base / "out")
+
+
 class PilotTests(unittest.TestCase):
     """The committed pilots build: every number of their talks has a source (fake library, so no GPU images)."""
 
@@ -398,6 +504,19 @@ class PilotTests(unittest.TestCase):
         doc = self.check(folder / "2026-11-27-ai-eng-p4", folder / "ai-eng-p4.talk.md", "en-2026-11-27-ai-eng-p4-explainer")
         panels = {s["visual"]["panel"]["type"] for s in doc["scenes"] if s["visual"]["kind"] == "card"}
         self.assertEqual(panels, {"code", "output", "chart", "points", "flow", "image"})
+
+    def test_d2l_unit_1_in_both_languages(self) -> None:
+        # The notes live in the private d2l-notes repo, cloned next to this one; CI has only the talk files.
+        folder = ROOT / "samples" / "d2l" / "unit-01"
+        notes = ROOT.parent / "d2l-notes" / "units" / "unit-01"
+        if not (notes / "notes.en.md").is_file():
+            self.skipTest("the d2l notes are in the private d2l-notes repo, not cloned here")
+        for lang in ("en", "vi"):
+            with self.subTest(lang=lang):
+                src, t = E.load_source(notes / f"notes.{lang}.md"), E.load_talk(folder / f"{lang}.talk.md")
+                built = E.build_scenes(src, t, None)
+                self.assertEqual((E.job_name(src, t), built.doc["languages"]), (f"{lang}-d2l-u01", [lang]))
+                self.assertGreaterEqual(sum(1 for s in built.doc["scenes"] if "chapter" in s), 6)
 
     def test_lesson_pilot(self) -> None:
         folder = ROOT / "samples" / "specialty-2026-11-27"

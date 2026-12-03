@@ -588,6 +588,17 @@ and specialty videos; `src/motion_studio/explainer.py`.
 - **Job.** `en-<post folder>-explainer` (a lesson: `en-<date>-<file>-explainer`, or `Job:` in the talk); gate
   window 480-900 s; 2 Shorts; playlist preset `lab-to-prod-ai-engineering` ("Lab to Prod — AI engineering in
   practice") or `study-notes-explained` for lessons, written into the job's `voices.json`.
+- **Narrated, in English or Vietnamese (issue 56).** A third source type, *study notes*: a Markdown file whose
+  front matter names a `series` (with `title`, `date`, optional `credit`, `link`, `licence`, `summary` and the
+  `playlist`, `playlist_title`, `playlist_description` of the series), next to the code and run outputs it explains
+  (`*.txt`, `*.py`, `*.expected`, `*.csv` in its folder and below: the places a number may come from). Its talk names
+  its `Job:` (any lower-case name, e.g. `en-d2l-u01`), `Lang: en` or `Lang: vi` and `Narrator: NAME | STILL`, and
+  every line is a `Host:` line with a panel. The scenes name no speaker, so the job's narrator reads them: the
+  `host` preset casts the owner's clone (`clone-en` `clone-standard` for English, `clone` for Vietnamese, as in
+  `voices.json`); without the reference clip the run stops (there is no guest line to fall back on). The inset shows
+  `STILL` with `NAME`; the chips are "AI voice" / "Made with AI" or "Giọng AI" / "Làm bằng AI". The description
+  starts with the notes' summary, credit, link and licence and the clone disclosure in the talk's language, and is
+  written as `<job>.<lang>.description.txt`. Example: the d2l series, `samples/d2l/`.
 
 **Pilots (2026-11-27).** `en-2026-11-27-ai-eng-p4-explainer` from the lab-to-prod post folder: 189 scenes (127
 cards, 62 illustrated), 7 chapters, 685.7 s; voice 28 s, visuals 434 s, render 252 s, subtitles 23 s. Gate (window
