@@ -457,6 +457,18 @@ class NarratedTests(unittest.TestCase):
         self.assertIn("clone of the presenter's own voice", text)
         self.assertIn("giọng AI nhân bản", E.description_intro(src, "vi", narrated=True))
 
+    def test_a_narrated_description_has_one_ai_paragraph(self) -> None:
+        from motion_studio.publish import AI_NOTE, describe
+
+        src = E.load_source(self.unit / "notes.md")
+        for lang in ("en", "vi"):
+            desc = describe(E.description_intro(src, lang, narrated=True), [(0, "Welcome"), (60, "Part 2")])
+            ai = [p for p in desc.split("\n\n") if p.startswith(("Made with AI", "Có dùng AI"))]
+            self.assertEqual(len(ai), 1, lang)
+            self.assertIn("made with ai", ai[0].lower())
+            self.assertNotIn(AI_NOTE, desc)
+            self.assertIn(AI_NOTE, describe(E.description_intro(src, lang), None))  # two characters: the note stays
+
     def test_narrated_talks_refuse_mixing_bare_lines_and_numbers_without_source(self) -> None:
         notes = self.unit / "notes.md"
         bad = {

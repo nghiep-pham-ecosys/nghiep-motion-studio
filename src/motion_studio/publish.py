@@ -63,6 +63,7 @@ PLAYLIST_PRIVACY = ("public", "unlisted", "private")
 REPO_VOICES = Path(__file__).resolve().parents[2] / "voices.json"  # the checkout's voices.json, when there is one
 AI_NOTE = ("Made with AI: the narration is a synthetic (text-to-speech) voice, the visuals are drawn by code or by "
            "an AI image model, and the script was drafted with AI assistance and fact-checked by me.")
+AI_PARAGRAPHS = ("Made with AI", "Có dùng AI")  # a text that brings its own AI paragraph gets no second one
 
 
 class PublishError(RuntimeError):
@@ -188,12 +189,14 @@ def chapters(scenes_doc: dict[str, Any], timeline: dict[str, Any], lang: str, ti
 
 
 def describe(text: str, marks: list[tuple[int, str]] | None, lang_title: str | None = None) -> str:
-    parts = [text.strip()]
+    text = text.strip()
+    parts = [text]
     if lang_title:
         parts.append(f"From the video \"{lang_title}\".")
     if marks:
         parts.append("Chapters\n" + "\n".join(f"{timestamp(t)} {name}" for t, name in marks))
-    parts.append(AI_NOTE)
+    if not any(p.strip().startswith(AI_PARAGRAPHS) for p in text.split("\n\n")):
+        parts.append(AI_NOTE)
     return "\n\n".join(p for p in parts if p)
 
 
