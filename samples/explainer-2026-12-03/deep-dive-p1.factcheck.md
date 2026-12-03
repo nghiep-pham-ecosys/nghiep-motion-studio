@@ -4,7 +4,7 @@ Reviewed-by:
 Date: 2026-12-05
 Narration: 4865284dadbc
 
-Source: the lab-to-prod post 2026-12-05-deep-dive-p1 (https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/2026-12-05-deep-dive-p1/) and its merged work.
+Source: the lab-to-prod post 2026-12-05-deep-dive-p1 (https://nghiep-pham-ecosys.github.io/lab-to-prod/posts/three-process-models-tested-against-closed-form-answers/) and its merged work.
 Check each claim against its source, then tick it. The builder found every number below in the file and
 line it names; check that the sentence uses it in the same sense.
 
