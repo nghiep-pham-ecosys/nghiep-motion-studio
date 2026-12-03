@@ -1,0 +1,30 @@
+# A copy of the three lab-to-prod work ledger entries (content/work.yaml) that the deep dive names, so the sample
+# builds without the lab-to-prod checkout. The ledger in lab-to-prod stays the source of truth. The folder next to
+# this file holds the deep dive as published on the blog (lab-to-prod blog/src/content/posts/
+# three-process-models-tested-against-closed-form-answers.md at commit e96530b, saved as post.md), its script
+# closed_form_mutations.py and closed_form_mutations.expected (content/2026-W49, same commit), and cstr.py, pfr.py,
+# flash.py (src/process_sim_lab/units/) and test_cstr.py, test_pfr.py, test_flash.py (tests/) of process-sim-lab at
+# the merge commit of PR #7 (370a2aa3693a70c75b411a6e2a9407558c1c44bf, MIT licence), unchanged, the checkout the
+# script runs against. A fresh run of the script on that checkout prints the .expected file unchanged (2026-12-03).
+entries:
+  - id: psl-cstr-skeleton
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/2
+    merged: 2026-11-13
+    what: >-
+      Week 1 skeleton: a Stream type and an isothermal CSTR for a first-order reaction A to B,
+      tested against the analytic conversion X = k tau / (1 + k tau) and a mole balance (8 tests).
+  - id: psl-pfr-mixer-splitter
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/6
+    merged: 2026-11-17
+    what: >-
+      An isothermal first-order PFR (X = 1 - exp(-k tau)), a mixer and a splitter, with 17 tests
+      on hand-derived values; 2000 CSTRs in series come within 2e-4 of the PFR.
+  - id: psl-flash-rachford-rice
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/7
+    merged: 2026-11-17
+    what: >-
+      An isothermal flash drum with given K-values: bubble and dew checks first, then bisection of
+      the Rachford-Rice equation on [0, 1], tested on cases with a known exact answer.

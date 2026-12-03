@@ -1,0 +1,5 @@
+agent, no cache:      $0.2400
+agent, 5m cache:      $0.0264  (89% less)
+bot, no cache:        $0.0800
+bot, 5m cache:        $0.1000  (25% more)
+bot, 1h cache:        $0.0352  (56% less)
