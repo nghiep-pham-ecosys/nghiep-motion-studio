@@ -242,10 +242,14 @@ RichWord = tuple[Segment, ...]
 
 def rich(text: str) -> list[RichWord]:
     """Words of ``text`` as bold/plain segments: ``**x**`` marks bold (accent colour), also inside a word
-    (``post**s**``); single ``*`` (italic in Markdown) is dropped."""
+    (``post**s**``); single ``*`` (italic in Markdown) is dropped, except a ``*`` that stands alone as a word, which is
+    the multiplication operator (``A * B``)."""
     words: list[RichWord] = []
     bold = False
     for token in text.split():
+        if token == "*":
+            words.append((("*", bold),))
+            continue
         segs: list[Segment] = []
         for k, piece in enumerate(token.split("**")):
             if k:

@@ -69,6 +69,10 @@ preset Kokoro voices) explain the problem, the method, the code that runs, the m
   work entries, or the lesson file); the build stops on one that does not. Code and output cards are copied from
   the files. The draft `factcheck.md` lists each number with the file and line it came from, unchecked, so the gate
   fails until a person checks it (save the reviewed one as `<talk>.factcheck.md` next to the talk file).
+- Study notes (a Markdown file with `series:` in its front matter, next to its code and run outputs) can be
+  **narrated** by the owner's clone instead, in English or Vietnamese: the talk sets `Lang: en|vi`,
+  `Narrator: NAME | STILL` and its `Job:`, and every `Host:` line shows a panel. Example: the d2l series in
+  [`samples/d2l/`](samples/d2l/README.md) (Dive into Deep Learning, CC BY-SA 4.0).
 - The job is `en-<post folder>-explainer` (or `Job:` in the talk file), the gate window 8-15 min, 2 Shorts, and the
   playlist "Lab to Prod — AI engineering in practice" (study lessons: "Study notes explained"). After the render it
   writes `<job>.en.description.txt` with the chapters, the post link and the work link.

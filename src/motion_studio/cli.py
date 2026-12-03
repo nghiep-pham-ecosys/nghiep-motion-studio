@@ -758,12 +758,15 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--dry-run", action="store_true", help="write the source, print the steps; run nothing")
     ls.set_defaults(func=_cmd_lesson)
 
-    ex = sub.add_parser("explainer", help="one lab-to-prod post folder (or one study lesson .md) and a talk file -> "
-                        "one 8-15 min explainer played by Lan and Minh with code, output and chart cards, and 2 Shorts "
-                        "(runs the video steps; the job name ends in -explainer)")
+    ex = sub.add_parser("explainer", help="one lab-to-prod post folder (or one study lesson .md, or study notes) and a "
+                        "talk file -> one 8-15 min explainer played by Lan and Minh (or narrated by the owner's clone "
+                        "in English or Vietnamese) with code, output and chart cards, and 2 Shorts (runs the video "
+                        "steps; the job name ends in -explainer, or is the Job: of a talk on study notes)")
     ex.add_argument("source", help="a lab-to-prod post folder (post.md, scripts, .expected, image.png; work.yaml at or "
-                    "above it) or a lesson file (# Lesson YYYY-MM-DD: ..., Concept, Worked example, Edge cases, Quiz)")
-    ex.add_argument("--talk", help="the talk file: '## section {place}', 'Lan:' and 'Minh:' lines and [directives]")
+                    "above it), a lesson file (# Lesson YYYY-MM-DD: ..., Concept, Worked example, Edge cases, Quiz) or "
+                    "study notes (a front matter with series:, title:, date:; code and run outputs next to them)")
+    ex.add_argument("--talk", help="the talk file: '## section {place}', 'Lan:' and 'Minh:' lines and [directives]; "
+                    "or 'Narrator: NAME | STILL', 'Lang: en|vi' and 'Host:' lines, each with a panel")
     ex.add_argument("--draft-talk", metavar="FILE", help="write a first talk from the source (TODO lines to fill) and stop")
     ex.add_argument("--out", help="folder for the generated topic, scenes and fact check (default: <work dir>/<job>/explainer)")
     ex.add_argument("--library", help="the image library folder (default: $MOTION_STUDIO_LIBRARY, else "

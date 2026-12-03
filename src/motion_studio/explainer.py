@@ -8,7 +8,11 @@ A *source* is either
   ``work:`` names in the nearest ``work.yaml`` (``content/work.yaml`` in lab-to-prod): what was merged, where, when;
 * or a **study lesson**: one Markdown file ``# Lesson YYYY-MM-DD: <title>`` with the sections ``## Concept``,
   ``## Worked example``, ``## Edge cases`` and ``## Quiz`` (numbered questions, each with an ``Answer:`` line).
-  Only concepts with self-written examples; never graded course code.
+  Only concepts with self-written examples; never graded course code;
+* or **study notes**: one Markdown file with a front matter that names a ``series`` (and ``title``, ``date``, optional
+  ``credit``, ``link``, ``licence`` and ``playlist``, ``playlist_title``, ``playlist_description``), next to the code
+  and run outputs it explains (``*.txt``, ``*.py``, ``*.expected``, ``*.csv`` in its folder and below), for example a
+  unit of the d2l series (``samples/d2l/``). Such a talk names its ``Job:``.
 
 The video is played by Lan (her) and Minh (him), the two original characters of the English lessons, with the same
 preset Kokoro voices (never the owner's clone). What they say is a *talk file* (Markdown) written for the day:
@@ -33,6 +37,10 @@ fit one subtitle cue. A ``[...]`` directive sets what the following lines show u
 ``image FILE``, ``chart TITLE | max N | note TEXT | LABEL = VALUE (TEXT) ...``, ``points TITLE | item ...``,
 ``flow TITLE | a -> b, c -> d`` (full-frame ``card`` scenes); ``card TITLE | line ...`` (a small card beside the
 speech bubble) and ``still`` (the bubble alone) keep the ``illustrated`` look. Any panel takes ``| source TEXT``.
+
+A *narrated* talk is read by the owner's cloned voice instead: the header ``Narrator: NAME | STILL`` (a picture next
+to the source for the inset) and ``Lang: en`` or ``Lang: vi``; every line starts with ``Host:`` and shows a panel. Its
+job casts the ``host`` preset, whose narrator is the clone (``clone-en`` for English, ``clone`` for Vietnamese).
 
 Every number in the voice and on a panel (not code or output lines, which are the files themselves) must occur in
 the source: the post, its scripts and ``.expected`` files and its work entries, or the lesson file. The builder
@@ -60,7 +68,26 @@ GATE_WINDOW = (480.0, 900.0)  # 8-15 minutes
 SHORTS = 2
 PLACES = ("classroom", "cafe", "desk", "interview", "exam")
 ROTATION = ("classroom", "cafe", "desk", "classroom", "cafe", "desk", "classroom")  # places of sections without {place}
-SPEAKERS = {"lan": HER, "minh": HIM}
+HOST = "host"  # the owner's clone, in a narrated talk
+SPEAKERS = {"lan": HER, "minh": HIM, "host": HOST}
+LANGS = ("en", "vi")
+LABELS = {"en": (AI_LABEL, AI_BADGE), "vi": ("Giọng AI", "Làm bằng AI")}  # the chips of a narrated card
+# The owner's clone, as the repository's voices.json names it (a test keeps the two equal), and the male-male preset
+# as guest and stand-in (never read: a narrated talk has no guest line, and the run refuses a missing clip).
+NARRATOR = {"en": {"engine": "clone-en", "voice": "clone-standard", "ref_env": "MOTION_STUDIO_REF_WAV_EN"},
+            "vi": {"engine": "clone", "voice": "clone", "ref_env": "MOTION_STUDIO_REF_WAV"}}
+HOST_PRESET = {
+    "description": "Narrated explainer: the owner's clone reads every line (no guest line).",
+    "guest": {"en": [{"engine": "kokoro", "voice": "am_michael"}], "vi": [{"engine": "vieneu", "voice": "Minh Đức"}]},
+    "stand_in": {"en": {"engine": "kokoro", "voice": "bm_george"}, "vi": {"engine": "vieneu", "voice": "Hải Đăng"}},
+}
+DISCLOSURE = {
+    "en": "Made with AI: the narration is an AI-generated clone of the presenter's own voice (Chatterbox, MIT); the "
+          "cards are drawn by code from the run outputs.",
+    "vi": "Có dùng AI: lời đọc là giọng AI nhân bản từ chính giọng của người trình bày (VieNeu-TTS, Apache-2.0); "
+          "các thẻ hình do code vẽ từ kết quả chạy thật.",
+}
+NOTES_FILES = ("*.txt", "*.py", "*.expected", "*.csv")
 MAX_CODE_LINES = 16
 PAUSE_CUE = "Answer aloud"
 LESSON_SECTIONS = ("concept", "worked example", "edge cases", "quiz")
@@ -85,7 +112,7 @@ class ExplainerError(ValueError):
 
 @dataclass
 class Source:
-    kind: str  # "post" or "lesson"
+    kind: str  # "post", "lesson" or "notes"
     path: Path  # the post folder or the lesson file
     folder: Path  # where the files a talk names live
     title: str
@@ -236,11 +263,33 @@ def load_lesson_file(path: Path) -> Source:
                   texts={path.name: text})
 
 
+def load_notes_file(path: Path, text: str) -> Source:
+    """Study notes: the front matter (``series``, ``title``, ``date``) and every code and run output file next to them,
+    which are where the numbers come from."""
+    meta, _ = front_matter(text)
+    for key in ("title", "date"):
+        if not meta.get(key):
+            raise ExplainerError(f"{path.name}: the front matter has no {key}:")
+    texts = {path.name: text}
+    for pattern in NOTES_FILES:
+        for f in sorted(path.parent.rglob(pattern)):
+            texts[f.relative_to(path.parent).as_posix()] = f.read_text(encoding="utf-8")
+    stem = re.sub(r"[^a-z0-9-]+", "-", path.stem.lower()).strip("-") or "notes"
+    return Source(kind="notes", path=path, folder=path.parent, title=meta["title"], date=meta["date"], slug=stem,
+                  texts=texts, meta=meta)
+
+
 def load_source(path: str | Path) -> Source:
     path = Path(path)
     if path.is_dir():
         return load_post(path)
     if path.suffix == ".md":
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ExplainerError(f"cannot read {path}: {exc}") from exc
+        if text.startswith("---") and front_matter(text)[0].get("series"):
+            return load_notes_file(path, text)
         return load_lesson_file(path)
     raise ExplainerError(f"{path}: give a lab-to-prod post folder (with post.md) or a lesson .md file")
 
@@ -337,15 +386,23 @@ class Talk:
     title: str
     job: str
     sections: list[Section]
+    lang: str = "en"
+    host: str = ""  # a narrated talk: the narrator's name on the inset
+    still: str = ""  # and the picture of the inset, next to the source
+
+    @property
+    def narrated(self) -> bool:
+        return bool(self.host)
 
 
 _DIRECTIVE = re.compile(r"^\[(\w+)\s*(.*?)\]\s*$")
-_SPEAK = re.compile(r"^(Lan|Minh)\s*:\s*(.+)$", re.I)
+_SPEAK = re.compile(r"^(Lan|Minh|Host)\s*:\s*(.+)$", re.I)
 _PAUSE = re.compile(r"\s*\[pause\s+(\d+(?:\.\d+)?)\]\s*$")
 
 
 def parse_talk(text: str) -> Talk:
-    title = job = ""
+    title = job = host = still = ""
+    lang = "en"
     sections: list[Section] = []
     view = ("still", "")
     last: Line | None = None
@@ -354,11 +411,21 @@ def parse_talk(text: str) -> Talk:
         if not line or line.startswith("<!--") or line.startswith("# "):
             last = None if not line else last
             continue
-        if not sections and (m := re.match(r"^(Title|Job)\s*:\s*(.+)$", line)):
-            if m.group(1) == "Title":
-                title = m.group(2).strip()
+        if not sections and (m := re.match(r"^(Title|Job|Lang|Narrator)\s*:\s*(.+)$", line)):
+            key, value = m.group(1), m.group(2).strip()
+            if key == "Title":
+                title = value
+            elif key == "Job":
+                job = value
+            elif key == "Lang":
+                if value not in LANGS:
+                    raise ExplainerError(f"talk line {n}: Lang is one of {', '.join(LANGS)}, not {value!r}")
+                lang = value
             else:
-                job = m.group(2).strip()
+                parts = [p.strip() for p in value.split("|")]
+                if len(parts) != 2 or not all(parts):
+                    raise ExplainerError(f"talk line {n}: write 'Narrator: NAME | STILL' (a picture next to the source)")
+                host, still = parts
             continue
         if line.startswith("## "):
             m = re.match(r"^##\s+(.+?)\s*(?:\{(\w+)\})?$", line)
@@ -393,7 +460,20 @@ def parse_talk(text: str) -> Talk:
     empty = [s.heading for s in sections if not s.lines]
     if not sections or empty:
         raise ExplainerError(f"the talk needs sections with lines (empty: {', '.join(empty) or 'no sections'})")
-    return Talk(title=title, job=job, sections=sections)
+    talk = Talk(title=title, job=job, sections=sections, lang=lang, host=host, still=still)
+    lines = [ln for s in sections for ln in s.lines]
+    if talk.narrated:
+        if other := next((ln for ln in lines if ln.who != HOST), None):
+            raise ExplainerError(f"talk line {other.lineno}: a narrated talk has only 'Host:' lines")
+        if bare := next((ln for ln in lines if ln.view[0] not in PANELS), None):
+            raise ExplainerError(f"talk line {bare.lineno}: a narrated talk shows a panel on every line; put [code], "
+                                 "[output], [chart], [points], [flow] or [image] before it")
+    else:
+        if host_line := next((ln for ln in lines if ln.who == HOST), None):
+            raise ExplainerError(f"talk line {host_line.lineno}: 'Host:' lines need the header 'Narrator: NAME | STILL'")
+        if lang != "en":
+            raise ExplainerError(f"Lan and Minh speak English only; a {lang} talk is narrated ('Narrator: NAME | STILL')")
+    return talk
 
 
 def load_talk(path: str | Path) -> Talk:
@@ -465,7 +545,7 @@ def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
         if title:
             spec["title"] = title
         return Panel(spec, media=path, checked=[title])
-    default_note = note or (source.path.name if source.kind == "lesson" else "post.md")
+    default_note = note or (source.path.name if source.kind != "post" else "post.md")
     if kind == "chart":
         bars, top, chart_note = [], None, ""
         for p in rest:
@@ -527,6 +607,11 @@ def video_title(source: Source, talk: Talk) -> str:
 
 
 def job_name(source: Source, talk: Talk) -> str:
+    if source.kind == "notes":  # a series names its jobs, e.g. en-d2l-u01
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", talk.job) or len(talk.job) > 64:
+            raise ExplainerError(f"job {talk.job!r}: a talk on study notes names its Job: in lower-case words and "
+                                 "hyphens, at most 64 characters")
+        return talk.job
     job = talk.job or (f"en-{source.slug}-explainer" if source.kind == "post" else f"en-{source.date}-{source.slug}-explainer")
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*-explainer", job) or len(job) > 64:
         raise ExplainerError(f"job {job!r}: lower-case words and hyphens, at most 64 characters, ending in -explainer")
@@ -547,7 +632,7 @@ class Built:
     media: list[Path]
 
 
-def build_scenes(source: Source, talk: Talk, library: Library, stills: str = "library") -> Built:
+def build_scenes(source: Source, talk: Talk, library: Library | None, stills: str = "library") -> Built:
     """The scenes.json of the talk: one scene per sentence, a chapter per section, the illustrated look for plain
     lines and a full-frame card while a panel directive is on. Raises on a number with no source."""
     index = number_index(source.texts)
@@ -557,6 +642,13 @@ def build_scenes(source: Source, talk: Talk, library: Library, stills: str = "li
     scenes: list[dict[str, Any]] = []
     lines_for_stills: list[tuple[str, str, str]] = []
     panels: dict[tuple[str, str], Panel] = {}
+    lang = talk.lang
+    label, badge = LABELS[lang] if talk.narrated else (AI_LABEL, AI_BADGE)
+    still = _file(source, talk.still, "Narrator") if talk.narrated else None
+    if still is not None:
+        if still.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+            raise ExplainerError("Narrator: the still is a PNG or JPEG")
+        media.append(still)
     used: set[str] = set()
     too_long: list[str] = []
     for k, section in enumerate(talk.sections):
@@ -593,16 +685,18 @@ def build_scenes(source: Source, talk: Talk, library: Library, stills: str = "li
                     too_long.append(f"{what}: {plain(sentence)!r}")
                 count += 1
                 sid = f"{key}-{count}"
-                visual: dict[str, Any] = {"talk": line.who, "part": f"{k + 1} · {section.heading}", "label": AI_LABEL,
+                visual: dict[str, Any] = {"talk": line.who, "part": f"{k + 1} · {section.heading}", "label": label,
                                           "caption": {"text": " ".join(sentence.split())}}
                 if panel is not None:
                     visual["panel"] = panel.spec
                 if board:
                     visual["board"] = board
-                scene: dict[str, Any] = {"id": sid, "speaker": line.who, "narration": {"en": plain(sentence)},
-                                         "duration_s": 1, "visual": visual}
+                scene: dict[str, Any] = {"id": sid, "narration": {lang: plain(sentence)}, "duration_s": 1,
+                                         "visual": visual}
+                if not talk.narrated:  # a narrated scene names no speaker: the job's narrator (the clone) reads it
+                    scene = {"id": sid, "speaker": line.who, **{k3: v for k3, v in scene.items() if k3 != "id"}}
                 if chapter_pending:
-                    scene["chapter"] = {"en": section.heading}
+                    scene["chapter"] = {lang: section.heading}
                     chapter_pending = False
                 if c := source_numbers(sentence, sid, index):
                     claims.append(c)
@@ -618,6 +712,19 @@ def build_scenes(source: Source, talk: Talk, library: Library, stills: str = "li
     if unsourced:
         rows = "; ".join(f"{n} in {c.where} ({c.text[:50]!r})" for n, c in unsourced[:8])
         raise ExplainerError(f"{len(unsourced)} number(s) with no source in {', '.join(source.texts)}: {rows}")
+    if still is not None:
+        for scene in scenes:
+            flat = scene["visual"]
+            visual = {"kind": "card", "image": f"media/{still.name}", "focus": [0.5, 0.5], "talk": HIM,
+                      "name": talk.host}
+            for k2 in ("part", "label", "caption", "panel"):
+                visual[k2] = flat[k2]
+            visual["badge"] = badge
+            scene["visual"] = visual
+        doc = {"version": 1, "title": {lang: video_title(source, talk)}, "languages": [lang],
+               "output": {"width": 1920, "height": 1080, "fps": 30}, "theme": "light", "scenes": scenes}
+        return Built(doc=doc, claims=claims, file_claims=file_claims, media=media)
+    assert library is not None
     for scene, shot_id in zip(scenes, pick_shots(lines_for_stills, library)):
         flat = scene["visual"]
         entry = library.shots[shot_id]
@@ -644,37 +751,58 @@ def build_scenes(source: Source, talk: Talk, library: Library, stills: str = "li
 # --- the job source folder -------------------------------------------------------------------------------------------
 
 
-def explainer_voices(kind: str) -> dict[str, Any]:
-    name, title, description = PLAYLISTS[kind]
-    doc = voices_config()
-    doc["presets"]["lesson"]["description"] = "Explainer: Lan (her) and Minh (him), preset Kokoro voices, never the clone."
-    doc["playlists"] = {"presets": {name: {"title": title, "description": description, "privacy": "public"}}}
+def notes_playlist(source: Source) -> tuple[str, str, str] | None:
+    meta = source.meta
+    if not meta.get("playlist"):
+        return None
+    return meta["playlist"], meta.get("playlist_title") or meta["playlist"], meta.get("playlist_description", "")
+
+
+def explainer_voices(kind: str, source: Source | None = None, narrated: bool = False) -> dict[str, Any]:
+    if narrated:
+        doc: dict[str, Any] = {"version": 1, "narrator": json.loads(json.dumps(NARRATOR)),
+                               "presets": {HOST: json.loads(json.dumps(HOST_PRESET))}}
+    else:
+        doc = voices_config()
+        doc["presets"]["lesson"]["description"] = ("Explainer: Lan (her) and Minh (him), preset Kokoro voices, never "
+                                                   "the clone.")
+    playlist = notes_playlist(source) if kind == "notes" and source else PLAYLISTS.get(kind)
+    if playlist:
+        name, title, description = playlist
+        doc["playlists"] = {"presets": {name: {"title": title, "description": description, "privacy": "public"}}}
     return doc
 
 
-def topic_file(job: str, source: Source, shorts: int = SHORTS) -> dict[str, Any]:
-    return {
+def topic_file(job: str, source: Source, shorts: int = SHORTS, talk: Talk | None = None) -> dict[str, Any]:
+    lang = talk.lang if talk else "en"
+    narrated = bool(talk and talk.narrated)
+    doc: dict[str, Any] = {
         "version": 1,
         "job": job,
         "topic": f"Explainer {source.date}: {source.title}"[:200],
         "scenes": "scenes.json",
         "factcheck": "factcheck.md",
-        "languages": ["en"],
-        "cast": {"en": {"preset": "lesson"}},
+        "languages": [lang],
+        "cast": {lang: {"preset": HOST if narrated else "lesson"}},
         "voices": "voices.json",
         "shorts": shorts,
-        "playlist": PLAYLISTS[source.kind][0],
         "gate": {"min_s": GATE_WINDOW[0], "max_s": GATE_WINDOW[1]},
     }
+    playlist = notes_playlist(source) if source.kind == "notes" else PLAYLISTS[source.kind]
+    if playlist:
+        doc["playlist"] = playlist[0]
+    return doc
 
 
 def draft_factcheck(source: Source, built: Built) -> str:
     """Every number with the file and line it came from, unchecked, so the gate stops until a person checks them."""
     doc = built.doc
-    out = [f"# Fact check: {doc['title']['en']}", "", "Reviewed-by:", f"Date: {source.date}",
+    out = [f"# Fact check: {doc['title'][doc['languages'][0]]}", "", "Reviewed-by:", f"Date: {source.date}",
            f"Narration: {narration_hash(doc)[:12]}", ""]
     if source.kind == "post":
         out.append(f"Source: the lab-to-prod post {source.path.name} ({source.url}) and its merged work.")
+    elif source.kind == "notes":
+        out.append(f"Source: the study notes {source.path.name} and the code and run outputs next to them.")
     else:
         out.append(f"Source: the study lesson {source.path.name}.")
     out += ["Check each claim against its source, then tick it. The builder found every number below in the file and",
@@ -716,21 +844,22 @@ def write_source(source_path: str | Path, talk_path: str | Path, out: Path, libr
     from .pipeline import script_markdown
 
     source, talk = load_source(source_path), load_talk(talk_path)
-    lib = load_library(library)
+    lib = None if talk.narrated else load_library(library)
     built = build_scenes(source, talk, lib)
     job = job_name(source, talk)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "library").mkdir(exist_ok=True)
-    for rel in stills_used(built.doc):
-        shutil.copy2(lib.folder / Path(rel).name, out / "library" / Path(rel).name)
+    if lib is not None:
+        (out / "library").mkdir(exist_ok=True)
+        for rel in stills_used(built.doc):
+            shutil.copy2(lib.folder / Path(rel).name, out / "library" / Path(rel).name)
     if built.media:
         (out / "media").mkdir(exist_ok=True)
         for path in built.media:
             shutil.copy2(path, out / "media" / path.name)
     _write_json(out / "scenes.json", built.doc)
-    _write_json(out / "topic.json", topic_file(job, source, shorts))
-    _write_json(out / "voices.json", explainer_voices(source.kind))
-    (out / "script.md").write_text(script_markdown(built.doc, "en"), encoding="utf-8")
+    _write_json(out / "topic.json", topic_file(job, source, shorts, talk))
+    _write_json(out / "voices.json", explainer_voices(source.kind, source, talk.narrated))
+    (out / "script.md").write_text(script_markdown(built.doc, talk.lang), encoding="utf-8")
     talk_path = Path(talk_path)
     reviewed = talk_path.with_name(talk_path.name.replace(".talk.md", "") + ".factcheck.md")
     if reviewed.is_file():
@@ -797,8 +926,15 @@ def draft_talk(source: Source) -> str:
 # --- after the render: the description -------------------------------------------------------------------------------
 
 
-def description_intro(source: Source) -> str:
+def description_intro(source: Source, lang: str = "en", narrated: bool = False) -> str:
     lines = []
+    if source.kind == "notes":
+        meta = source.meta
+        lines.append(meta.get("summary") or source.title)
+        lines += [meta[k] for k in ("credit", "link", "licence") if meta.get(k)]
+    if narrated:
+        lines.append(DISCLOSURE[lang])
+        return "\n\n".join(lines)
     if source.kind == "post":
         lines.append(f"The project work behind the Lab to Prod post \"{source.title}\", explained by two characters, "
                      f"{NAMES[HER]} and {NAMES[HIM]}: the problem, the code that runs, the measured number and its limit.")
@@ -819,12 +955,15 @@ def write_description(source: Source, job: Path, name: str) -> tuple[Path, Path]
     the chapter timestamps)."""
     from .publish import chapters, describe
 
-    video = job / f"{name}.en.mp4"
     doc = json.loads((job / "scenes.json").read_text(encoding="utf-8"))
+    lang = doc["languages"][0]
+    narrated = all("speaker" not in s for s in doc["scenes"])
+    video = job / f"{name}.{lang}.mp4"
     timeline = json.loads(video.with_suffix(".timeline.json").read_text(encoding="utf-8"))
-    marks = chapters(doc, timeline, "en", doc["title"]["en"])
-    intro = job / f"{name}.en.intro.txt"
-    intro.write_text(description_intro(source) + "\n", encoding="utf-8")
-    desc = job / f"{name}.en.description.txt"
-    desc.write_text(describe(description_intro(source), marks) + "\n", encoding="utf-8")
+    marks = chapters(doc, timeline, lang, doc["title"][lang])
+    text = description_intro(source, lang, narrated)
+    intro = job / f"{name}.{lang}.intro.txt"
+    intro.write_text(text + "\n", encoding="utf-8")
+    desc = job / f"{name}.{lang}.description.txt"
+    desc.write_text(describe(text, marks) + "\n", encoding="utf-8")
     return intro, desc
