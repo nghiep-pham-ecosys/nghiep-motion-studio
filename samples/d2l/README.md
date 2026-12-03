@@ -63,13 +63,14 @@ with CUDA 11.8, `d2l==1.0.3`. Everything stays in `~/.cache/d2l` (nothing paid, 
 git clone --depth 1 https://github.com/d2l-ai/d2l-en ~/.cache/d2l/d2l-en
 uv venv -p 3.9 ~/.cache/d2l/venv
 uv pip install -p ~/.cache/d2l/venv/bin/python "torch==2.0.0+cu118" "torchvision==0.15.1+cu118" --extra-index-url https://download.pytorch.org/whl/cu118 --index-strategy unsafe-best-match
-uv pip install -p ~/.cache/d2l/venv/bin/python "d2l==1.0.3" nbclient nbformat ipykernel
+uv pip install -p ~/.cache/d2l/venv/bin/python "d2l==1.0.3" nbclient nbformat ipykernel cairosvg
 P=~/.cache/d2l/d2l-en/chapter_preliminaries
 ~/.cache/d2l/venv/bin/python ../d2l-notes/run_sections.py ~/.cache/d2l/runs/unit-01 2.1-ndarray=$P/ndarray.md 2.2-pandas=$P/pandas.md 2.3-linear-algebra=$P/linear-algebra.md
 ```
 
 `run_sections.py` keeps the cells of the PyTorch tab (and `%%tab all`), runs them as one notebook per section,
-and writes the executed notebook, a text transcript (code and output per cell), any figure as PNG and `run.json`
+and writes the executed notebook, a text transcript (code and output per cell), any figure as PNG (a `d2l.plot`
+SVG is kept with a PNG copy made by `cairosvg`) and `run.json`
 with the versions. Random cells (`torch.randn`) and memory ids print other values on every run.
 
 ## Build the videos
@@ -81,4 +82,5 @@ MOTION_STUDIO_REF_WAV=/path/to/own-voice.wav just explainer ../d2l-notes/units/u
 
 The reference clip is read in place and never copied into the repo or the job. The fact check of each video is a
 draft until a person ticks every claim (see "Explainer" in [docs/spec.md](../../docs/spec.md)). The builder reads `host.png` from the notes folder, so
-`d2l-notes/units/unit-NN/` keeps a copy of it.
+`d2l-notes/units/unit-NN/` keeps a copy of it. From unit 2 the Vietnamese talk uses `host.vi.png`
+(`unit-02/host.vi.png`, the same inset with its text in Vietnamese), also copied next to the notes.

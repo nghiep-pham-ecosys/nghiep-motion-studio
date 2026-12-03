@@ -84,8 +84,8 @@ HOST_PRESET = {
 DISCLOSURE = {
     "en": "Made with AI: the narration is an AI-generated clone of the presenter's own voice (Chatterbox, MIT); the "
           "cards are drawn by code from the run outputs.",
-    "vi": "Có dùng AI: lời đọc là giọng AI nhân bản từ chính giọng của người trình bày (VieNeu-TTS, Apache-2.0); "
-          "các thẻ hình do code vẽ từ kết quả chạy thật.",
+    "vi": "Có dùng AI (made with AI): lời đọc là giọng AI nhân bản từ chính giọng của người trình bày (VieNeu-TTS, "
+          "Apache-2.0); các thẻ hình do code vẽ từ kết quả chạy thật.",
 }
 NOTES_FILES = ("*.txt", "*.py", "*.expected", "*.csv")
 MAX_CODE_LINES = 16
