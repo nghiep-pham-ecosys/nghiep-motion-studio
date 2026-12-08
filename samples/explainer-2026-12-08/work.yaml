@@ -1,0 +1,25 @@
+# A copy of the two lab-to-prod work ledger entries (content/work.yaml) that the post names, so the sample builds
+# without the lab-to-prod checkout. The ledger in lab-to-prod stays the source of truth. The post folder next to
+# this file is a copy of lab-to-prod content/2026-W50/2026-12-08-ai-eng-p5 at commit 1b1711f (x.md left out), plus
+# three files of process-sim-lab (MIT licence), unchanged: schemas.py (src/process_sim_lab/agent/schemas.py at the
+# merge commit of PR #20, 886a0f74c191155d8129eb9700cc2b308e235364), and runner.py, evaluate.py
+# (src/process_sim_lab/agent/) and 01-cstr-first-order.json (evals/cases/) at the merge commit of PR #22
+# (f3bf178b02a78f364e5a1c8493c3071fd6dcde1e), so the explainer can show the schema, the runner and one evaluation
+# case themselves. A fresh run of unit_slip.py prints the .expected file unchanged (2026-12-08).
+entries:
+  - id: psl-tool-schemas
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/20
+    merged: 2026-11-18
+    what: >-
+      One JSON Schema per operation (9 tools, an SI unit on every property, an example input
+      taken from the hand-checked tests) and a small stdlib validator whose errors name the
+      field path, such as "$.volume: must be > 0".
+  - id: psl-tool-runner-evals
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/22
+    merged: 2026-11-18
+    what: >-
+      A tool runner that validates a call, runs the operation and returns plain JSON or a typed
+      error (unknown tool, invalid input, model error, convergence error), plus 10 fixed
+      evaluation cases, each tied to its source test and tolerance: 10/10 pass, with no LLM call.
