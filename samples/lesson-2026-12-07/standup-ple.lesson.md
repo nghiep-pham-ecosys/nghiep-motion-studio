@@ -4,7 +4,7 @@
 
 | Từ / cụm | Nghĩa | Câu mẫu |
 | --- | --- | --- |
-| spend cap | trần chi tiêu (tự dừng dịch vụ) | The spend cap paused the model API halfway through the run. |
+| spend cap | trần chi tiêu (tự dừng dịch vụ) | The spend cap paused the model API partway through the run. |
 | to hit a limit | chạm giới hạn | The second run hit the limit at 5 a.m. |
 | credits | tiền dùng thử miễn phí | New cloud accounts often come with free credits. |
 | runaway task | tác vụ chạy mất kiểm soát | Three runaway tasks used most of the budget. |
@@ -23,9 +23,9 @@
 >
 > **Last week**, / I ran my agent / on all **twenty-nine** practice tasks. // It ran on a cloud machine. // The score was **zero point one seven**, / but the run was **not complete**. //
 >
-> The interesting part / was **why**. // Eight tasks failed / in a few **seconds**, / and I first thought / my code was **broken**. // It wasn't. // The model API returned **"spend cap breached"**. // My own **budget limit** / had paused the service. //
+> The interesting part / was **why**. // Eleven tasks failed / in a few **seconds**, / and I first thought / my code was **broken**. // It wasn't. // The model API returned **"spend cap breached"**. // My own **budget limit** / had paused the service. //
 >
-> The **root cause** of the cost / was three **runaway tasks**. // Each one sent / over **sixty million** tokens / and still scored **zero**. //
+> The **root cause** of the cost / was three **runaway tasks**. // Each one sent / **sixty to seventy million** tokens / and still scored **zero**. //
 >
 > So I added a **token budget** / for every task. // When a task uses it up, / the agent **stops** / and writes its summary. //
 >
@@ -41,7 +41,7 @@
 
 Câu hỏi: *"It's Monday. Can you give us your update for the week?"* Khung 3 phần: **tuần trước → tuần này → việc đang chặn**. Mỗi phần 2–3 câu, có một con số.
 
-> **Last week:** I ran my agent on all twenty-nine practice tasks. The run hit my spend cap, so eight tasks failed in seconds. I almost misread the error as a bug in my code.
+> **Last week:** I ran my agent on all twenty-nine practice tasks. The run hit my spend cap, so eleven tasks failed in seconds. I almost misread the error as a bug in my code.
 >
 > **This week:** I added a token budget for each task. Now I'll re-run the failed tasks within the free credits that are left. Then I'll tear down the machine.
 >
