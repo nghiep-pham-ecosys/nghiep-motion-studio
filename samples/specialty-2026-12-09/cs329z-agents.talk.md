@@ -11,7 +11,9 @@ Host: Hello, and welcome to Study notes explained.
 Host: The voice you hear is my own voice, cloned by a local AI model.
 Host: I'm working through a public course on engineering AI agents.
 Host: These are my notes on lecture 6 of CS 329Z, from the public slides.
-Host: The notes are in my own words, and every figure comes from the paper it names.
+Host: The notes are in my own words.
+Host: Every figure from a paper is the number in its abstract.
+Host: The harness numbers come from my own public code.
 Host: The lecture is about agent design patterns and scaffolds.
 [points Two questions | Who decides the next step? | What does the model see when it decides? | The first is control flow | The second is the context]
 Host: When an agent runs, who decides the next step?
@@ -146,15 +148,16 @@ Host: It drops the oldest turns, and puts a notes file and a checklist in their 
 Host: That is memory offloading.
 Host: And large tool sets are listed by name only.
 Host: The agent asks for one tool's parameters when it needs them.
-Host: Documents come back one page at a time, at most 20,000 characters per call.
+Host: Documents come back only in the pages or lines the agent asks for.
+Host: Each call returns at most 20,000 characters.
 Host: That is progressive disclosure.
 
 ## Why cut once
-[points Assumed numbers, not measurements | A prompt of 100,000 tokens | A fixed start of 10,000 | Each call adds about 1,000 | The provider caches by prefix]
+[points Assumed numbers, not measurements | A prompt of 100,000 tokens | A fixed start of 10,000 | Each call adds about 1,500 | The provider caches by prefix]
 Host: Why cut once to a target, and not a little every turn?
 Host: Let's work it out. These are assumed numbers, not measurements.
 Host: A prompt of 100,000 tokens, with a fixed start of 10,000.
-Host: Each call adds about 1,000, and the provider caches by prefix.
+Host: Each call adds about 1,500, and the provider caches by prefix.
 [points Uncached tokens over 20 calls | **Cut every turn:** about 20 × 80,000 = 1,600,000 | **Cut once to 60,000:** 60,000 + 19 × 1,500 = 88,500 | About 18 times fewer | Illustration with assumed numbers]
 Host: Cut a little every turn, at about 20,000 tokens in.
 Host: Two calls in a row share only that first 20,000.

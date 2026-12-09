@@ -117,10 +117,11 @@ Source: `serve.py` at commit `87f9738`, https://github.com/nghiep-pham-ecosys/pl
    call writes the notes only when `notes.md` is empty, and a failed call is never repeated.
 5. Step 4 cuts the newest results too, only if the prompt is still too long.
 6. Large tool sets are listed by name only; the agent calls `mcp_find` to see one tool's parameters. Documents come
-   back one page at a time, at most 20,000 characters per call (`read_doc`): **progressive disclosure**.
+   back only in the pages or lines the agent asks for, at most 20,000 characters per call (`read_doc`):
+   **progressive disclosure**.
 
 Why cut once to a target, and not a little every turn? An illustration with assumed numbers, not measurements: a
-prompt of 100,000 tokens, a fixed start of 10,000, each call adds about 1,000, and the provider caches by prefix.
+prompt of 100,000 tokens, a fixed start of 10,000, each call adds about 1,500, and the provider caches by prefix.
 
 - **Cut a little every turn:** each turn cuts one old result at about 20,000 tokens in. Two calls in a row share
   only that first 20,000, so each call sends about 80,000 tokens that miss the cache. 20 calls: about 1,600,000.

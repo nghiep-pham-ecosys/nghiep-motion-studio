@@ -23,7 +23,7 @@
 >
 > I was building an agent / for a public Kaggle benchmark / of **engineering** tasks. // There are **twenty-nine** practice tasks. // My submitted run / finished **twenty-four** of them. // It scored **zero point two one nine**. //
 >
-> Then I built a **cheaper** version. // It counts **every** model call / and keeps the prompt **small**. // I ran it on all twenty-nine tasks. // But the cloud machine's disk **filled up**. // So I lost **thirteen** tasks / to infrastructure, / not to the agent. //
+> Then I built a **cheaper** version. // It counts **every** model call / and keeps the prompt **small**. // I tried it on all twenty-nine tasks. // But the disk **filled up**, / and one task image / never **built**. // So I lost **thirteen** tasks / to infrastructure, / not to the agent. //
 >
 > I compared the **fifteen** tasks / that both versions finished. // Input tokens fell / from **209 million** / to **107 million**. // The score fell **eighteen** percent, / but that was **inside** the noise. //
 >
@@ -47,7 +47,7 @@ Câu hỏi: *"Tell me about a time you had to make a decision without all the in
 >
 > **Task:** I had built a cheaper version. I had to decide: keep testing it, or stop.
 >
-> **Action:** I ran the cheaper version on all 29 tasks. But the machine's disk filled up, so 13 tasks were lost to infrastructure. I compared only the 15 tasks both versions finished. Input tokens fell from 209 to 107 million. The score fell 18 percent, within the noise between repeat runs. And the rules said results had to come from the submitted harness. So another rerun could not change my entry.
+> **Action:** I tried the cheaper version on all 29 tasks. But the disk filled up and one image never built. So 13 tasks were lost to infrastructure. I compared only the 15 tasks both versions finished. Input tokens fell from 209 to 107 million. The score fell 18 percent, within the noise between repeat runs. And the rules said results had to come from the submitted harness. So another rerun could not change my entry.
 >
 > **Result:** I stopped and submitted the first version. I reported the cheaper one as a cost experiment. The lost tasks were marked as missing.
 >
@@ -73,7 +73,7 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 
 > I'd like to talk about a competition I took part in last week. It was an online engineering competition.
 >
-> I'd built an AI agent, and I was testing a cheaper version of it. Unfortunately, the computer I was renting ran out of space. Almost half of the test was lost.
+> I'd built an AI agent, and I was testing a cheaper version of it. Unfortunately, the computer I was renting ran out of space. Almost half of the test was lost, mostly because the disk filled up.
 >
 > I could have rented a bigger machine and tried again. But then I read the rules carefully. I realised that the new results couldn't change my final entry anyway. So I stopped and submitted what I had. I also wrote an honest report that said exactly what was missing.
 >
