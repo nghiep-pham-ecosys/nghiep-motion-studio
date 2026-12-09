@@ -1,0 +1,15 @@
+# A copy of the lab-to-prod work ledger entry (content/work.yaml) that the post names, so the sample builds without
+# the lab-to-prod checkout. The ledger in lab-to-prod stays the source of truth. The post folder next to this file is
+# a copy of lab-to-prod content/2026-W50/2026-12-10-cloud-p4 at commit 1b1711f (x.md left out), plus two files of
+# lab-to-prod itself (MIT licence), unchanged, at the merge commit of PR #48 (42b357ecbd88277c6f348b22c4a4cc9c6e15674f):
+# linkedin.py (publish/linkedin.py) and test_publish.py (tests/test_publish.py), so the explainer can show the
+# publisher and its tests with the fake HTTP client. publish/linkedin.py on main is unchanged since that commit.
+entries:
+  - id: l2p-linkedin-document
+    repo: lab-to-prod
+    ref: https://github.com/nghiep-pham-ecosys/lab-to-prod/pull/48
+    merged: 2026-11-18
+    what: >-
+      A post folder with a linkedin.pdf becomes a LinkedIn document post: upload the file, then
+      a post that carries it; a PDF over 100 MB fails before any call. Tested with a fake HTTP
+      client only, not yet verified live.
