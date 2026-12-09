@@ -1,0 +1,24 @@
+# A copy of the two lab-to-prod work ledger entries (content/work.yaml) that the post names, so the sample builds
+# without the lab-to-prod checkout. The ledger in lab-to-prod stays the source of truth. The post folder next to
+# this file is a copy of lab-to-prod content/2026-W50/2026-12-09-ai-eng-p6 at commit 1b1711f (x.md and the short.*
+# files left out), plus four files of process-sim-lab (MIT licence), unchanged: mcp_server.py
+# (src/process_sim_lab/mcp_server.py at the merge commit of PR #36, 97a11d6b4d673dc6850a3e513b235b106f4843c9), and
+# the evaluation cases 21-error-unknown-tool.json, 22-error-invalid-input.json and
+# 23-error-model-temperature-cross.json (evals/cases/) at the merge commit of PR #37
+# (171575424d03541f7fbcc6e3a853cb3807453a4c), so the explainer can show the server and the error cases themselves.
+# A fresh run of error_split.py prints the .expected file unchanged (2026-12-09).
+entries:
+  - id: psl-mcp-server
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/36
+    merged: 2026-11-25
+    what: >-
+      An MCP server exposes every tool of the runner with its JSON schema, built on the official
+      MCP Python SDK as an optional extra; a client test builds the week-3 flowsheet through it.
+  - id: psl-evals-25
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/37
+    merged: 2026-11-25
+    what: >-
+      The evaluation set grows from 11 to 25 cases covering recycle, distillation, sizing and error
+      paths, and an eval case can now expect a structured error: 25/25 pass.
