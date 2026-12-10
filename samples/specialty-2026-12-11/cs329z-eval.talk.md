@@ -90,11 +90,12 @@ Host: Write a really good TV show is a natural task. But how would you verify it
 Host: And a benchmark is living software. It has a lifecycle.
 Host: Propose, adapt, saturate, replace.
 Host: MMLU was followed by MMLU-Pro, then GPQA, then Humanity's Last Exam.
-[points Press: numbers for a good benchmark | At least 150 tasks | 300 to 500 for more resolution | Launch with top models at 0.1 % to 9 % (2025 edit) | One headline number, strong baselines]
+[points Press: numbers for a good benchmark | At least 150 tasks | 300 to 500 for more resolution | Launch with top models at 0.1 % to 9 % (January 2025 edit) | One headline number, strong baselines]
 Host: A blog post by Ofir Press puts numbers on some of this.
 Host: Size: at least 150 tasks, and 300 to 500 for more statistical resolution.
 Host: Difficulty at launch: first he said the top models should score 1 to 35 percent.
-Host: An edit in January 2025 lowered that to between 0.1 and 9 percent.
+Host: The January 2025 edit lowered that to between 0.1 and 9 percent.
+Host: Later edits of the post ask for even harder benchmarks.
 Host: He also asks for one headline number, and strong baselines.
 Host: And he warns: one model as both the solver and the judge leads to problems.
 
@@ -123,7 +124,7 @@ Host: Even a good benchmark can be wrong. Zhu and colleagues checked real ones.
 Host: They give two conditions.
 Host: Task validity: a task is solvable if and only if the agent has the capability.
 Host: Outcome validity: the check truly shows that the task succeeded.
-[points Flaws in real benchmarks | **τ-bench:** empty responses reach a 38 % success rate | **KernelBench:** correctness overestimated by 31 % | **SWE-Lancer:** tests can be replaced | **OSWorld:** 13 of 46 problems broken; UI-TAR underestimated by 28 %]
+[points Flaws in real benchmarks | **τ-bench:** empty responses reach a 38 % success rate | **KernelBench:** correctness overestimated by 31 % | **SWE-Lancer:** tests can be replaced | **OSWorld (Chrome tasks):** 13 of 46 broken; UI-TAR underestimated by 28 % (absolute)]
 Host: Here is what they found.
 Host: Tau-bench has tasks that are impossible on purpose.
 Host: There, an empty response counts as a success.
@@ -132,8 +133,10 @@ Host: KernelBench's fuzzer changes tensor values, but not shapes or memory layou
 Host: So kernel correctness is overestimated by 31 percent, in absolute terms.
 Host: In SWE-Lancer, the agent can find the tests.
 Host: It can replace them with a trivial assertion.
-Host: In OSWorld, 13 of 46 problems broke, because the websites changed.
-Host: That underestimated one agent, UI-TAR, by 28 percent.
+Host: In OSWorld's Chrome tasks, 13 of 46 problems broke.
+Host: The websites had changed their layout, URLs and functions.
+Host: On those tasks, the score of one agent, UI-TAR, came out too low.
+Host: It was underestimated by 28 percent, in absolute terms.
 [points The size of the problem | Errors up to 100 % in relative terms | The checklist on CVE-Bench: overestimate cut by 33 % | Report significance and baselines: human, trivial agent]
 Host: Flaws like these can move a score by up to 100 percent, in relative terms.
 Host: Their checklist is called ABC, the Agentic Benchmark Checklist.
@@ -152,7 +155,7 @@ Host: They are chosen with item response theory.
 Host: The average error stays under 2 percent.
 Host: The limit: some models get hard questions right and easy ones wrong.
 Host: That breaks the pattern the method learned.
-Host: Then the errors grow. So the curated items need updates from newer models.
+Host: Then the errors are expected to grow. So the curated items need updates from newer models.
 
 ## Worked example
 [points A key finding sentence | Source: the writeup draft of my public agent harness | 12 dev tasks that two runs both finished | Input tokens: 224.2 M to 128.7 M | Mean score: 0.315 to 0.347]

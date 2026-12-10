@@ -86,9 +86,9 @@ a benchmark is living software. It follows a lifecycle: propose, adapt, saturate
 MMLU-Pro, then GPQA, then Humanity's Last Exam.
 
 Press adds numbers to two of these. On size: at least 150 tasks, and 300 to 500 for more statistical resolution. On
-difficulty at launch: his first advice was that the top models should score between 1 % and 35 %; an edit in January
-2025 lowered it to between 0.1 % and 9 %. He also asks for one headline number, strong baselines, and care with an
-LM grader: one model as both solver and judge leads to problems.
+difficulty at launch: his first advice was that the top models should score between 1 % and 35 %; the January
+2025 edit lowered it to between 0.1 % and 9 %, and later edits ask for even harder benchmarks. He also asks for one
+headline number, strong baselines, and care with an LM grader: one model as both solver and judge leads to problems.
 
 ### What makes a score trustworthy: four checks
 
@@ -115,7 +115,7 @@ Flaws they found in real benchmarks:
 | τ-bench | impossible tasks count an empty response as a success | an agent that returns empty responses reaches a 38 % success rate |
 | KernelBench | the fuzzer changes tensor values, not shapes or memory layouts | kernel correctness overestimated by 31 % (absolute) |
 | SWE-Lancer | the agent can find the tests and replace them with a trivial assertion | a pass that proves nothing |
-| OSWorld | 13 of 46 problems broke because websites changed | UI-TAR's performance underestimated by 28 % (absolute) |
+| OSWorld (Chrome tasks) | 13 of 46 problems broke because websites changed | on those tasks, UI-TAR's performance underestimated by 28 % (absolute) |
 
 Such flaws can move a measured score by up to 100 % in relative terms. Applied to CVE-Bench, their checklist (ABC)
 cut the overestimate by 33 % in absolute terms. Its reporting part asks for statistical significance and for
@@ -128,8 +128,8 @@ baselines: human or non-AI results, and trivial agents.
 tinyBenchmarks shows that a benchmark can be cut down if the items are chosen with care. MMLU has about 14,000
 examples. With about 100 curated examples, chosen with item response theory (the best method is IRT++), the average
 estimation error stays under 2 %. The limit: a model that gets hard questions right while missing easy ones breaks the
-pattern the method learned, so the errors grow. The authors advise updating the curated examples with data from newer
-models.
+pattern the method learned, so the authors expect larger errors. They advise updating the curated examples with data
+from newer models.
 
 **A small, well-chosen set can compare versions. It cannot stand in for the full benchmark forever.**
 
