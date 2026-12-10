@@ -50,6 +50,7 @@ from typing import Any, Callable, Mapping, Sequence
 from jsonschema import Draft202012Validator
 
 from . import workdir
+from .encoder import ENCODERS
 from .gate import MAX_DURATION_S, MIN_DURATION_S, Limits, check_factcheck
 from .narrate import split_lines
 from .schema import FILE_KINDS, Scenes, ScenesError, load
@@ -449,6 +450,7 @@ class Pipeline:
         runner: Runner = default_runner,
         environ: Mapping[str, str] | None = None,
         jobs: int = 1,
+        encoder: str | None = None,
         from_step: str = "script",
         until_step: str = "shorts",
         out: Callable[[str], None] = print,
@@ -467,6 +469,9 @@ class Pipeline:
         if jobs < 1:
             raise PipelineError("jobs must be 1 or more")
         self.jobs = jobs  # parallel scene encodes of render; 1 keeps memory low (each 1080p encode can take ~1.3 GB)
+        if encoder is not None and encoder not in ENCODERS:
+            raise PipelineError(f"encoder {encoder!r} must be one of {', '.join(ENCODERS)}")
+        self.encoder = encoder  # None: render and shorts read $MOTION_STUDIO_ENCODER, else libx264
         self.from_step, self.until_step = from_step, until_step
         self.out, self.err = out, err
         self.requested_langs = list(langs) if langs else None
@@ -532,6 +537,9 @@ class Pipeline:
     def _module(self, python: Path | str, *args: str) -> list[str]:
         return [str(python), "-m", "motion_studio", *args]
 
+    def _encoder_args(self) -> list[str]:
+        return ["--encoder", self.encoder] if self.encoder else []
+
     def video(self, job: Path, lang: str) -> Path:
         return job / f"{self.topic.job}.{lang}.mp4"
 
@@ -543,7 +551,7 @@ class Pipeline:
             return self._module(self.python, "visuals", str(scenes_file), "--lang", lang)
         if step == "render":
             return self._module(self.python, "render", str(scenes_file), "--lang", lang, "--jobs", str(self.jobs),
-                                "--metadata", f"comment={cast.note()}")
+                                "--metadata", f"comment={cast.note()}", *self._encoder_args())
         if step == "subtitles":
             return self._module(self.tts_python, "subtitles", video, "--check-drift")
         if step == "gate":
@@ -553,7 +561,7 @@ class Pipeline:
             return cmd
         if step == "shorts":
             return self._module(self.python, "shorts", video, "--scenes", str(scenes_file), "--count",
-                                str(self.topic.shorts))
+                                str(self.topic.shorts), *self._encoder_args())
         raise PipelineError(f"step {step} has no command")
 
     def run(self, dry_run: bool = False) -> Report:

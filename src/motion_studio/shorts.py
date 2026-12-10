@@ -38,6 +38,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .encoder import NVENC, check as check_encoder, nvenc_preset, video_args
 from .gate import LUFS_TOLERANCE, measure_loudness
 from .render import (
     MAX_TRUE_PEAK_DBTP, SAMPLE_RATE, TARGET_LUFS, RenderError, RenderOptions, _run, count_video_frames, normalize_mix,
@@ -114,6 +115,7 @@ class ShortOptions:
     theme: str | None = None  # overrides the scenes file's theme
     preset: str = "medium"
     crf: int = 20
+    encoder: str = "libx264"  # libx264 (CPU), h264_nvenc (GPU) or auto (see encoder.py)
     audio_bitrate: str = "192k"
     ffmpeg: str = "ffmpeg"
     ffprobe: str = "ffprobe"
@@ -127,6 +129,9 @@ class ShortOptions:
             raise ValueError("the Shorts frame must be portrait with even sides")
         if self.theme is not None:
             get_theme(self.theme)
+        check_encoder(self.encoder)
+        if self.encoder == NVENC:
+            nvenc_preset(self.preset)
 
 
 @dataclass
@@ -467,7 +472,7 @@ def encode_cmd(video: Path, w: Window, lay: Layout, theme: Theme, header: bool, 
         "-ss", f"{w.start_s:.6f}", "-i", str(video), "-i", "mix.wav",
         "-filter_complex", video_filter(lay, theme, w.fps, header),
         "-map", "[v]", "-map", "1:a:0", "-frames:v", str(frames), "-r", str(w.fps),
-        "-c:v", "libx264", "-preset", opts.preset, "-crf", str(opts.crf), "-pix_fmt", "yuv420p",
+        *video_args(opts.encoder, opts.preset, opts.crf, opts.ffmpeg), "-pix_fmt", "yuv420p",
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
         "-c:a", "aac", "-b:a", opts.audio_bitrate, "-ar", str(SAMPLE_RATE), "-ac", "2",
         "-movflags", "+faststart", "-f", "mp4", str(out),

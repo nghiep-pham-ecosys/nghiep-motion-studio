@@ -37,6 +37,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from .encoder import video_args
 from .theme import Theme, ass_colour, get_theme
 
 MAX_DRIFT_S = 0.2  # the quality gate (see DriftReport)
@@ -660,7 +661,8 @@ def write_srt(video: Path, lines: list[dict[str, Any]], width_px: int, height_px
 
 
 def burn_cmd(video: Path, srt_name: str, out: Path, width_px: int, height_px: int, *, font: str | None = None,
-             theme: Theme | str | None = None, preset: str = "medium", crf: int = 20, ffmpeg: str = "ffmpeg") -> list[str]:
+             theme: Theme | str | None = None, preset: str = "medium", crf: int = 20, encoder: str = "libx264",
+             ffmpeg: str = "ffmpeg") -> list[str]:
     """ffmpeg command that draws ``srt_name`` (a file in the working folder) into the picture.
 
     libass scales SRT text to a 288-line canvas, so the size below follows the
@@ -680,7 +682,7 @@ def burn_cmd(video: Path, srt_name: str, out: Path, width_px: int, height_px: in
     return [
         ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(video),
         "-vf", f"subtitles=filename={srt_name}:charenc=UTF-8:force_style='{style}'",
-        "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p",
+        "-map", "0:v:0", "-map", "0:a?", *video_args(encoder, preset, crf, ffmpeg), "-pix_fmt", "yuv420p",
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
         "-c:a", "copy", "-movflags", "+faststart", str(out),
     ]

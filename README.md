@@ -101,6 +101,39 @@ Frames and visuals use the light theme by default; set `"theme": "dark"` in
 `scenes.json` or pass `--theme dark` for the dark one (see "Theme" in
 [docs/spec.md](docs/spec.md)).
 
+### GPU encode
+
+`--encoder h264_nvenc` (on `render`, `shorts`, `subtitles --burn`, `video`, `lesson` and `explainer`, or
+`MOTION_STUDIO_ENCODER`) moves the H.264 encode to an NVIDIA GPU. libx264 stays the default. `--encoder auto` takes
+h264_nvenc when ffmpeg lists it and a 1-frame test encode works, else libx264, and prints which. Only the encode moves:
+every filter (drawtext, zoompan, scale, subtitles) still runs on the CPU. Both encoders write H.264 High, yuv420p,
+BT.709 limited range, and the frame-count checks are the same. `--crf N` becomes `-rc vbr -cq N+4 -b:v 0`, and the
+x264 preset becomes `-preset p1..p7` (medium -> p5). At most 3 NVENC encodes run at once (`--jobs` above 3 is capped),
+because consumer cards limit NVENC sessions.
+
+Measured on 2026-12-10 on one machine (RTX 4070 laptop GPU 8 GB, i9-13900HX, WSL2, ffmpeg 6.1.1): a 760 s explainer
+(186 scenes, 1080p30), the render step from its cached visuals, one run at a time.
+
+| Run | Wall | Peak RSS | CPU | GPU memory | File |
+|-----|------|----------|-----|------------|------|
+| render, libx264 medium crf 20, `--jobs 1` | 270 s | 1,386 MiB | 369 % | - | 31.6 MB |
+| render, h264_nvenc p5 cq 24, `--jobs 1` | 396 s | 449 MiB | 120 % | 236 MiB | 34.8 MB |
+| render, h264_nvenc p5 cq 24, `--jobs 3` | 178 s | 449 MiB a process | 350 % | 707 MiB | 34.8 MB (same bytes) |
+| one 59 s Short, libx264 | 33 s | 1,845 MiB | 512 % | - | 2.3 MB |
+| one 59 s Short, h264_nvenc | 32 s | 599 MiB | 415 % | 268 MiB | 2.6 MB |
+
+- Quality against the libx264 output: render SSIM 0.9987, PSNR 52.2 dB; Short SSIM 0.9992, PSNR 53.9 dB. On a 90 s
+  lossless cut of the same video, NVENC cq 24 scored SSIM 0.99932 and PSNR 45.8 dB (16 % larger) against libx264
+  crf 20 at 0.99925 and 45.6 dB, so cq = crf + 4. Presets p4, p5 and p7 differed by under 2 % in size.
+- The NVENC render passed the gate's duration, loudness (-14.1 LUFS, true peak -1.6 dBTP), black-frame and drift
+  checks (median 10 ms, p90 60 ms, the same as the libx264 render).
+- One NVENC encode is not faster here: under WSL2 each ffmpeg process takes about 1.5-1.9 s to open an NVENC session
+  (libx264: 0.07 s), and the render runs one process per scene. The gain is memory: about a third of libx264's.
+
+When to use it: `--encoder h264_nvenc --jobs 3` makes a render about 1.5 times faster than the default
+`--jobs 1` with about the memory of one libx264 encode (3 x 449 MiB against 1,386 MiB), so it suits a busy laptop. For a single encode
+(`--jobs 1`, one Short, a burn) it saves memory and CPU, not time.
+
 Generated visuals (optional, free tools):
 
 ```sh

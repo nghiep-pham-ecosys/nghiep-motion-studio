@@ -187,7 +187,9 @@ so narration is never cut. Pictures are composed in RGB and encoded as BT.709
 limited-range H.264; every segment's frame count is checked after encoding. Each scene is encoded to a
 video-only segment and a WAV with a matching sample count; the segments are
 joined without re-encoding the video and the audio is encoded once, so audio
-and video stay in sync over any number of scenes. `render` also writes a
+and video stay in sync over any number of scenes. The encoder is libx264 unless `--encoder h264_nvenc` (or `auto`,
+or `MOTION_STUDIO_ENCODER`) asks for the GPU; only the encode moves, the filters stay on the CPU, and the colour flags,
+`yuv420p`, the timescale and the frame-count checks are the same (README, "GPU encode"). `render` also writes a
 `<name>.<lang>.timeline.json` with each scene's start and length, for the
 subtitle and Shorts steps.
 
