@@ -1,0 +1,22 @@
+# A copy of the lab-to-prod work ledger entries (content/work.yaml) that the post names, so the sample builds without
+# the lab-to-prod checkout. The ledger in lab-to-prod stays the source of truth. The post folder next to this file is
+# a copy of lab-to-prod content/2026-W50/2026-12-11-ai-eng-p7 at commit 1b1711f (x.md left out). The W50 fact check
+# did not reproduce the "31 tests" in the first entry (the file has 18 test functions), so the video does not use it.
+entries:
+  - id: cfe-agents-workflows
+    repo: claude-for-everyone-vi
+    ref: https://github.com/nghiep-pham-ecosys/claude-for-everyone-vi/commit/e3825e3593213e9810fee8fa06bed9eb1772c20d
+    merged: 2026-11-18
+    what: >-
+      A course module on agents and workflows in mock mode: prompt chaining with a gate, routing,
+      parallel runs, orchestrator-workers and evaluator-optimizer, then an agent loop with three
+      stop conditions (stop_reason, a turn limit, a cost cap), an approval step for tools with
+      side effects and a JSON trace, graded by 31 tests.
+  - id: cfe-course-cost-estimate
+    repo: claude-for-everyone-vi
+    ref: https://github.com/nghiep-pham-ecosys/claude-for-everyone-vi/commit/bafc37626afdd0bfcb418d0c6e18c335734adfde
+    merged: 2026-11-18
+    what: >-
+      A worst-case cost for running every course script against the real API, summed module by
+      module: about $0.072 with Haiku 5.5 and MAX_TOKENS=1024. It is an estimate from list prices,
+      not a measured bill.
