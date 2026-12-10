@@ -16,7 +16,8 @@ The question of the lesson: **when a language model grades your agent, why shoul
 first half is about design: which grader to use, and how to ask a judge. The second half is about trust: how well
 judges agree with people, which biases they have, and how to check a judge before you rely on it.
 
-All sources were read on 2026-12-10. Figures from papers are the numbers in the papers themselves.
+All sources were read on 2026-12-10. Figures from papers are the papers' own numbers, except where the lecture
+slides are named as the source.
 
 ## Concept
 
@@ -79,7 +80,7 @@ the score was 95 %.
 | --- | --- | --- |
 | MT-Bench | GPT-4 on chat answers | over 80 %, the level at which humans agree with each other |
 | WebVoyager | GPT-4V on web-agent screenshots | 85.3 %, Cohen's kappa 0.70 |
-| Agent-as-a-Judge | an agent that explores the workspace | about 90 %, against about 70 % for an LLM judge |
+| Agent-as-a-Judge | an agent that explores the workspace | about 90 %, against about 70 % for an LLM judge (lecture slides) |
 
 In MT-Bench, without ties, GPT-4 agreed with the experts 85 % of the time, while humans agreed with each other 81 %
 of the time. Agreement also depends on the pair: it rises from 70 % to nearly 100 % as the gap between the two models
@@ -90,9 +91,9 @@ chance, and the paper notes that the human annotators reached a Fleiss kappa of 
 discussion. So the judge sits at the human level.
 
 Agent-as-a-Judge tested this on DevAI: 55 AI development tasks with 365 requirements. The judge agent can locate,
-read and search the files the agent produced. The slides summarise it as about 90 % agreement with human experts,
-against about 70 % for an LLM judge. The paper adds that it saves 97.72 % of the time and 97.64 % of the cost of
-three human experts.
+read and search the files the agent produced. The lecture slides (p. 66) summarise it as about 90 % agreement with
+human experts, against about 70 % for an LLM judge. The paper adds that it saves 97.72 % of the time and 97.64 % of
+the cost of three human experts.
 
 **Compare a judge with people, and compare it with how well people agree with each other.**
 

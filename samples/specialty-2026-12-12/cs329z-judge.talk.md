@@ -12,7 +12,8 @@ Host: The voice you hear is my own voice, cloned by a local AI model.
 Host: I'm working through a public course on engineering AI agents, CS 329Z.
 Host: These are my notes on its lecture about LLM judges, from the public slides.
 Host: The notes are in my own words.
-Host: Figures from papers are the numbers in the papers themselves.
+Host: Figures from papers are the papers' own numbers.
+Host: Where a figure comes from the lecture slides, I say so.
 [points One question | A language model grades your agent | Why should you believe the grade? | First: design | Then: trust]
 Host: Here is the question of the day.
 Host: When a language model grades your agent, why should you believe the grade?
@@ -79,7 +80,7 @@ Host: The score jumped to 95 percent.
 Host: So read the failures before you trust the number.
 
 ## Agreement with people
-[points How well judges agree with people | **MT-Bench:** GPT-4 over 80 %, the human-human level | **WebVoyager:** GPT-4V 85.3 %, kappa 0.70 | **Agent-as-a-Judge:** about 90 %, against about 70 % for an LLM judge]
+[points How well judges agree with people | **MT-Bench:** GPT-4 over 80 %, the human-human level | **WebVoyager:** GPT-4V 85.3 %, kappa 0.70 | **Agent-as-a-Judge:** about 90 %, against about 70 % for an LLM judge (lecture slides)]
 Host: Now trust. How well do judges agree with people?
 Host: In MT-Bench, GPT-4 agreed with people over 80 percent of the time.
 Host: That is the level at which humans agree with each other.
@@ -96,12 +97,12 @@ Host: The paper also reports Cohen's kappa: 0.70.
 Host: Kappa corrects for the agreement you would get by chance.
 Host: The human annotators reached a kappa of 0.7 among themselves, before discussion.
 Host: So this judge sits at the human level.
-[points Agent-as-a-Judge | DevAI: 55 tasks with 365 requirements | The judge agent locates, reads and searches the files | About 90 % agreement with experts against about 70 % for an LLM judge | 97.72 % less time and 97.64 % less cost than three experts]
+[points Agent-as-a-Judge | DevAI: 55 tasks with 365 requirements | The judge agent locates, reads and searches the files | About 90 % agreement with experts against about 70 % for an LLM judge (lecture slides) | 97.72 % less time and 97.64 % less cost than three experts]
 Host: Agent-as-a-Judge goes one step further. The judge is itself an agent.
 Host: It was tested on DevAI: 55 development tasks with 365 requirements.
 Host: The judge can locate, read and search the files the agent produced.
-Host: It agreed with human experts about 90 percent of the time.
-Host: A plain LLM judge agreed only about 70 percent of the time.
+Host: The lecture slides put its agreement with experts at about 90 percent.
+Host: And a plain LLM judge at only about 70 percent.
 Host: And it took 97.72 percent less time than a panel of three human experts.
 Host: So compare a judge with people, and with how well people agree.
 
