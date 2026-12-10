@@ -7,7 +7,8 @@ How it works:
 2. Plan: each scene gets a whole number of video frames. With narration the
    scene lasts ``max(duration_s, audio length + tail)``, rounded up to the next
    frame, so narration is never cut.
-3. Each scene is encoded to a video-only segment (H.264, BT.709) and a PCM WAV
+3. Each scene is encoded to a video-only segment (H.264, BT.709; libx264, or
+   h264_nvenc when ``RenderOptions.encoder`` asks, see ``encoder.py``) and a PCM WAV
    whose sample count matches the frame count exactly. Sample counts come from
    the cumulative frame position, so audio and video stay in sync over any
    number of scenes. Every segment's frame count is checked after encoding.
@@ -42,10 +43,11 @@ import subprocess
 import tempfile
 import wave
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable
 
+from . import encoder as enc
 from .schema import Scenes
 from .theme import Theme, get_theme
 from .visuals import GENERATED_KINDS, build_visuals, default_cache_dir
@@ -72,6 +74,7 @@ class RenderError(RuntimeError):
 class RenderOptions:
     preset: str = "medium"
     crf: int = 20
+    encoder: str = enc.X264  # libx264 (CPU), h264_nvenc (GPU) or auto (see encoder.py)
     audio_bitrate: str = "192k"
     tail_s: float = 0.5
     font: str | None = None  # title-card font; None = the theme's
@@ -99,6 +102,9 @@ class RenderOptions:
             raise ValueError("jobs must be >= 0 (0 = automatic)")
         if not 0 <= self.crf <= 51:
             raise ValueError("crf must be between 0 and 51")
+        enc.check(self.encoder)
+        if self.encoder == enc.NVENC:
+            enc.nvenc_preset(self.preset)
         for key, value in self.metadata.items():
             if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", key) or key == "title":
                 raise ValueError(f"metadata key {key!r} must be a lower-case tag name other than title")
@@ -348,9 +354,7 @@ def scene_video_job(
         "-frames:v", str(n),
         "-r", str(fps),
         "-an",
-        "-c:v", "libx264",
-        "-preset", opts.preset,
-        "-crf", str(opts.crf),
+        *enc.video_args(opts.encoder, opts.preset, opts.crf, opts.ffmpeg),
         "-pix_fmt", "yuv420p",
         *_BT709_OUT,
         "-video_track_timescale", str(fps * 1000),
@@ -514,6 +518,8 @@ def render(scenes: Scenes, lang: str, output: str | Path, opts: RenderOptions | 
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     jobs = opts.jobs or max(1, min(4, (os.cpu_count() or 2) // 4))
+    opts = replace(opts, encoder=enc.resolve(opts.encoder, opts.ffmpeg))
+    encode_jobs = enc.cap_jobs(opts.encoder, jobs)  # NVENC sessions are limited on consumer cards
 
     if opts.keep_workdir is not None:
         workdir = Path(opts.keep_workdir).resolve()
@@ -563,7 +569,7 @@ def render(scenes: Scenes, lang: str, output: str | Path, opts: RenderOptions | 
             audio_cmds.append(scene_audio_cmd(scene, lang, timing, aname, opts, source))
             video_names.append(vname)
             audio_names.append(aname)
-        _pool_run(jobs, encode_video, video_items)
+        _pool_run(encode_jobs, encode_video, video_items)
         _pool_run(jobs, lambda c: _run(c, cwd=workdir), audio_cmds)
 
         # 4. Join the audio into one mix and normalise its loudness.

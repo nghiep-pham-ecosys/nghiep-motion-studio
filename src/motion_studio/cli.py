@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .encoder import ENCODER_ENV, ENCODERS, default_encoder
 from .gate import MAX_DURATION_S as GATE_MAX_S, MIN_DURATION_S as GATE_MIN_S
 from .render import RenderError, RenderOptions, plan, render, with_generated_visuals
 from .schema import Scenes, ScenesError, load, load_schema
@@ -41,6 +42,18 @@ def _crf(text: str) -> int:
     if not 0 <= value <= 51:
         raise argparse.ArgumentTypeError("must be between 0 and 51")
     return value
+
+
+def _encoder(args: argparse.Namespace) -> str:
+    """``--encoder``, else $MOTION_STUDIO_ENCODER, else libx264 (raises ValueError for a bad value)."""
+    return getattr(args, "encoder", None) or default_encoder()
+
+
+def _add_encoder(parser: argparse.ArgumentParser, what: str = "every video encode") -> None:
+    parser.add_argument("--encoder", choices=ENCODERS,
+                        help=f"H.264 encoder of {what}: libx264 (CPU), h264_nvenc (NVIDIA GPU; filters stay on the "
+                             f"CPU) or auto (h264_nvenc when a test encode works, else libx264); default: "
+                             f"${ENCODER_ENV}, else libx264")
 
 
 def _tag(text: str) -> tuple[str, str]:
@@ -76,7 +89,7 @@ def _cmd_render(args: argparse.Namespace) -> int:
         return 2
     try:
         opts = RenderOptions(
-            preset=args.preset, crf=args.crf, jobs=args.jobs, font=args.font, theme=args.theme,
+            preset=args.preset, crf=args.crf, encoder=_encoder(args), jobs=args.jobs, font=args.font, theme=args.theme,
             visuals_dir=args.visuals_dir, rebuild_visuals=args.rebuild_visuals, normalize_audio=not args.no_loudnorm,
             metadata=dict(args.metadata or []),
         )
@@ -131,7 +144,8 @@ def _render_langs(args: argparse.Namespace, scenes: Scenes, langs: list[str], op
         if args.subtitles == "none":
             for suffix in (".srt", ".burned.mp4"):  # files from an earlier render no longer match this video
                 output.with_suffix(suffix).unlink(missing_ok=True)
-        elif not _render_subtitles(args, output, lines, result.width, result.height, args.theme or scenes.theme):
+        elif not _render_subtitles(args, output, lines, result.width, result.height, args.theme or scenes.theme,
+                                   opts.encoder):
             return 1
     return 0
 
@@ -151,7 +165,8 @@ def _print_loudness(output: Path, loudness: dict) -> None:
 
 
 def _render_subtitles(
-    args: argparse.Namespace, output: Path, lines: list | None, width: int, height: int, theme: str | None = None
+    args: argparse.Namespace, output: Path, lines: list | None, width: int, height: int, theme: str | None = None,
+    encoder: str = "libx264",
 ) -> bool:
     """Write the SRT (and the burned copy) for one render. False only when a requested burn failed."""
     from .subtitles import SubtitleError, burn, sidecar, write_srt
@@ -167,7 +182,7 @@ def _render_subtitles(
         srt, cues = write_srt(output, lines, width, height)
         print(f"OK   {srt} ({len(cues)} cue(s))")
         if args.subtitles == "burn":
-            burned = burn(output, srt, preset=args.preset, crf=args.crf, font=args.font, theme=theme)
+            burned = burn(output, srt, preset=args.preset, crf=args.crf, encoder=encoder, font=args.font, theme=theme)
             print(f"OK   {burned} (subtitles burned in)")
     except (SubtitleError, OSError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
@@ -386,7 +401,7 @@ def _cmd_subtitles(args: argparse.Namespace) -> int:
         print(f"OK   {srt} ({len(cues)} cue(s))")
         if args.burn:
             theme = args.theme or (load(args.scenes).theme if args.scenes else None)
-            print(f"OK   {burn(video, srt, theme=theme)} (subtitles burned in)")
+            print(f"OK   {burn(video, srt, theme=theme, encoder=_encoder(args))} (subtitles burned in)")
         if args.check_drift:
             if words is not None:
                 print("NOTE drift after --align compares the cues with the words they were aligned from "
@@ -445,7 +460,7 @@ def _cmd_shorts(args: argparse.Namespace) -> int:
         return 2
     try:
         opts = ShortOptions(count=args.count, min_s=args.min_s, max_s=args.max_s, theme=args.theme,
-                            preset=args.preset, crf=args.crf)
+                            preset=args.preset, crf=args.crf, encoder=_encoder(args))
     except ValueError as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 2
@@ -572,7 +587,8 @@ def _cmd_video(args: argparse.Namespace) -> int:
         topic = load_topic(args.topic)
         pipe = Pipeline(topic, langs=args.lang, stand_in=args.stand_in,
                         tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
-                        jobs=args.jobs, from_step=args.from_step or STEPS[0], until_step=args.until or STEPS[-1])
+                        jobs=args.jobs, encoder=args.encoder, from_step=args.from_step or STEPS[0],
+                        until_step=args.until or STEPS[-1])
         report = pipe.run(dry_run=args.dry_run)
     except (PipelineError, WorkDirError, OSError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
@@ -602,7 +618,8 @@ def _cmd_lesson(args: argparse.Namespace) -> int:
         if args.build_only:
             return 0
         pipe = Pipeline(load_topic(src.topic), tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
-                        jobs=args.jobs, from_step=args.from_step or STEPS[0], until_step=args.until or STEPS[-1])
+                        jobs=args.jobs, encoder=args.encoder, from_step=args.from_step or STEPS[0],
+                        until_step=args.until or STEPS[-1])
         report = pipe.run(dry_run=args.dry_run)
         if args.dry_run or not report.ok:
             return 0 if report.ok else 1
@@ -649,7 +666,8 @@ def _cmd_explainer(args: argparse.Namespace) -> int:
         if args.build_only:
             return 0
         pipe = Pipeline(load_topic(src.topic), tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
-                        jobs=args.jobs, from_step=args.from_step or STEPS[0], until_step=args.until or STEPS[-1])
+                        jobs=args.jobs, encoder=args.encoder, from_step=args.from_step or STEPS[0],
+                        until_step=args.until or STEPS[-1])
         report = pipe.run(dry_run=args.dry_run)
         if args.dry_run or not report.ok:
             return 0 if report.ok else 1
@@ -735,6 +753,7 @@ def build_parser() -> argparse.ArgumentParser:
     vd.add_argument("--tts-python", help="python of the TTS venv for the voice and subtitles steps "
                     "(default: $MOTION_STUDIO_TTS_VENV/bin/python, else ~/.cache/nghiep-motion-studio/tts-venv)")
     vd.add_argument("--dry-run", action="store_true", help="check the topic and the casting, print the steps; run nothing")
+    _add_encoder(vd, "the render and Shorts steps")
     vd.set_defaults(func=_cmd_video)
 
     ls = sub.add_parser("lesson", help="one English lesson file -> one 20-30 min video played by two animated "
@@ -756,6 +775,7 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--jobs", type=int, default=1, help="parallel scene encodes in the render step (default: 1)")
     ls.add_argument("--tts-python", help="python of the TTS venv (default: as for video)")
     ls.add_argument("--dry-run", action="store_true", help="write the source, print the steps; run nothing")
+    _add_encoder(ls, "the render and Shorts steps")
     ls.set_defaults(func=_cmd_lesson)
 
     ex = sub.add_parser("explainer", help="one lab-to-prod post folder (or one study lesson .md, or study notes) and a "
@@ -778,6 +798,7 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("--jobs", type=int, default=1, help="parallel scene encodes in the render step (default: 1)")
     ex.add_argument("--tts-python", help="python of the TTS venv (default: as for video)")
     ex.add_argument("--dry-run", action="store_true", help="write the source, print the steps; run nothing")
+    _add_encoder(ex, "the render and Shorts steps")
     ex.set_defaults(func=_cmd_explainer)
 
     il = sub.add_parser("images-library", help="draw the illustrated lesson library (style D chibi anime figures and "
@@ -807,9 +828,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("-o", "--out-dir",
                    help=f"output folder (default: <work dir>/<name>, where the work dir is ${workdir.WORK_DIR_ENV} "
                         "or ~/.cache/nghiep-motion-studio/work, held to its size cap)")
-    r.add_argument("--preset", default="medium", help="x264 preset (default: medium)")
-    r.add_argument("--crf", type=_crf, default=20, help="x264 quality, lower is better (default: 20)")
-    r.add_argument("--jobs", type=_non_negative, default=0, help="parallel scene encodes (default: automatic)")
+    r.add_argument("--preset", default="medium", help="x264 preset; h264_nvenc maps it to p1-p7 (default: medium)")
+    r.add_argument("--crf", type=_crf, default=20, help="x264 quality, lower is better; h264_nvenc uses it as -cq (default: 20)")
+    r.add_argument("--jobs", type=_non_negative, default=0,
+                   help="parallel scene encodes (default: automatic; h264_nvenc runs at most 3 at once)")
+    _add_encoder(r, "the scene segments and the burned copy")
     r.add_argument("--font", help="fontconfig font name for title cards and subtitles (default: the theme's)")
     r.add_argument("--theme", choices=sorted(THEMES), help="colours and fonts (default: the file's theme, else light)")
     r.add_argument("--visuals-dir", type=Path, help="cache for generated clips (default: <output folder>/visuals)")
@@ -866,6 +889,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="compare cue starts with faster-whisper word starts; exit 1 when the drift gate fails (writes .drift.json)")
     st.add_argument("--model", default=DEFAULT_WHISPER_MODEL, help=f"faster-whisper model (default: {DEFAULT_WHISPER_MODEL})")
     st.add_argument("--device", default="cpu", help="cpu (default), cuda or auto")
+    _add_encoder(st, "--burn")
     st.set_defaults(func=_cmd_subtitles)
 
     gt = sub.add_parser("gate", help="quality gate for a rendered video: duration, loudness, black frames, "
@@ -892,9 +916,10 @@ def build_parser() -> argparse.ArgumentParser:
     sh.add_argument("--min-s", type=float, default=45.0, help="shortest Short in seconds (default: 45)")
     sh.add_argument("--max-s", type=float, default=60.0, help="longest Short in seconds (default: 60)")
     sh.add_argument("--theme", choices=sorted(THEMES), help="colours and fonts (default: the file's theme, else light)")
-    sh.add_argument("--preset", default="medium", help="x264 preset (default: medium)")
-    sh.add_argument("--crf", type=_crf, default=20, help="x264 quality, lower is better (default: 20)")
+    sh.add_argument("--preset", default="medium", help="x264 preset; h264_nvenc maps it to p1-p7 (default: medium)")
+    sh.add_argument("--crf", type=_crf, default=20, help="x264 quality, lower is better; h264_nvenc uses it as -cq (default: 20)")
     sh.add_argument("--dry-run", action="store_true", help="print the windows only; cut nothing")
+    _add_encoder(sh, "the Shorts")
     sh.set_defaults(func=_cmd_shorts)
 
     c = sub.add_parser("clean", help="free disk space in the work dir: after an upload, or down to the size cap")
