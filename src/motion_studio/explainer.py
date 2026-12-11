@@ -39,7 +39,8 @@ fit one subtitle cue. A ``[...]`` directive sets what the following lines show u
 speech bubble) and ``still`` (the bubble alone) keep the ``illustrated`` look. Any panel takes ``| source TEXT``.
 
 A *narrated* talk is read by the owner's cloned voice instead: the header ``Narrator: NAME | STILL`` (a picture next
-to the source for the inset) and ``Lang: en`` or ``Lang: vi``; every line starts with ``Host:`` and shows a panel. Its
+to the source for the inset, or ``@ID``: the pose set of character ID in ``samples/characters/hosts/poses/``, so the
+inset changes pose with each line's intent) and ``Lang: en`` or ``Lang: vi``; every line starts with ``Host:`` and shows a panel. Its
 job casts the ``host`` preset, whose narrator is the clone (``clone-en`` for English, ``clone`` for Vietnamese).
 
 Every number in the voice and on a panel (not code or output lines, which are the files themselves) must occur in
@@ -60,6 +61,7 @@ from pathlib import Path
 from typing import Any
 
 from . import cues
+from .characters import CharacterError, load_pose_set, pick_poses, pose_set_dir
 from .follow import follow_cards
 from .gate import narration_hash
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
@@ -648,7 +650,13 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
     panels: dict[tuple[str, str], Panel] = {}
     lang = talk.lang
     label, badge = LABELS[lang] if talk.narrated else (AI_LABEL, AI_BADGE)
-    still = _file(source, talk.still, "Narrator") if talk.narrated else None
+    pose_set = None
+    if talk.narrated and talk.still.startswith("@"):
+        try:
+            pose_set = load_pose_set(pose_set_dir(talk.still[1:]))
+        except CharacterError as exc:
+            raise ExplainerError(f"Narrator: {exc}") from exc
+    still = _file(source, talk.still, "Narrator") if talk.narrated and pose_set is None else None
     if still is not None:
         if still.suffix.lower() not in (".png", ".jpg", ".jpeg"):
             raise ExplainerError("Narrator: the still is a PNG or JPEG")
@@ -716,10 +724,18 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
     if unsourced:
         rows = "; ".join(f"{n} in {c.where} ({c.text[:50]!r})" for n, c in unsourced[:8])
         raise ExplainerError(f"{len(unsourced)} number(s) with no source in {', '.join(source.texts)}: {rows}")
-    if still is not None:
-        for scene in scenes:
+    if still is not None or pose_set is not None:
+        if pose_set is not None:  # the inset changes pose with the intent of each line
+            picks = pick_poses([(p, i) for p, i, _ in pose_set],
+                               [scene["visual"]["caption"]["text"] for scene in scenes])
+            files = {p: f for p, _, f in pose_set}
+            pictures = [files[p] for p in picks]
+            media += [f for f in dict.fromkeys(pictures) if f not in media]
+        else:
+            pictures = [still] * len(scenes)
+        for scene, picture in zip(scenes, pictures):
             flat = scene["visual"]
-            visual = {"kind": "card", "image": f"media/{still.name}", "focus": [0.5, 0.5], "talk": HIM,
+            visual = {"kind": "card", "image": f"media/{picture.name}", "focus": [0.5, 0.5], "talk": HIM,
                       "name": talk.host}
             for k2 in ("part", "label", "caption", "panel"):
                 visual[k2] = flat[k2]

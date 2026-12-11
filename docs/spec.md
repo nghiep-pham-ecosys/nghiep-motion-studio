@@ -643,8 +643,9 @@ and specialty videos; `src/motion_studio/explainer.py`.
   every line is a `Host:` line with a panel. The scenes name no speaker, so the job's narrator reads them: the
   `host` preset casts the owner's clone (`clone-en` `clone-standard` for English, `clone` for Vietnamese, as in
   `voices.json`); without the reference clip the run stops (there is no guest line to fall back on). The inset shows
-  `STILL` with `NAME`; the chips are "AI voice" / "Made with AI" or "Giọng AI" / "Làm bằng AI". The description
-  starts with the notes' summary, credit, link and licence and the clone disclosure in the talk's language, and is
+  `STILL` with `NAME`. With `@ID` instead of a file, the inset shows the pose of the character's set that fits
+  each line (see "Character hosts"). The chips are "AI voice" / "Made with AI" or "Giọng AI" / "Làm bằng AI". The
+  description starts with the notes' summary, credit, link and licence and the clone disclosure in the talk's language, and is
   written as `<job>.<lang>.description.txt`. Example: the d2l series, `samples/d2l/`.
 
 **Pilots (2026-11-27).** `en-2026-11-27-ai-eng-p4-explainer` from the lab-to-prod post folder: 189 scenes (127
@@ -653,6 +654,65 @@ cards, 62 illustrated), 7 chapters, 685.7 s; voice 28 s, visuals 434 s, render 2
 180 of 189 cues) pass; fact-check waits for Nghiep (36 unchecked claims). 2 Shorts (49.1, 59.6 s).
 `en-2026-11-27-saa-explainer` from the study lesson: 184 scenes, 10 chapters, 795.0 s; visuals 464 s, render 282 s;
 the same gate result (drift median 10 ms, p90 80 ms, 169 of 184 cues); 2 Shorts (57.7, 52.3 s).
+
+## Character hosts and their pose library (issue 83)
+
+The owner made five chibi characters of his own (no real faces): two looks of the adult host and three kids. They
+live in `samples/characters/hosts/` as clean copies, 1024 px on the long side, each under 2 MB.
+
+- **Clean copies.** Every third-party logo, mark and licensed character is removed; generic letters (L, B) and the
+  owner's own slogans stay. The cleanup ran on the CPU (OpenCV and numpy, no model): a hand-placed polygon per mark,
+  the mark's pixels masked by a colour rule, then filled with a smooth surface fitted to the plain surface around it
+  (a quadratic per channel, outliers dropped), or, on an out-of-focus background, an inpaint blurred like the
+  background. A large print (the kid's T-shirt) is filled with an inpaint near its edge that blends into the fitted
+  cloth towards the middle. The contact sheet (before with the removed areas outlined, after) is attached to the PR.
+- **Registry** (`characters.json`, `src/motion_studio/characters.py`): per character the name, role (`narrator`,
+  `opener`, `kid`), source file, face box (x, y, w, h as shares of the image, measured by eye), style (`anime-2d` or
+  `figure-3d`), voice (`narrator`: the owner's clone of `voices.json`; empty for the kids until they get one), the
+  places it may appear (`explainer-inset`, `lesson`, `shorts`, `opener`, `thumbnail`) and whether it is an adult.
+  `load_registry` refuses a face box outside the image, a speaking role or explainer inset without a voice, a kid
+  marked adult, and a missing or 2 MB source.
+- **Pose plan** (`poses.json`): 8-12 poses per character (explain, point-board, think, surprised, agree-nod, laugh,
+  count-fingers, wave-hello, question, thumbs-up), each with the sentence intents it serves (`cues.INTENTS`:
+  question, number, contrast, greeting, list, explain, agree, turn; every intent has a pose for every character). `expand_poses`
+  makes one job per still: prompt, negative, seed, size, the reference image and its crop, the IP-Adapter weights and
+  scale, and a hash of what decides the pixels. Adults keep the adult-only negative tags; kids keep `kid_negative`;
+  every negative keeps nsfw, nude, logo, watermark and text. `pick_poses` gives each spoken line a pose from
+  `cues.intent` of the line: the poses of that intent take turns, and a pose never follows itself.
+- **Drawing** (`just poses`, `src/motion_studio/poses_worker.py`, images venv, GPU). Animagine XL 3.1 (the library's
+  pinned model) with the IP-Adapter Plus Face for SDXL (`h94/IP-Adapter` at `018e4027`, Apache-2.0, ViT-H image
+  encoder). The identity comes from a face crop of a clean source (`reference`, `reference_box`). The pose and the
+  white background come from the prompt. One model is on the GPU at a time: the text encoders, then the image
+  encoder, then the UNet and the VAE with the adapter (5.7 GiB). Each still takes about 16 s at 1024 x 1024.
+  The stills go to `~/.cache/nghiep-motion-studio/poses` with a manifest and a contact sheet per character.
+  `--candidates N` draws more seeds to choose from by eye. This is the first adapter next to the library's model;
+  the library itself does not change.
+- **What the host trials showed (2026-12-11).**
+  - A whole-image reference with the Plus adapter copies the scene: the wall text comes back as gibberish, along
+    with the robots and the hand at the chin.
+  - A tight crop with the Plus adapter copies the framing.
+  - The Face adapter on the face of `host-casual` (the same person, with no hand near the face) at scale 0.55 keeps
+    the hair, eyes, earbuds, hoodie and watch, and follows the posed prompt.
+  - "cowboy shot, from waist up" frames the stills waist up. "extra hands, extra arms, close-up" in the negative cut
+    most stray hands.
+  - Backgrounds come out pale blue rather than white, which suits the inset card.
+- **Choosing and using.**
+  - `just poses --only ID --candidates 3` draws 3 seeds per pose. The chosen seed goes under `seeds` in
+    `poses.json`.
+  - `just poses --only ID` then takes each chosen candidate as the still (no second drawing).
+  - `just poses --only ID --export` writes the character's set to `samples/characters/hosts/poses/ID/`: 1024 px
+    JPEGs and `set.json` (pose, intents, file, seed).
+  - A narrated talk shows the set with `Narrator: NAME | @ID`. Each line's still comes from
+    `pick_poses(set, captions)`, so the inset changes pose with the intent of the line. Only the stills used are
+    copied into the job.
+  - `Narrator: NAME | FILE` keeps one still.
+  - Host, first set (2026-12-11): 10 poses, 33 candidates (30, plus 3 re-rolled for laugh and surprised, whose
+    first seeds showed extra people). About 48 s per pose for 3 seeds. dxg stayed at -22 lines only. Approved by
+    Nghiep; the set is `samples/characters/hosts/poses/host/` (1.4 MB).
+  - Prompt lessons:
+    - "letter L" draws envelopes (the model reads "letter" as mail), so the letters are left out.
+    - "basketball jersey" brings jersey numbers and garbled words.
+    - Child characters need "midriff, navel" in their negative (`kid_negative`).
 
 ## Work dir and disk (issue 22)
 

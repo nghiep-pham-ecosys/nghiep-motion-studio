@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "about": "Pose plan of the character hosts (issue 83). Each character in characters.json gets 8-12 poses on a white background. Identity comes from a face crop of a clean source (reference, reference_box) through the IP-Adapter Plus Face for SDXL; the pose comes from the prompt. A whole-image reference (the plus adapter) copied the scene: its wall text, the robots and the hand at the chin. Each pose names the intents of cues.py it serves (question, number, contrast, greeting, list, explain, agree, turn), so the explainer inset and the Shorts pick a pose by the line. Prompts are Animagine tags and never name a studio, film, game, brand, channel or real person. Adults keep the adult-only negative tags; kids keep kid_negative; every negative keeps nsfw, nude, logo, watermark and text. Drawn so far (2026-12-11): host, 10 poses, chosen seeds under seeds, approved, set in poses/host. host-casual: the jersey still gets numbers and garbled words, so its prompt needs another pass. The kids are not drawn yet.",
+  "models": {
+    "animagine-xl-3.1": {
+      "repo": "cagliostrolab/animagine-xl-3.1",
+      "revision": "483f0c322568ed13697ed01dd0be07204746d12b",
+      "local": "models/animagine-xl-3.1-diffusers",
+      "license": "CreativeML Open RAIL++-M (commercial use allowed, with the use restrictions of the licence)",
+      "url": "https://huggingface.co/cagliostrolab/animagine-xl-3.1"
+    }
+  },
+  "ip_adapters": {
+    "ip-adapter-plus-sdxl": {
+      "repo": "h94/IP-Adapter",
+      "revision": "018e402774aeeddd60609b4ecdb7e298259dc729",
+      "weights": "sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors",
+      "image_encoder": "models/image_encoder",
+      "license": "Apache-2.0",
+      "url": "https://huggingface.co/h94/IP-Adapter"
+    },
+    "ip-adapter-plus-face-sdxl": {
+      "repo": "h94/IP-Adapter",
+      "revision": "018e402774aeeddd60609b4ecdb7e298259dc729",
+      "weights": "sdxl_models/ip-adapter-plus-face_sdxl_vit-h.safetensors",
+      "image_encoder": "models/image_encoder",
+      "license": "Apache-2.0",
+      "url": "https://huggingface.co/h94/IP-Adapter"
+    }
+  },
+  "generate": {
+    "steps": 28,
+    "guidance": 6.0,
+    "candidates": 3
+  },
+  "adult_negative": "child, loli, shota, school uniform",
+  "kid_negative": "suggestive, revealing clothes, midriff, navel",
+  "styles": {
+    "anime-2d": {
+      "model": "animagine-xl-3.1",
+      "ip_adapter": "ip-adapter-plus-face-sdxl",
+      "ip_scale": 0.55,
+      "size": [
+        1024,
+        1024
+      ],
+      "figure": "anime coloring, clean lineart, {tags}, {pose}, cowboy shot, from waist up, white background, {quality}",
+      "quality": "masterpiece, best quality",
+      "negative": "kanji, text, watermark, logo, nsfw, nude, multiple views, character sheet, extra people, robot, border, close-up, lowres, worst quality, bad anatomy, bad hands, extra hands, extra arms, extra digits, multiple boys"
+    },
+    "figure-3d": {
+      "model": "animagine-xl-3.1",
+      "ip_adapter": "ip-adapter-plus-face-sdxl",
+      "ip_scale": 0.55,
+      "size": [
+        896,
+        1152
+      ],
+      "figure": "chibi, 3d, figure, vinyl toy, glossy, full body, {tags}, {pose}, white background, {quality}",
+      "quality": "masterpiece, best quality",
+      "negative": "kanji, text, watermark, logo, nsfw, nude, multiple views, character sheet, extra people, robot, border, lowres, worst quality, bad anatomy, bad hands, extra hands, extra arms, extra digits, 2d, flat color, sketch"
+    }
+  },
+  "poses": {
+    "explain": {
+      "words": "open mouth, smile, open hand, hand up, looking at viewer",
+      "intents": [
+        "explain"
+      ]
+    },
+    "point-board": {
+      "words": "pointing to the side, index finger raised, open mouth, smile, looking to the side",
+      "intents": [
+        "explain",
+        "list"
+      ]
+    },
+    "think": {
+      "words": "closed mouth, hand on own chin, thinking, looking up",
+      "intents": [
+        "question",
+        "contrast"
+      ]
+    },
+    "surprised": {
+      "words": "surprised, wide-eyed, open mouth, hands up",
+      "intents": [
+        "contrast",
+        "number"
+      ]
+    },
+    "agree-nod": {
+      "words": "smile, closed eyes, nodding, own hands together",
+      "intents": [
+        "agree"
+      ]
+    },
+    "laugh": {
+      "words": "laughing, open mouth, closed eyes, happy",
+      "intents": [
+        "agree",
+        "greeting"
+      ]
+    },
+    "count-fingers": {
+      "words": "counting on fingers, three fingers raised, smile, looking at viewer",
+      "intents": [
+        "number",
+        "list"
+      ]
+    },
+    "wave-hello": {
+      "words": "waving, open hand, smile, looking at viewer",
+      "intents": [
+        "greeting",
+        "turn"
+      ]
+    },
+    "question": {
+      "words": "head tilt, raised eyebrow, hand raised, curious, looking at viewer",
+      "intents": [
+        "question",
+        "turn"
+      ]
+    },
+    "thumbs-up": {
+      "words": "thumbs up, smile, one eye closed, looking at viewer",
+      "intents": [
+        "agree"
+      ]
+    }
+  },
+  "characters": {
+    "host": {
+      "tags": "1boy, solo, adult man, messy short dark brown hair, brown eyes, thick eyebrows, stubble, black hoodie, black polo shirt, earbuds, smartwatch",
+      "negative": "child, loli, shota, school uniform, glasses, blonde hair, beard",
+      "seed": 8300,
+      "reference_box": [
+        0.29,
+        0.1,
+        0.64,
+        0.42
+      ],
+      "poses": [
+        "explain",
+        "point-board",
+        "think",
+        "surprised",
+        "agree-nod",
+        "laugh",
+        "count-fingers",
+        "wave-hello",
+        "question",
+        "thumbs-up"
+      ],
+      "reference": "host-casual.png"
+    },
+    "host-casual": {
+      "tags": "1boy, solo, adult man, messy short black hair, brown eyes, stubble, plain blue basketball jersey, black wristbands, earbuds",
+      "negative": "child, loli, shota, school uniform, glasses, beard, envelope, jersey number",
+      "seed": 8400,
+      "reference_box": [
+        0.29,
+        0.1,
+        0.64,
+        0.42
+      ],
+      "poses": [
+        "explain",
+        "point-board",
+        "think",
+        "surprised",
+        "laugh",
+        "count-fingers",
+        "wave-hello",
+        "question",
+        "thumbs-up"
+      ]
+    },
+    "kid-girl": {
+      "tags": "1girl, solo, child, brown hair, ponytail, brown eyes, purple baseball cap, reindeer antlers, white baseball uniform, purple belt, purple wristbands",
+      "negative": "skirt, dress, envelope",
+      "seed": 8500,
+      "reference_box": [
+        0.26,
+        0.12,
+        0.76,
+        0.45
+      ],
+      "poses": [
+        "wave-hello",
+        "laugh",
+        "surprised",
+        "think",
+        "thumbs-up",
+        "question",
+        "count-fingers",
+        "explain"
+      ]
+    },
+    "kid-boy": {
+      "tags": "1boy, solo, child, short black hair, brown eyes, light blue t-shirt, plain shirt, blue shorts, basketball",
+      "negative": "graphic shirt, print, number",
+      "seed": 8600,
+      "reference_box": [
+        0.34,
+        0.16,
+        0.66,
+        0.34
+      ],
+      "poses": [
+        "wave-hello",
+        "laugh",
+        "surprised",
+        "think",
+        "thumbs-up",
+        "question",
+        "count-fingers",
+        "explain"
+      ]
+    },
+    "kid-boy-b": {
+      "tags": "1boy, solo, child, short black hair, big black eyes, blue baseball cap, light blue baseball jersey, blue wristbands, white pants",
+      "negative": "red cap, envelope",
+      "seed": 8700,
+      "reference_box": [
+        0.22,
+        0.1,
+        0.86,
+        0.47
+      ],
+      "poses": [
+        "wave-hello",
+        "laugh",
+        "surprised",
+        "think",
+        "thumbs-up",
+        "question",
+        "count-fingers",
+        "explain"
+      ]
+    }
+  },
+  "seeds": {
+    "host-explain": 10300,
+    "host-think": 10302,
+    "host-surprised": 12303,
+    "host-agree-nod": 10304,
+    "host-laugh": 12305,
+    "host-count-fingers": 9306,
+    "host-wave-hello": 9307,
+    "host-question": 9308
+  }
+}

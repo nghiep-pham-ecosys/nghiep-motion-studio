@@ -450,6 +450,33 @@ class NarratedTests(unittest.TestCase):
         self.assertEqual(voices["playlists"]["presets"]["example-en"]["title"], "Example Co, unit by unit")
         self.assertIn("study notes notes.md", (self.base / "out" / "factcheck.md").read_text(encoding="utf-8"))
 
+    def test_a_pose_set_inset_changes_pose_with_the_line(self) -> None:
+        from unittest import mock
+
+        from motion_studio import characters as C
+
+        sets = self.base / "sets"
+        (sets / "anchor").mkdir(parents=True)
+        stills = [("explain", ["explain"]), ("count-fingers", ["number", "list"]), ("wave-hello", ["greeting"])]
+        for pose, _ in stills:
+            (sets / "anchor" / f"anchor-{pose}.jpg").write_bytes(b"\xff\xd8\xff")
+        (sets / "anchor" / "set.json").write_text(json.dumps({"version": 1, "character": "anchor", "stills": [
+            {"pose": p, "intents": i, "file": f"anchor-{p}.jpg"} for p, i in stills]}), encoding="utf-8")
+        talk = self.talk(NARRATED.format(lang="en").replace("| host.png", "| @anchor"))
+        with mock.patch.object(C, "POSE_SETS", sets):
+            written = E.write_source(self.unit / "notes.md", talk, self.base / "out")
+        doc = json.loads(written.scenes.read_text(encoding="utf-8"))
+        images = [s["visual"]["image"] for s in doc["scenes"]]
+        # three number lines: the counting pose, then another pose (never twice in a row), then counting again
+        self.assertEqual(images, ["media/anchor-count-fingers.jpg", "media/anchor-explain.jpg",
+                                  "media/anchor-count-fingers.jpg"])
+        self.assertEqual(sorted(p.name for p in (self.base / "out" / "media").iterdir()),
+                         ["anchor-count-fingers.jpg", "anchor-explain.jpg"])
+        with mock.patch.object(C, "POSE_SETS", sets), self.assertRaisesRegex(E.ExplainerError, "Narrator"):
+            E.write_source(self.unit / "notes.md", self.talk(NARRATED.format(lang="en").replace("| host.png",
+                                                                                                "| @nobody")),
+                           self.base / "out2")
+
     def test_description_has_the_credit_and_the_clone_disclosure(self) -> None:
         src = E.load_source(self.unit / "notes.md")
         text = E.description_intro(src, "en", narrated=True)
