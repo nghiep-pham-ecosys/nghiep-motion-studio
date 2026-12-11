@@ -507,9 +507,12 @@ re-blends the shots built from it. `--only <id> --candidates 3` draws three
 seeds (seed + 1000 x k) into `<library>/candidates/` to choose one by eye.
 
 **The `illustrated` visual** (`visuals/illustrated.py`, ffmpeg only): the
-still at 2x the output size and `zoompan` pushing in slowly (ease-out, 3 % +
-1.2 % per second of the clip, at most 12 %) towards `focus` (the speaker's
-face), kept inside the picture; one transparent SVG per scene on top: the
+still at 2x the output size and `zoompan` moving the camera, kept inside the
+picture, as the scene's `move` says (issue 74): `push-in` (the default:
+ease-out, 3 % + 1.2 % per second of the clip, at most 12 %, towards `focus`,
+the speaker's face), `pull-out` (the same backwards), `pan` (16 % closer, from
+the speaker to `aim`, the listener's face, on a two-shot) or `punch-in`
+(holds for 35 % of the clip, then 10 % closer in 0.35 s); one transparent SVG per scene on top: the
 part label, small faint "AI voice" and "Made with AI" chips (20 px, 55 % opacity,
 top right; the AI disclosure is never left out), a large speech bubble at the
 bottom on the speaker's side (52 px sentence, 38 px Vietnamese line, shrinks
@@ -528,10 +531,28 @@ listen again: cafe; model answer and follow-up: interview room; IELTS
 Speaking: test room; IELTS Writing: desk). The first part sets the main
 style; A takes whole parts, never two in a row, and the set of parts whose
 share of lines is closest to A's share (25 %) wins, so a style changes only at a
-part boundary and the choice is the same on every run. Within a part the
-first line opens on the speaker's two-shot; then the speaker's shots take
-turns (solo, two-shot, second solo, second two-shot) and a still never
-follows itself. **Every still shows the speaker**: the 3D library let a
+part boundary and the choice is the same on every run. The job name seeds
+the choice among the sets within 3 points of the best share, so two lessons
+of the same shape mix in different parts. Within a part each speaker draws
+from a shuffled bag of every still that shows them (solo shots and
+two-shots): each one is used before any comes back, and the job name seeds
+the order of each round. A part opens on a two-shot, a question or a
+hand-over ("repeat after Minh") takes a two-shot so the listener is in the
+frame, and a still never follows itself. Before issue 74 every lesson used
+one fixed rotation: the 2026-12-11 and 2026-12-12 lessons showed the same
+still at the same scene in 79 of 285 scenes (20 after).
+
+**Which move** (`cues.py`, rules, no model): `cues.intent` tags each line
+`greeting`, `question`, `turn` (hands the floor over), `number`, `contrast`,
+`list`, `agree` or `explain`; `cues.camera_moves` turns that into a move: a
+part opens with a pull-out, a question or a hand-over pans to the listener,
+a number or a yes punches in, a contrast or a greeting pulls out, and the
+other lines take turns (push-in, pull-out, pan or punch-in), never a
+punch-in or pull-out twice in a row. On the 2026-12-11 lesson the most
+common move covers 32 % of the scenes. The lesson and explainer builders
+both use it; card scenes keep their own camera (`follow.py`).
+
+**Every still shows the speaker**: the 3D library let a
 listener's reaction shot carry the speaker's line, so at about 300 s of the
 first pilot Minh's bubble sat on a still of Lan (issue 40). `focus_for`
 refuses such a still. Only the stills a lesson uses are copied into its job

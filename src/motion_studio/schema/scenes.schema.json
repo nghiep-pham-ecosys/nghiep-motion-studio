@@ -330,7 +330,7 @@
       }
     },
     "visual_illustrated": {
-      "description": "A still of the illustrated lesson library (JPEG or PNG) with a slow push-in towards focus (the speaker), a large speech bubble on the side of the one named by talk (the caption, with its second line), labels, a board card on the other side and a pause after the narration (scale x its length + add_s seconds, with a cue and a countdown bar). The clip lasts narration + 0.5 s + pause, so the scene is stretched to it.",
+      "description": "A still of the illustrated lesson library (JPEG or PNG) with a slow camera move (move: a push-in towards focus, the speaker, by default), a large speech bubble on the side of the one named by talk (the caption, with its second line), labels, a board card on the other side and a pause after the narration (scale x its length + add_s seconds, with a cue and a countdown bar). The clip lasts narration + 0.5 s + pause, so the scene is stretched to it.",
       "type": "object",
       "required": ["kind", "image", "talk"],
       "additionalProperties": false,
@@ -342,6 +342,8 @@
           "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 0, "maximum": 1}
         },
         "talk": {"description": "Who speaks this scene's narration: the bubble sits on that side.", "enum": ["her", "him"]},
+        "move": {"description": "The camera: push-in (closer to focus; the default), pull-out (starts close on focus, ends wide), pan (from focus to aim, on a two-shot) or punch-in (holds, then a short move closer to focus).", "enum": ["push-in", "pull-out", "pan", "punch-in"]},
+        "aim": {"description": "Where a pan ends (the listener's face), as a share of the width and height.", "$ref": "#/$defs/visual_illustrated/properties/focus"},
         "name": {"description": "The speaker's name on the bubble.", "type": "string", "maxLength": 30},
         "part": {"description": "Label at the top left, e.g. 2 · Words.", "type": "string", "maxLength": 60},
         "label": {"description": "Label at the top right, e.g. AI voice.", "type": "string", "maxLength": 40},

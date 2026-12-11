@@ -360,14 +360,26 @@ def _serves(library: Library, style: str, place: str, talks: Iterable[str]) -> b
     return all(any(shows(e, t) for e in shots.values()) for t in set(talks))
 
 
-def pick_styles(lines: Sequence[tuple[str, str, str]], library: Library) -> list[str]:
+STYLE_SLACK = 0.03  # a seeded job may mix in any set of parts whose share is within 3 points of the best one
+
+
+def _rank(seed: str, *key: object) -> int:
+    """A stable pseudo-random number for ``key`` under ``seed`` (the same on every run and machine)."""
+    blob = "\x1f".join([seed, *map(str, key)]).encode("utf-8")
+    return int.from_bytes(hashlib.sha256(blob).digest()[:8], "big")
+
+
+def pick_styles(lines: Sequence[tuple[str, str, str]], library: Library, seed: str = "") -> list[str]:
     """The style of each line: the main style, and the other style for whole parts, close to its share of lines.
 
     The first part sets the main look and two mixed parts never follow each
     other. A part can take a style only if that style has a still of the
-    place for each speaker of the part. Among the allowed sets of parts, the
-    one whose share of lines is closest to the style's share wins (then fewer
-    parts, then the earlier ones): the choice is the same on every run.
+    place for each speaker of the part. Without a seed, the allowed set of
+    parts whose share of lines is closest to the style's share wins (then
+    fewer parts, then the earlier ones). With a seed (the job name), the seed
+    picks among the sets within ``STYLE_SLACK`` of the best share, so two
+    lessons of the same shape mix in different parts. Either way the choice is
+    the same on every run.
     """
     parts = _parts(lines)
     main = library.main_style()
@@ -378,16 +390,20 @@ def pick_styles(lines: Sequence[tuple[str, str, str]], library: Library) -> list
         target = float(library.styles.get(style, {}).get("share", 0.0))
         eligible = [i for i, (_, place, talks) in enumerate(parts)
                     if i > 0 and styles[i] == main and _serves(library, style, place, talks)]
-        best: tuple[float, int, tuple[int, ...]] | None = None
+        scored: list[tuple[float, int, tuple[int, ...]]] = []
         for n in range(len(eligible) + 1):
             for combo in itertools.combinations(eligible, n):
                 if any(b - a == 1 for a, b in zip(combo, combo[1:])):
                     continue
                 share = sum(len(parts[i][2]) for i in combo) / total
-                score = (round(abs(share - target), 9), n, combo)
-                if best is None or score < best:
-                    best = score
-        for i in (best[2] if best else ()):
+                scored.append((round(abs(share - target), 9), n, combo))
+        if not scored:
+            continue
+        best = min(scored)
+        if seed:
+            near = [c for c in scored if c[0] <= best[0] + STYLE_SLACK]
+            best = min(near, key=lambda c: (_rank(seed, "styles", style, c[2]), c))
+        for i in best[2]:
             styles[i] = style
     out: list[str] = []
     for style, (_, _, talks) in zip(styles, parts):
@@ -395,45 +411,54 @@ def pick_styles(lines: Sequence[tuple[str, str, str]], library: Library) -> list
     return out
 
 
-def rotation(talk: str) -> list[str]:
-    """The speaker's shots in the order they take turns (only those the library has are used)."""
-    return [f"{talk}-1", f"both-{talk}", f"{talk}-2", f"both-{talk}-2", f"{talk}-3"]
-
-
-def opening(talk: str) -> str:
-    return f"both-{talk}"
-
-
-def pick_shots(lines: Sequence[tuple[str, str, str]], library: Library) -> list[str]:
+def pick_shots(lines: Sequence[tuple[str, str, str]], library: Library, seed: str = "",
+               reactions: Sequence[bool] | None = None) -> list[str]:
     """The shot id for each ``(part, place, talk)`` line.
 
     Every still shows the speaker (a solo shot of them, or a two-shot), so the
-    bubble always sits on its speaker. A part opens on the speaker's two-shot
-    (the scene is set); then the speaker's shots take turns, and a still never
-    follows itself, so every line starts on a fresh picture.
+    bubble always sits on its speaker. Each speaker of a part draws stills from
+    a shuffled bag of all the stills that show them: every one is used before
+    any comes back, and the order of each round comes from ``seed`` (the job
+    name), so two lessons of the same shape do not show the same run of
+    stills. A part opens on a two-shot (the scene is set), a line flagged in
+    ``reactions`` (a question, a hand-over) takes a two-shot so the listener is
+    in the frame, and a still never follows itself.
     """
-    styles = pick_styles(lines, library)
+    styles = pick_styles(lines, library, seed)
+    flags = list(reactions) if reactions is not None else [False] * len(lines)
+    if len(flags) != len(lines):
+        raise ImagesError(f"{len(flags)} reaction flags for {len(lines)} lines")
     out: list[str] = []
-    turn: dict[tuple[str, str], int] = {}
+    bags: dict[tuple[str, str], list[str]] = {}
+    rounds: dict[tuple[str, str], int] = {}
     previous_part, previous = None, None
-    for (part, place, talk), style in zip(lines, styles):
+    for (part, place, talk), style, react in zip(lines, styles, flags):
         if place not in library.places(style):
             raise ImagesError(f"the library has no {style} images of the place {place!r} "
                               f"(has: {', '.join(sorted(library.places(style)))})")
         shots = library.at(style, place)
-        mine = {name for name, e in shots.items() if shows(e, talk)}
+        mine = sorted(name for name, e in shots.items() if shows(e, talk))
         if not mine:
             raise ImagesError(f"the library has no {style} still of {talk} in {place!r}")
-        base = [n for n in rotation(talk) if n in mine]
-        rest = sorted(mine - set(base))
-        if part != previous_part:
-            order = [n for n in [opening(talk)] if n in mine] + base + rest
-        else:
-            k = turn.get((part, talk), 0)
-            turn[(part, talk)] = k + 1
-            order = (base[k % len(base):] + base[:k % len(base)] if base else []) + rest
-        order = list(dict.fromkeys(order))
-        choice = next((n for n in order if library.shot_id(style, place, n) != previous), order[0])
+        key = (part, talk)
+        bag = bags.setdefault(key, [])
+
+        def take(two_only: bool) -> str | None:
+            for _ in range(2):
+                for name in bag:
+                    if (not two_only or is_two_shot(shots[name])) and library.shot_id(style, place, name) != previous:
+                        bag.remove(name)
+                        return name
+                k = rounds.get(key, 0)
+                rounds[key] = k + 1
+                fresh = sorted(mine, key=lambda n: (_rank(seed, part, talk, style, k, n), n))
+                bag.extend(n for n in fresh if n not in bag)
+            return None
+
+        choice = None
+        if part != previous_part or react:
+            choice = take(two_only=True)
+        choice = choice or take(two_only=False) or mine[0]
         shot_id = library.shot_id(style, place, choice)
         out.append(shot_id)
         previous_part, previous = part, shot_id

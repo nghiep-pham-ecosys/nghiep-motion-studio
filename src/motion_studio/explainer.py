@@ -59,9 +59,10 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from . import cues
 from .follow import follow_cards
 from .gate import narration_hash
-from .images import Library, focus_for, load_library, pick_shots
+from .images import Library, focus_for, is_two_shot, load_library, pick_shots
 from .lesson import AI_BADGE, AI_LABEL, HER, HIM, NAMES, VOICES, plain, voices_config
 from .narrate import split_lines
 
@@ -633,9 +634,11 @@ class Built:
     media: list[Path]
 
 
-def build_scenes(source: Source, talk: Talk, library: Library | None, stills: str = "library") -> Built:
+def build_scenes(source: Source, talk: Talk, library: Library | None, stills: str = "library",
+                 seed: str = "") -> Built:
     """The scenes.json of the talk: one scene per sentence, a chapter per section, the illustrated look for plain
-    lines and a full-frame card while a panel directive is on. Raises on a number with no source."""
+    lines and a full-frame card while a panel directive is on. Raises on a number with no source. ``seed`` (the job
+    name) orders the stills; an illustrated line gets the camera move of its intent (``cues``)."""
     index = number_index(source.texts)
     claims: list[Claim] = []
     file_claims: list[str] = []
@@ -727,11 +730,19 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                "output": {"width": 1920, "height": 1080, "fps": 30}, "theme": "light", "scenes": scenes}
         return Built(doc=doc, claims=claims, file_claims=file_claims, media=media)
     assert library is not None
-    for scene, shot_id in zip(scenes, pick_shots(lines_for_stills, library)):
+    names = cues.intents([scene["visual"]["caption"]["text"] for scene in scenes])
+    shots = pick_shots(lines_for_stills, library, seed, [cues.wants_reaction(n) for n in names])
+    entries = [library.shots[shot_id] for shot_id in shots]
+    opens = [k == 0 or lines_for_stills[k][0] != lines_for_stills[k - 1][0] for k in range(len(scenes))]
+    moves = cues.camera_moves(names, opens, [is_two_shot(e) for e in entries])
+    for scene, entry, move in zip(scenes, entries, moves):
         flat = scene["visual"]
-        entry = library.shots[shot_id]
         visual = {"kind": "card" if "panel" in flat else "illustrated", "image": f"{stills}/{entry['file']}",
                   "focus": focus_for(entry, flat["talk"]), "talk": flat["talk"], "name": NAMES[flat["talk"]]}
+        if visual["kind"] == "illustrated":  # a card keeps its own camera (follow.camera_moves)
+            visual["move"] = move
+            if move == cues.PAN:
+                visual["aim"] = focus_for(entry, HIM if flat["talk"] == HER else HER)
         for k2 in ("part", "label", "caption", "board", "pause", "panel"):
             if k2 in flat:
                 visual[k2] = flat[k2]
@@ -848,8 +859,8 @@ def write_source(source_path: str | Path, talk_path: str | Path, out: Path, libr
 
     source, talk = load_source(source_path), load_talk(talk_path)
     lib = None if talk.narrated else load_library(library)
-    built = build_scenes(source, talk, lib)
     job = job_name(source, talk)
+    built = build_scenes(source, talk, lib, seed=job)
     out.mkdir(parents=True, exist_ok=True)
     if lib is not None:
         (out / "library").mkdir(exist_ok=True)

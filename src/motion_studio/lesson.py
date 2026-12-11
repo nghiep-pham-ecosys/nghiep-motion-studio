@@ -27,9 +27,11 @@ Two looks: ``flat`` (the SVG characters and rooms of ``samples/characters``,
 the ``dialogue`` visual) and ``illustrated`` (anime stills of the same two
 characters from the library that ``motion-studio images-library`` draws on
 the local GPU: chibi figures, with clean anime mixed in for whole parts; the
-``illustrated`` visual: a slow push-in on the speaker and a big speech
-bubble). ``illustrate`` picks a still per line (``images.pick_shots``) in the
-place of the part (``PLACES``); every still shows the one who speaks.
+``illustrated`` visual: a slow camera move and a big speech bubble).
+``illustrate`` picks a still per line (``images.pick_shots``, in an order
+seeded by the job name) in the place of the part (``PLACES``); every still
+shows the one who speaks, and a question or a hand-over shows both. The
+camera move of each line comes from its intent (``cues``).
 
 ``write_source`` writes the scenes, a topic file, a voices config, the fact
 check and the character files (or the stills used) into a folder; ``run`` hands that topic to the
@@ -50,7 +52,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .gate import narration_hash
-from .images import Library, focus_for, load_library, pick_shots
+from . import cues
+from .images import Library, focus_for, is_two_shot, load_library, pick_shots
 from .narrate import split_lines
 
 HER, HIM = "her", "him"
@@ -466,7 +469,7 @@ def _paragraph_board(title: str, paragraph: str, current: str) -> dict[str, Any]
 
 
 def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "flat",
-                 library: Library | None = None, stills: str = "library") -> dict[str, Any]:
+                 library: Library | None = None, stills: str = "library", seed: str = "") -> dict[str, Any]:
     """The scenes.json of the whole lesson: ten parts, two characters, one line per scene.
 
     ``look="illustrated"`` swaps each scene's flat ``dialogue`` visual for an
@@ -635,7 +638,7 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
     b.say(HIM, "Bye, and keep practising.")
 
     if look == "illustrated":
-        illustrate(b.scenes, b.parts, library, stills)
+        illustrate(b.scenes, b.parts, library, stills, seed)
     voice = lambda who, slow: {"en": {"engine": "kokoro", "voice": VOICES[who] + (f"@{SLOW:g}" if slow else "")}}  # noqa: E731
     return {
         "version": 1,
@@ -649,17 +652,28 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
     }
 
 
-def illustrate(scenes: list[dict[str, Any]], parts: list[str], library: Library, stills: str = "library") -> None:
+def illustrate(scenes: list[dict[str, Any]], parts: list[str], library: Library, stills: str = "library",
+               seed: str = "") -> None:
     """Turn each flat ``dialogue`` visual into an ``illustrated`` one (in place): the library still of the line's place
     and speaker, the camera's focus on the speaker's face, the speaker's name and the "Made with AI" badge; text and
-    pause stay. ``focus_for`` refuses a still that does not show the speaker."""
+    pause stay. ``focus_for`` refuses a still that does not show the speaker.
+
+    The still order is seeded by ``seed`` (the job name); a question or a hand-over ("repeat after Minh") shows a
+    two-shot, and the camera move comes from the line's intent (``cues``): a pan ends on the listener (``aim``)."""
     lines = [(part, PLACES[part], scene["visual"]["talk"]) for scene, part in zip(scenes, parts)]
-    for scene, shot_id in zip(scenes, pick_shots(lines, library)):
+    names = cues.intents([scene["narration"]["en"] for scene in scenes])
+    shots = pick_shots(lines, library, seed, [cues.wants_reaction(n) for n in names])
+    entries = [library.shots[shot_id] for shot_id in shots]
+    opens = [k == 0 or parts[k] != parts[k - 1] for k in range(len(parts))]
+    moves = cues.camera_moves(names, opens, [is_two_shot(e) for e in entries])
+    for scene, entry, move in zip(scenes, entries, moves):
         flat = scene["visual"]
-        entry = library.shots[shot_id]
+        talk = flat["talk"]
         visual: dict[str, Any] = {"kind": "illustrated", "image": f"{stills}/{entry['file']}",
-                                  "focus": focus_for(entry, flat["talk"]), "talk": flat["talk"],
-                                  "name": NAMES[flat["talk"]]}
+                                  "focus": focus_for(entry, talk), "talk": talk, "move": move,
+                                  "name": NAMES[talk]}
+        if move == cues.PAN:
+            visual["aim"] = focus_for(entry, HIM if talk == HER else HER)
         for key in ("part", "label", "caption", "board", "pause"):
             if key in flat:
                 visual[key] = flat[key]
@@ -754,7 +768,7 @@ def write_source(lesson_path: Path, out: Path, characters: Path | None = None, s
     out.mkdir(parents=True, exist_ok=True)
     if look == "illustrated":
         lib = load_library(library)
-        doc = build_scenes(lesson, look=look, library=lib)
+        doc = build_scenes(lesson, look=look, library=lib, seed=job_name(lesson_path, lesson, look))
         (out / "library").mkdir(exist_ok=True)
         for rel in stills_used(doc):
             name = Path(rel).name
