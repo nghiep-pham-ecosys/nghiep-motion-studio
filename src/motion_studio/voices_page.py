@@ -116,6 +116,10 @@ def whisper_recogniser(model: str = "large-v3-turbo", device: str = "auto") -> R
             device = "cuda" if torch.cuda.is_available() else "cpu"
         except ImportError:
             device = "cpu"
+    if device == "cuda":  # cuBLAS from the venv's nvidia wheels when the system has none (issue 86)
+        from .cudalibs import preload_cuda_libraries
+
+        preload_cuda_libraries()
     asr = WhisperModel(model, device=device, compute_type="float16" if device == "cuda" else "int8")
 
     def recognise(path: Path, lang: str) -> str:

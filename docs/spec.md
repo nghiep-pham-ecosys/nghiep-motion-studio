@@ -1082,6 +1082,27 @@ word in the sentence before. A 13-16 min Vietnamese video takes about 7-14
 min on the CPU (about 55 windows of up to 15 s for `large-v3-turbo`), against
 under 1 min for English with `base`.
 
+**GPU (issue 86).** The ctranslate2 wheel opens cuBLAS by its soname
+(`libcublas.so.12`) at run time, and the loader does not look in the venv's
+`site-packages/nvidia/*/lib`, where torch's `nvidia-cublas-cu12` wheel puts
+it. So `--device cuda` failed with "libcublas.so.12 is not found" (and `auto`
+fell back to the CPU). Before a CUDA model loads, `cudalibs` now opens
+`libcublasLt.so.12`, `libcublas.so.12` and (when present) `libcudnn.so.9`
+with `RTLD_GLOBAL` from the first `nvidia/*/lib` folder that has them; a
+library the loader already finds by soname (system CUDA, `LD_LIBRARY_PATH`)
+is left alone. Measured on 2026-12-11 on the laptop GPU (`int8_float16`)
+against the CPU (`int8`), same code and cues, wall time of the whole
+`subtitles --check-drift` command:
+
+| Video | CPU | GPU | Drift check |
+|-------|-----|-----|-------------|
+| d2l unit 2, vi, `large-v3-turbo`, 15 s windows | 100 / 126 / 160 / 2445, 127/175; 943 s (next to an image job; 7-14 min alone) | 100 / 128 / 160 / 2445, 123/175; 95 s | pass, pass |
+| d2l unit 1, en, `base` | 0 / 46 / 50 / 1910, 188/212; 76 s | 0 / 49 / 50 / 2580, 187/212; 57 s | pass, pass |
+
+The SRT is the same file either way. The single `subtitles` and `gate`
+commands still default to `cpu`; `video` and the other pipeline commands use
+`auto`, which now takes the GPU here.
+
 ## Quality gate (issue 10)
 
 A broken render must never reach YouTube. `motion-studio gate
