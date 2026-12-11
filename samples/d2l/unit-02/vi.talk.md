@@ -179,11 +179,11 @@ Host: Nếu cả hai lần đều dương tính, khả năng bị bệnh là 0.8
 Host: Hai bằng chứng yếu cộng lại cho ta biết rất nhiều.
 
 ## Kỳ vọng và lỗi số 3
-[code run/worked.txt 16-20 | Lợi nhuận kỳ vọng và phương sai của một khoản đầu tư]
+[code run/worked.txt 16-20 | Số tiền thu về kỳ vọng và phương sai của một khoản đầu tư]
 Host: Hai con số tóm tắt một biến ngẫu nhiên.
 Host: Kỳ vọng là trung bình, có trọng số theo xác suất.
 Host: Một khoản đầu tư mất trắng với xác suất 0.5, gấp 2 với 0.4, và gấp 10 với 0.1.
-Host: Lợi nhuận kỳ vọng là 1.8.
+Host: Số tiền thu về kỳ vọng là 1.8 lần vốn.
 Host: Phương sai đo độ phân tán quanh giá trị đó. Nó in ra 8.36.
 Host: Căn bậc hai của nó, độ lệch chuẩn, là 2.8914. Một canh bạc rủi ro.
 [code run/mistakes.txt 20-27 | Ít mẫu, phân tán lớn]

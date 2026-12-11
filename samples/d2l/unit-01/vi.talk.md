@@ -255,9 +255,9 @@ Host: Đáp án: one-hot các hạng mục, và điền các ô trống.
 Host: Tóm tắt bài 1.
 Host: Khi code lỗi, hãy kiểm tra kích thước trước tiên.
 Host: Khung nhìn dùng chung bộ nhớ. Clone tạo bản sao.
-Host: Keepdims giữ trục lại, để một tổng lan truyền ngược được.
+Host: Keepdims giữ trục lại, để tổng đó vẫn lan truyền được.
 Host: Dấu sao là theo từng phần tử, dấu a còng là phép nhân ma trận.
 [points Bài sau: bài 2 | 2.4 Giải tích | 2.5 Tính vi phân tự động | 2.6 Xác suất và thống kê | 2.7 Tài liệu]
 Host: Bài sau, bài 2: giải tích, tính vi phân tự động và xác suất.
-Host: Ghi chú và kết quả chạy code có link trong phần mô tả.
+Host: Kịch bản video và bản kiểm chứng có link trong phần mô tả.
 Host: Cảm ơn bạn đã học cùng tôi. Hẹn gặp lại ở bài 2.
