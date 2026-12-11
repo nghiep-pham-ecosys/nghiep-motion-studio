@@ -25,7 +25,7 @@
       "note": "The same person in a blue L basketball jersey with a robot mascot, in an arena. For Shorts and openers."
     },
     "kid-girl": {
-      "name": "Little L",
+      "name": "Lora",
       "role": "kid",
       "source": "kid-girl.png",
       "face": [0.293, 0.195, 0.449, 0.247],
@@ -33,10 +33,10 @@
       "voice": "",
       "places": ["shorts", "opener", "thumbnail"],
       "adult": false,
-      "note": "Girl figurine on a round base: purple L cap with reindeer antlers, white and purple baseball uniform. No voice yet; the name is a placeholder."
+      "note": "Girl figurine on a round base: purple L cap with reindeer antlers, white and purple baseball uniform. No voice yet. Nghiep chose the name on 2026-12-11 (after LoRA)."
     },
     "kid-boy": {
-      "name": "Hoops",
+      "name": "Adam",
       "role": "kid",
       "source": "kid-boy.png",
       "face": [0.381, 0.182, 0.234, 0.13],
@@ -44,10 +44,10 @@
       "voice": "",
       "places": ["shorts", "opener", "thumbnail"],
       "adult": false,
-      "note": "Boy jumping with a basketball in an arena; plain light-blue T-shirt (the print was removed), blue cargo shorts. No voice yet; the name is a placeholder."
+      "note": "Boy jumping with a basketball in an arena; plain light-blue T-shirt (the print was removed), blue cargo shorts. No voice yet. Nghiep chose the name on 2026-12-11 (after the Adam optimiser)."
     },
     "kid-boy-b": {
-      "name": "Little B",
+      "name": "Bert",
       "role": "kid",
       "source": "kid-boy-b.png",
       "face": [0.244, 0.215, 0.586, 0.234],
@@ -55,7 +55,7 @@
       "voice": "",
       "places": ["shorts", "opener", "thumbnail"],
       "adult": false,
-      "note": "Boy figurine on a round base: blue B cap, light-blue baseball jersey, thinking pose. No voice yet; the name is a placeholder."
+      "note": "Boy figurine on a round base: blue B cap, light-blue baseball jersey, thinking pose. No voice yet. Nghiep chose the name on 2026-12-11 (after BERT)."
     }
   }
 }
