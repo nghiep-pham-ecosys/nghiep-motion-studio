@@ -41,7 +41,7 @@ def plan_doc() -> dict:
         "version": 1,
         "models": {"m": {"repo": "example/model", "revision": "abc123", "license": "Example licence",
                          "url": "https://example.com/model"}},
-        "ip_adapters": {"ipa": {"repo": "example/ipa", "weights": "w.safetensors", "image_encoder": "enc",
+        "ip_adapters": {"ipa": {"repo": "example/ipa", "revision": "def456", "weights": "w.safetensors", "image_encoder": "enc",
                                 "license": "Apache-2.0", "url": "https://example.com/ipa"}},
         "generate": {"steps": 28, "guidance": 6.0},
         "adult_negative": "child, loli, shota, school uniform",
@@ -55,7 +55,7 @@ def plan_doc() -> dict:
             "agree-nod": {"words": "nodding", "intents": ["agree"]},
             "laugh": {"words": "laughing", "intents": ["agree", "greeting"]},
             "count-fingers": {"words": "counting on fingers", "intents": ["number", "list"]},
-            "wave-hello": {"words": "waving", "intents": ["greeting"]},
+            "wave-hello": {"words": "waving", "intents": ["greeting", "turn"]},
         },
         "characters": {
             "anchor": {"tags": "1boy, adult man", "negative": "child, loli, shota, school uniform", "seed": 10,
@@ -186,6 +186,31 @@ class PosePlanTest(unittest.TestCase):
         self.assertNotEqual(hashes["anchor-explain"], first.params_hash)
         self.assertEqual(hashes[kid.id], kid.params_hash)
 
+    def test_a_character_may_use_another_adapter(self):
+        plan = plan_doc()
+        plan["ip_adapters"]["face"] = dict(plan["ip_adapters"]["ipa"], weights="face.safetensors")
+        plan["characters"]["anchor"]["ip_adapter"] = "face"
+        plan, reg = self.load(plan)
+        jobs = {j.id: j for j in C.expand_poses(plan, reg)}
+        self.assertEqual(jobs["anchor-explain"].ip_adapter["weights"], "face.safetensors")
+        self.assertEqual(jobs["sidekick-explain"].ip_adapter["weights"], "w.safetensors")
+        plan["characters"]["anchor"]["ip_adapter"] = "nope"
+        with Folder(registry_doc(), plan) as d:
+            with self.assertRaises(C.CharacterError):
+                C.load_poses(d / "poses.json", C.load_registry(d / "characters.json"))
+
+    def test_a_character_may_take_its_identity_from_another_source(self):
+        plan = plan_doc()
+        plan["characters"]["anchor"]["reference"] = "sidekick.png"
+        plan, reg = self.load(plan)
+        jobs = {j.id: j for j in C.expand_poses(plan, reg)}
+        self.assertEqual(jobs["anchor-explain"].reference, "sidekick.png")
+        plan["characters"]["anchor"]["reference"] = "elsewhere.png"
+        with Folder(registry_doc(), plan) as d:
+            with self.assertRaises(C.CharacterError) as ctx:
+                C.load_poses(d / "poses.json", C.load_registry(d / "characters.json"))
+        self.assertIn("not a source", str(ctx.exception))
+
     def test_refuses_too_few_poses(self):
         plan = plan_doc()
         plan["characters"]["anchor"]["poses"] = list(POSE_NAMES[:7])
@@ -265,6 +290,30 @@ class PickPoseTest(unittest.TestCase):
     def test_an_intent_without_a_pose_falls_back_to_explain(self):
         self.assertEqual(C.pick_pose(self.POSES, "agree"), "explain")
         self.assertEqual(C.pick_pose([("wave-hello", ["greeting"])], "agree"), "wave-hello")
+
+    def test_each_line_gets_the_pose_of_its_intent(self):
+        lines = ["Welcome to the lab.", "What does a cache keep?", "It keeps 3 copies.", "First, then, finally.",
+                 "The model reads the file.", "That's right."]
+        self.assertEqual(C.pick_poses(self.POSES, lines),
+                         ["wave-hello", "think", "count-fingers", "point-board", "explain", "point-board"])
+        # "That's right." is agree: no pose serves it, so the explain poses do, and explain was the line before
+
+    def test_a_pose_never_follows_itself_across_lines(self):
+        picks = C.pick_poses(self.POSES, ["Hello there.", "Hi again.", "Hello once more."])
+        self.assertTrue(all(a != b for a, b in zip(picks, picks[1:])), picks)
+
+    def test_the_real_plan_serves_every_cue_intent(self):
+        reg = C.load_registry()
+        plan = C.load_poses(registry=reg)
+        lines = ["Hello and welcome.", "Why does this fail?", "Repeat after me.", "It took 12 seconds.",
+                 "But the cache was cold.", "First load, then check.", "Exactly.", "The model reads the file."]
+        for cid in reg:
+            poses = C.poses_of(plan, cid)
+            picks = C.pick_poses(poses, lines)
+            for line, pose in zip(lines, picks):
+                served = dict(poses)[pose]
+                self.assertIn(C.intent(line), served, (cid, line, pose))
+            self.assertGreaterEqual(len(set(picks)), 4, cid)
 
     def test_refuses_an_unknown_intent_or_no_poses(self):
         with self.assertRaises(C.CharacterError):

@@ -88,6 +88,12 @@ images-setup:
 images-library *args:
     python3 -m motion_studio images-library --python "{{images_python}}" {{args}}
 
+# Stills of samples/characters/hosts/poses.json go to ~/.cache/nghiep-motion-studio/poses, e.g.
+# just poses --only host --candidates 3
+# Draw the pose stills of the character hosts on the GPU (identity from each clean source through the IP-Adapter)
+poses *args:
+    PYTHONPATH=src HF_HOME="{{home_directory()}}/.cache/nghiep-motion-studio/hf" PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True "{{images_python}}" -m motion_studio.poses_worker {{args}}
+
 # Build the voice comparison page in out/voices (set MOTION_STUDIO_REF_WAV to a clean 6-8 s WAV to add the cloned voices; MOTION_STUDIO_REF_WAV_EN for an English clip)
 voices:
     "{{tts_python}}" -m motion_studio voices -o out/voices --asr

@@ -672,16 +672,27 @@ live in `samples/characters/hosts/` as clean copies, 1024 px on the long side, e
   `load_registry` refuses a face box outside the image, a speaking role or explainer inset without a voice, a kid
   marked adult, and a missing or 2 MB source.
 - **Pose plan** (`poses.json`): 8-12 poses per character (explain, point-board, think, surprised, agree-nod, laugh,
-  count-fingers, wave-hello, question, thumbs-up), each with the sentence intents it serves (the cue names question,
-  number, contrast, greeting, list, explain, agree; every intent has a pose for every character). `expand_poses`
+  count-fingers, wave-hello, question, thumbs-up), each with the sentence intents it serves (`cues.INTENTS`:
+  question, number, contrast, greeting, list, explain, agree, turn; every intent has a pose for every character). `expand_poses`
   makes one job per still: prompt, negative, seed, size, the reference image and its crop, the IP-Adapter weights and
   scale, and a hash of what decides the pixels. Adults keep the adult-only negative tags; kids keep `kid_negative`;
-  every negative keeps nsfw, nude, logo, watermark and text. `pick_pose` chooses the pose of a line from its intent:
-  the poses of that intent take turns and a pose never follows itself.
-- **Drawing (phase B, GPU, after the driver update).** Animagine XL 3.1 (the library's pinned model) with the
-  IP-Adapter Plus for SDXL (`h94/IP-Adapter`, Apache-2.0, revision pinned before the first run): identity from the
-  clean source, the pose from the prompt, a plain background to cut out like the style D figures. This is the first
-  adapter next to the library's model; the library itself does not change.
+  every negative keeps nsfw, nude, logo, watermark and text. `pick_poses` gives each spoken line a pose from
+  `cues.intent` of the line: the poses of that intent take turns, and a pose never follows itself.
+- **Drawing** (`just poses`, `src/motion_studio/poses_worker.py`, images venv, GPU). Animagine XL 3.1 (the library's
+  pinned model) with the IP-Adapter Plus Face for SDXL (`h94/IP-Adapter` at `018e4027`, Apache-2.0, ViT-H image
+  encoder). The identity comes from a face crop of a clean source (`reference`, `reference_box`). The pose and the
+  white background come from the prompt. One model is on the GPU at a time: the text encoders, then the image
+  encoder, then the UNet and the VAE with the adapter (5.7 GiB). Each still takes about 16 s at 1024 x 1024.
+  The stills go to `~/.cache/nghiep-motion-studio/poses` with a manifest and a contact sheet per character.
+  `--candidates N` draws more seeds to choose from by eye. This is the first adapter next to the library's model;
+  the library itself does not change.
+- **What the first host trials showed (2026-12-11).**
+  - A whole-image reference with the Plus adapter copies the scene: the wall text comes back as gibberish, along
+    with the robots and the hand at the chin.
+  - A tight crop with the Plus adapter copies the framing.
+  - The Face adapter on the face of `host-casual` (the same person, with no hand near the face) at scale 0.55 keeps
+    the hair, eyes, stubble, earbuds and hoodie, and follows the posed prompt.
+  - The framing is still close. Some stills get an extra hand.
 
 ## Work dir and disk (issue 22)
 

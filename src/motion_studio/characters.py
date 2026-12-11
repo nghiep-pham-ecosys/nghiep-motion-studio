@@ -8,7 +8,8 @@ uses to draw it from the clean source (issue 83, phase B: GPU).
 
 ``load_registry`` and ``load_poses`` check both files and stop with a message that says what is wrong.
 ``expand_poses`` turns the plan into one ``PoseJob`` per still, in a fixed order with a parameter hash, the way
-``images.expand`` does for the lesson library. ``pick_pose`` chooses the still of a line from its intent.
+``images.expand`` does for the lesson library. ``pick_pose`` chooses the pose for one intent; ``pick_poses`` gives
+every spoken line its pose from ``cues.intent`` of the line.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+from .cues import INTENTS, intent  # the intent of a spoken line: question, number, contrast, greeting, list, ...
+
 HOSTS = Path(__file__).resolve().parents[2] / "samples" / "characters" / "hosts"
 REGISTRY = HOSTS / "characters.json"
 POSES = HOSTS / "poses.json"
@@ -28,7 +31,6 @@ ROLES = ("narrator", "opener", "kid")
 STYLES = ("anime-2d", "figure-3d")
 PLACES = ("explainer-inset", "lesson", "shorts", "opener", "thumbnail")
 VOICES = ("", "narrator")  # "narrator": the owner's clone of voices.json (en and vi); "": no voice yet
-INTENTS = ("question", "number", "contrast", "greeting", "list", "explain", "agree")  # the cue names of cues.py
 SOURCE_TYPES = (".png", ".webp", ".jpg", ".jpeg")
 MAX_BYTES = 2_000_000  # CI fails on tracked files over 2 MB
 POSES_PER_CHARACTER = (8, 12)
@@ -191,7 +193,7 @@ def load_poses(path: str | Path = POSES, registry: dict[str, Character] | None =
             if not model.get(key):
                 raise CharacterError(f"{path.name}: model {name} has no {key!r}")
     for name, ada in plan["ip_adapters"].items():
-        for key in ("repo", "weights", "image_encoder", "license", "url"):
+        for key in ("repo", "revision", "weights", "image_encoder", "license", "url"):
             if not ada.get(key):
                 raise CharacterError(f"{path.name}: IP-Adapter {name} has no {key!r}")
     for name, st in plan["styles"].items():
@@ -243,6 +245,12 @@ def load_poses(path: str | Path = POSES, registry: dict[str, Character] | None =
             raise CharacterError(f"{where}: no pose for the intents {', '.join(sorted(set(INTENTS) - covered))}")
         if char.style not in plan["styles"]:
             raise CharacterError(f"{where}: no style {char.style} in the plan")
+        ref_file = d.get("reference", char.source)
+        if ref_file not in {c.source for c in registry.values()}:
+            raise CharacterError(f"{where}: the reference {ref_file!r} is not a source of the registry")
+        if d.get("ip_adapter", plan["styles"][char.style]["ip_adapter"]) not in plan["ip_adapters"]:
+            raise CharacterError(f"{where}: names the IP-Adapter {d.get('ip_adapter')!r}, which is not under "
+                                 "ip_adapters")
         ref = d.get("reference_box", [0, 0, 1, 1])
         if not (len(ref) == 4 and 0 <= ref[0] < ref[2] <= 1 and 0 <= ref[1] < ref[3] <= 1):
             raise CharacterError(f"{where}: reference_box is [x0, y0, x1, y1] as shares, inside the image")
@@ -257,7 +265,8 @@ def expand_poses(plan: dict[str, Any], registry: dict[str, Character]) -> list[P
     for c, (cid, d) in enumerate(plan["characters"].items()):
         char = registry[cid]
         st = plan["styles"][char.style]
-        ada = plan["ip_adapters"][st["ip_adapter"]]
+        ada_key = d.get("ip_adapter", st["ip_adapter"])  # a character may use another adapter (e.g. a face one)
+        ada = plan["ip_adapters"][ada_key]
         size = d.get("size", st.get("size", [1024, 1024]))
         for p, pose in enumerate(d["poses"]):
             words = d.get("pose_words", {}).get(pose, plan["poses"][pose]["words"])
@@ -273,8 +282,9 @@ def expand_poses(plan: dict[str, Any], registry: dict[str, Character]) -> list[P
                           prompt=_fill(st["figure"], tags=d["tags"], pose=words, quality=st["quality"]),
                           negative=negative,
                           seed=int(seeds.get(jid, int(d["seed"]) + p)),
-                          width=int(size[0]), height=int(size[1]), reference=char.source,
-                          ip_adapter={"name": st["ip_adapter"], "weights": ada["weights"],
+                          width=int(size[0]), height=int(size[1]),
+                          reference=d.get("reference", char.source),  # e.g. a face of the same person in another look
+                          ip_adapter={"name": ada_key, "weights": ada["weights"],
                                       "scale": float(d.get("ip_scale", st["ip_scale"])),
                                       "reference_box": list(d.get("reference_box", [0, 0, 1, 1]))})
             revision = plan["models"][job.model]["revision"]
@@ -304,3 +314,23 @@ def pick_pose(poses: Sequence[tuple[str, Iterable[str]]], intent: str, previous:
         return fresh[0]
     others = [p for p, _ in pairs if p != previous]
     return others[0] if others else order[0]
+
+
+def pick_poses(poses: Sequence[tuple[str, Iterable[str]]], texts: Sequence[str]) -> list[str]:
+    """The pose of each spoken line: its intent by ``cues.intent``, then ``pick_pose`` (the poses of an intent take
+    turns, and a pose never follows itself)."""
+    poses = [(p, tuple(i)) for p, i in poses]
+    turns: dict[str, int] = {}
+    out: list[str] = []
+    previous = ""
+    for text in texts:
+        kind = intent(text)
+        previous = pick_pose(poses, kind, previous, turns.get(kind, 0))
+        turns[kind] = turns.get(kind, 0) + 1
+        out.append(previous)
+    return out
+
+
+def poses_of(plan: dict[str, Any], character: str) -> list[tuple[str, tuple[str, ...]]]:
+    """``(pose, intents)`` of one character in the plan, in its order."""
+    return [(p, tuple(plan["poses"][p]["intents"])) for p in plan["characters"][character]["poses"]]
