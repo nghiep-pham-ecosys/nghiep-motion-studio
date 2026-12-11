@@ -259,21 +259,23 @@ def check_drift(video: Path) -> Check:
         return Check("subtitle-drift", False, f"{report.name} is older than the video or its SRT; check drift again")
     try:
         data = json.loads(report.read_text(encoding="utf-8"))
-        names = {f.name for f in fields(DriftReport)} - {"limit_s", "p90_limit_s", "worst"}
-        drift = DriftReport(**{k: data[k] for k in names})
+        names = {f.name for f in fields(DriftReport)} - {"limit_s", "p90_limit_s", "worst", "window_s"}
+        drift = DriftReport(**{k: data[k] for k in names}, window_s=float(data.get("window_s", 0.0)))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return Check("subtitle-drift", False, f"unreadable {report.name}: {exc}")
-    details = {k: getattr(drift, k) for k in sorted(names)} | {"limit_s": drift.limit_s, "p90_limit_s": drift.p90_limit_s}
+    details = {k: getattr(drift, k) for k in sorted(names)} | {
+        "window_s": drift.window_s, "limit_s": drift.limit_s, "p90_limit_s": drift.p90_limit_s}
     return Check("subtitle-drift", drift.ok, drift.summary(), details)
 
 
-def run_drift(video: Path, lang: str, recognise: Callable[[Path, str], list], model: str) -> None:
+def run_drift(video: Path, lang: str, recognise: Callable[[Path, str], list], model: str,
+              window_s: float = 0.0) -> None:
     """Measure drift with faster-whisper and write ``.drift.json`` (cues from the SRT next to the video)."""
     from .subtitles import drift, parse_srt
 
     srt = sidecar(video, ".srt")
     cues = parse_srt(srt.read_text(encoding="utf-8"))
-    report = drift(cues, recognise(video, lang), lang, model)
+    report = drift(cues, recognise(video, lang), lang, model, window_s)
     sidecar(video, ".drift.json").write_text(report.json(), encoding="utf-8")
 
 

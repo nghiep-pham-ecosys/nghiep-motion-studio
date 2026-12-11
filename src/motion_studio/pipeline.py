@@ -26,7 +26,8 @@ commands in order, stopping at the first step that fails:
   ``render`` (writes the mp4, the timeline, the lines and the SRT).
 * ``subtitles``: measure the drift of the SRT against faster-whisper (TTS
   venv) on ``--device`` (default ``auto``: the GPU when ctranslate2 sees
-  one, else the CPU). It needs the rendered audio, so it follows ``render``.
+  one, else the CPU), with the model and windows of the language
+  (``subtitles.DRIFT_SETUPS``). It needs the rendered audio, so it follows ``render``.
 * ``gate`` and ``shorts``: the quality gate (it reads the drift report of
   ``subtitles``, so it loads no model), then the Shorts.
 
