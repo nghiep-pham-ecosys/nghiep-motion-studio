@@ -340,6 +340,17 @@ class LayoutTests(unittest.TestCase):
             self.assertIn(text, svg)
         self.assertNotIn("<image", svg)  # the still is laid under the overlay by ffmpeg, not embedded
 
+    def test_the_shadow_is_not_an_svg_filter(self) -> None:
+        visual = {"kind": "illustrated", "image": "a.jpg", "talk": "her", "caption": {"text": "Hi."},
+                  "board": {"title": "Word", "lines": [{"style": "big", "text": "widget"}]}}
+        self.assertNotIn("filter", V.overlay_svg(visual, LIGHT, 1920, 1080))  # librsvg's blur cost ~1 s (issue 79)
+        shapes = V.shadow_svg(visual, LIGHT, 1920, 1080)
+        self.assertIn(f'<g opacity="{V.SHADOW_OPACITY}" transform="translate(0,{V.SHADOW_DY})">', shapes)
+        self.assertIn("<polygon", shapes)  # the tail casts a shadow too
+        self.assertEqual(shapes.count("<rect"), 2)  # board card and bubble
+        self.assertNotIn("filter", shapes)
+        self.assertIsNone(V.shadow_svg({"kind": "illustrated", "image": "a.jpg", "part": "1"}, LIGHT, 1920, 1080))
+
     def test_ai_chips_are_small_and_faint_but_shown(self) -> None:
         visual = {"kind": "illustrated", "image": "a.jpg", "talk": "her", "part": "3 · Listen",
                   "label": "AI voice", "badge": "Made with AI", "caption": {"text": "Hi."}}
@@ -413,6 +424,27 @@ class ClipTests(unittest.TestCase):
         out = self.base / "pause.mp4"
         V.IllustratedAdapter().build(self.request(v), out, work)
         self.assertEqual(count_video_frames(out), math.ceil(D.clip_seconds(v, 1.0, 1.0) * 10 - 1e-6))
+
+    def test_the_blurred_shadow_is_cached_and_laid_under_the_bubble(self) -> None:
+        v = self.visual()
+        cache, work = self.base / "shadows", self.base / "w3"
+        work.mkdir()
+        shapes = V.shadow_svg(v, LIGHT, 320, 180)
+        png = V.shadow_png(shapes, 320, cache, work)
+        self.assertEqual(V.shadow_png(shapes, 320, cache, work), png)  # one file per shape
+        self.assertEqual(len(list(cache.iterdir())), 1)
+        rgba = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(png), "-f", "rawvideo",
+                               "-pix_fmt", "rgba", "-"], capture_output=True, check=True).stdout
+        box, _ = V.bubble_layout(v["caption"], LIGHT, "her")
+        def alpha(x: float, y: float) -> int:
+            return rgba[(round(y * 180 / V.BASE_H) * 320 + round(x * 320 / V.BASE_W)) * 4 + 3]
+        inside, edge = alpha(box.x + box.w / 2, box.y + box.h / 2), alpha(box.x + box.w / 2, box.y + box.h + 8)
+        self.assertAlmostEqual(inside, round(255 * V.SHADOW_OPACITY), delta=3)
+        self.assertGreater(edge, 0)  # soft: the blur reaches past the bubble's bottom
+        self.assertLess(edge, inside)
+        self.assertEqual(alpha(10, 10), 0)
+        svg = V.overlay_svg(v, LIGHT, 320, 180, png)
+        self.assertLess(svg.index("data:image/png;base64,"), svg.index("<polygon"))  # under the bubble
 
     def test_cache_key_follows_the_still(self) -> None:
         adapter = V.IllustratedAdapter()

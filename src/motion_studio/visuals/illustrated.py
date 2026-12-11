@@ -17,7 +17,10 @@ How the clip is made (ffmpeg only):
    slowly (ease-out) and towards ``focus``, kept inside the picture, so the
    half-pixel steps do not judder.
 2. The bubble, the board and the labels are one transparent SVG per scene,
-   rasterised once and laid over the move.
+   rasterised once and laid over the move. Their soft drop shadow is not an
+   SVG filter (librsvg took most of a second per scene for it, issue 79): the
+   shapes are drawn flat, blurred once by ffmpeg (``gblur``) into a PNG cached
+   per shape beside the clips, and that PNG sits under them in the SVG.
 3. During the pause the cue shows above the bubble and a bar fills inside it.
 
 The clip lasts narration + 0.5 s, or narration + 0.25 s + the pause (as the
@@ -26,7 +29,10 @@ The clip lasts narration + 0.5 s, or narration + 0.25 s + the pause (as the
 
 from __future__ import annotations
 
+import base64
 import math
+import os
+import threading
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,6 +61,9 @@ ZOOM_MAX = 0.12  # at most 12 % closer
 ZOOM_PER_S = 0.012
 ZOOM_MIN = 0.03
 PARAGRAPH_CHARS = 160  # a board of plain text longer than this is the paragraph the bubble already shows
+# The drop shadow under the board card and the bubble (frame units): offset down, blur, colour and opacity.
+SHADOW_DY, SHADOW_BLUR, SHADOW_RGB, SHADOW_OPACITY = 6, 10, (0x0F, 0x17, 0x2A), 0.28
+SHADOW_DIR = "illustrated-shadows"  # beside the clips: one blurred shadow per board and bubble shape
 
 
 @dataclass(frozen=True)
@@ -175,16 +184,81 @@ def _chip(x: float, y: float, text: str, theme: Theme, fill: str, colour: str, r
     return D.chip_svg(x, y, text, theme, fill, colour, right, small, fill_opacity=0.92)
 
 
-def overlay_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> str:
-    """Labels, the board card and the speech bubble of one scene, on a transparent canvas."""
+def _board_box(visual: dict[str, Any], theme: Theme) -> tuple[dict[str, Any], int, list[D.Block], Box] | None:
+    """The board, the top of its text, its wrapped text and its card box (None when no card is shown)."""
+    board = compact_board(visual.get("board"))
+    if not board:
+        return None
+    inner_top = 96 if board.get("title") else 36
+    items = [(line.get("style", "body"), line["text"]) for line in board.get("lines", [])]
+    blocks = card_layout(items, CARD_W - 80, CARD_MAX_H - inner_top - 34, theme)
+    return board, inner_top, blocks, card_box(visual.get("talk", "her"), inner_top + D._height(blocks) + 34)
+
+
+def _bubble(visual: dict[str, Any], theme: Theme) -> tuple[Box, list[D.Block], str] | None:
+    """The bubble box, its wrapped text and the points of its tail (None without a caption)."""
+    caption = visual.get("caption")
+    if not caption:
+        return None
     talk = visual.get("talk", "her")
     focus = tuple(visual.get("focus", (0.35 if talk == "her" else 0.65, 0.4)))
-    cue = bool((visual.get("pause") or {}).get("cue"))
+    box, blocks = bubble_layout(caption, theme, talk, bool((visual.get("pause") or {}).get("cue")))
+    return box, blocks, " ".join(f"{px:.1f},{py:.1f}" for px, py in tail_points(box, focus))
+
+
+def shadow_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> str | None:
+    """The shapes that cast a shadow (board card, bubble and its tail), flat and moved down by the offset, at the
+    shadow's opacity (as one group, so the tail and the bubble do not add up); None when the scene has neither."""
+    board, bubble = _board_box(visual, theme), _bubble(visual, theme)
+    if board is None and bubble is None:
+        return None
+    shapes = []
+    if board is not None:
+        box = board[3]
+        shapes.append(f'<rect x="{box.x}" y="{box.y}" width="{box.w}" height="{box.h:.1f}" rx="28" fill="#000000" '
+                      f'fill-opacity="0.94" stroke="#000000" stroke-width="3"/>')
+    if bubble is not None:
+        box, _, tail = bubble
+        shapes.append(f'<polygon points="{tail}" fill="#000000"/><rect x="{box.x}" y="{box.y:.1f}" width="{box.w}" '
+                      f'height="{box.h:.1f}" rx="40" fill="#000000"/>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="0 0 {BASE_W} {BASE_H}"><g opacity="{SHADOW_OPACITY}" transform="translate(0,{SHADOW_DY})">'
+            f'{"".join(shapes)}</g></svg>')
+
+
+def shadow_png(svg: str, width: int, cache: Path, work: Path) -> Path:
+    """The shadow shapes rasterised, coloured and blurred in one ffmpeg run (``gblur``, a few ms, where librsvg's
+    blur filter took most of a second), cached by shape; atomic, so builds in threads share the cache safely."""
+    sigma = SHADOW_BLUR * width / BASE_W
+    out = cache / f"shadow-{D._digest(svg, f'{sigma:.3f}')}.png"
+    if out.is_file():
+        return out
+    cache.mkdir(parents=True, exist_ok=True)
+    src = work / "shadow.svg"
+    src.write_text(svg, encoding="utf-8")
+    tmp = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.png")
+    r, g, b = SHADOW_RGB
+    try:
+        # librsvg hands over premultiplied colour; the colour is set flat (lutrgb), so only the alpha matters
+        run_tool(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(src),
+                  "-vf", f"lutrgb=r={r}:g={g}:b={b},gblur=sigma={sigma:.3f}:steps=3", "-frames:v", "1", str(tmp)],
+                 cwd=work, what="blurring a bubble shadow")
+        os.replace(tmp, out)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return out
+
+
+def overlay_svg(visual: dict[str, Any], theme: Theme, width: int, height: int, shadow: Path | None = None) -> str:
+    """Labels, the board card and the speech bubble of one scene, on a transparent canvas; ``shadow`` (a PNG of
+    ``shadow_png``, the frame's size) is laid under them."""
+    talk = visual.get("talk", "her")
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-             f'viewBox="0 0 {BASE_W} {BASE_H}">',
-             '<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">'
-             '<feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.28"/>'
-             '</filter></defs>']
+             f'viewBox="0 0 {BASE_W} {BASE_H}">']
+    if shadow is not None:
+        data = base64.b64encode(Path(shadow).read_bytes()).decode("ascii")
+        parts.append(f'<image x="0" y="0" width="{BASE_W}" height="{BASE_H}" preserveAspectRatio="none" '
+                     f'href="data:image/png;base64,{data}"/>')
     if visual.get("part"):
         parts.append(_chip(40, 28, visual["part"], theme, theme.text, theme.background)[0])
     right = BASE_W - 40
@@ -193,27 +267,23 @@ def overlay_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -
             svg, w = _chip(right, 36, visual[key], theme, fill, colour, right=True, small=True)
             parts.append(svg)
             right -= w + 10
-    board = compact_board(visual.get("board"))
-    if board:
-        inner_top = 96 if board.get("title") else 36
-        items = [(line.get("style", "body"), line["text"]) for line in board.get("lines", [])]
-        blocks = card_layout(items, CARD_W - 80, CARD_MAX_H - inner_top - 34, theme)
-        box = card_box(talk, inner_top + D._height(blocks) + 34)
+    laid = _board_box(visual, theme)
+    if laid is not None:
+        board, inner_top, blocks, box = laid
         parts.append(f'<rect x="{box.x}" y="{box.y}" width="{box.w}" height="{box.h:.1f}" rx="28" fill="{theme.surface}" '
-                     f'fill-opacity="0.94" stroke="{theme.border}" stroke-width="3" filter="url(#shadow)"/>')
+                     f'fill-opacity="0.94" stroke="{theme.border}" stroke-width="3"/>')
         if board.get("title"):
             size = title_size(board["title"], box.w - 80)
             parts.append(f'<text x="{box.x + 40}" y="{box.y + 60}" font-family="{theme.font}" font-size="{size:.1f}" '
                          f'font-weight="bold" fill="{theme.accent}">{escape(board["title"])}</text>')
             parts.append(f'<rect x="{box.x + 40}" y="{box.y + 78}" width="{box.w - 80}" height="3" fill="{theme.border}"/>')
         parts.append(D._blocks_svg(blocks, box.x + 40, box.y + inner_top, theme.font))
-    caption = visual.get("caption")
-    if caption:
-        box, blocks = bubble_layout(caption, theme, talk, cue)
-        tail = " ".join(f"{px:.1f},{py:.1f}" for px, py in tail_points(box, focus))
-        parts.append(f'<g filter="url(#shadow)"><polygon points="{tail}" fill="{theme.surface}"/>'
+    bubble = _bubble(visual, theme)
+    if bubble is not None:
+        box, blocks, tail = bubble
+        parts.append(f'<polygon points="{tail}" fill="{theme.surface}"/>'
                      f'<rect x="{box.x}" y="{box.y:.1f}" width="{box.w}" height="{box.h:.1f}" rx="40" '
-                     f'fill="{theme.surface}"/></g>')
+                     f'fill="{theme.surface}"/>')
         top = box.y + BUBBLE_PAD[1] - 8
         parts.append(D._blocks_svg(blocks, box.x + BUBBLE_PAD[0], top, theme.font))
         if visual.get("name"):
@@ -254,7 +324,9 @@ def speech_seconds(path: Path, fps: int) -> float:
 
 class IllustratedAdapter(Adapter):
     kind = KIND
-    version = "4"  # 2: the board card sits in the bottom corner; 3: a long card title shrinks; 4: small AI chips
+    # 2: the board card sits in the bottom corner; 3: a long card title shrinks; 4: small AI chips; 5: the drop
+    # shadow is blurred once by ffmpeg instead of an SVG filter per scene (issue 79)
+    version = "5"
     paced = False  # narration + tail + pause
     reads_run = True
 
@@ -277,7 +349,9 @@ class IllustratedAdapter(Adapter):
         speech_s = speech_seconds(Path(req.audio), fps) if req.audio is not None else 0.0
         length = D.clip_seconds(visual, speech_s, req.target_s)
         frames = max(1, math.ceil(length * fps - 1e-6))
-        overlay = D._rasterise(overlay_svg(visual, req.theme, w, h), work / "overlay.png", work)
+        shapes = shadow_svg(visual, req.theme, w, h)
+        shadow = shadow_png(shapes, w, work.parent / SHADOW_DIR, work) if shapes else None
+        overlay = D._rasterise(overlay_svg(visual, req.theme, w, h, shadow), work / "overlay.png", work)
         cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(image),
                "-loop", "1", "-framerate", str(fps), "-i", str(overlay)]
         graph = [f"[0]scale={2 * w}:{2 * h}:force_original_aspect_ratio=increase:flags=lanczos,"

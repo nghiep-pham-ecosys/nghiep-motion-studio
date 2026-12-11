@@ -572,6 +572,23 @@ class CardLayoutTests(unittest.TestCase):
         for text in ("AI voice", "Made with AI", "Minh", "2 · Code", "toy.py, lines 4-5", "Facts", "lines"):
             self.assertIn(text, svg)
 
+    def test_frame_has_no_blur_filter_and_the_shadow_layer_has_only_the_shadows(self) -> None:
+        v = {"kind": "card", "image": "x.jpg", "talk": "her", "caption": {"text": "Hi."},
+             "panel": {"type": "points", "items": ["one"]}}
+        frame = C.frame_svg(v, LIGHT, 1920, 1080)
+        self.assertNotIn("filter", frame)  # the per-scene SVG is cheap to rasterise (issue 79)
+        self.assertNotIn(f'fill="{LIGHT.background}"', frame)  # transparent: laid over the shadow layer
+        shadows = C.shadow_svg(v, LIGHT, 1920, 1080)
+        self.assertIn(f'fill="{LIGHT.background}"', shadows)
+        self.assertNotIn("feDropShadow", shadows)  # the boxes themselves are not in the layer
+        self.assertNotIn("SourceGraphic", shadows)
+        self.assertEqual(shadows.count('filter="url(#shadow)"'), 3)  # panel, inset frame, caption box
+        no_caption = {k: x for k, x in v.items() if k != "caption"}
+        self.assertEqual(C.shadow_svg(no_caption, LIGHT, 1920, 1080).count('filter="url(#shadow)"'), 2)
+        # the layer depends on the layout, not on what the panel shows
+        other = dict(v, panel={"type": "code", "lines": ["x = 1"]}, name="Minh", part="2 · Code")
+        self.assertEqual(C.shadow_svg(other, LIGHT, 1920, 1080), shadows)
+
     def test_schema_knows_the_card(self) -> None:
         doc = {"version": 1, "title": {"en": "t"}, "languages": ["en"], "scenes": [
             {"id": "a", "narration": {"en": "Hi."}, "duration_s": 1,
@@ -615,6 +632,22 @@ class CardClipTests(unittest.TestCase):
         self.clip({"type": "code", "title": "toy.py", "lines": SCRIPT.splitlines()[3:5], "first_line": 4,
                    "highlight": [[5, 5]]})
         self.clip({"type": "image", "src": "lib/picture.png", "title": "The post"})
+
+    def test_cards_share_one_cached_shadow_layer(self) -> None:
+        self.clip({"type": "points", "items": ["one", "two"], "active": 1})
+        self.clip({"type": "chart", "bars": [{"label": "a", "value": 2}], "shown": [0], "active": 0})
+        layers = list((self.base / C.SHADOW_DIR).glob("shadow-*.png"))
+        self.assertEqual(len(layers), 1)
+        # under the panel's bottom edge the layer is darker than the page, far from every box it is the page
+        rgb = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(layers[0]), "-f", "rawvideo",
+                              "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+        def pixel(x: float, y: float) -> tuple[int, ...]:
+            i = (round(y * 180 / C.BASE_H) * 320 + round(x * 320 / C.BASE_W)) * 3
+            return tuple(rgb[i:i + 3])
+        page = tuple(int(LIGHT.background[k:k + 2], 16) for k in (1, 3, 5))
+        self.assertEqual(pixel(1900, 1070), page)
+        x, y, w, h = C.PANEL
+        self.assertLess(sum(pixel(x + w / 2, y + h + 9)), sum(page) - 6)
 
 
 if __name__ == "__main__":
