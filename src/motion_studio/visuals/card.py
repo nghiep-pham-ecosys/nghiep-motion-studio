@@ -14,10 +14,17 @@ the "AI voice" / "Made with AI" chips at the top right, as in the ``illustrated`
 How the clip is made (ffmpeg only): the panel, chips and caption are one SVG, rasterised once; the still is
 cropped and laid over it; an ``image`` panel's picture is fitted into the panel. The clip lasts narration +
 0.5 s (the ``dialogue`` timing) and stretches its scene.
+
+The panel follows the spoken line (issue 73, rules in ``follow.py``): ``active`` highlights a point (later points
+dim) or frames a bar, ``shown`` lists the bars named so far and the code ``highlight`` is set per scene. A
+``camera`` moves over the panel's content only (title, chips, still and caption stay put): the content is drawn a
+second time at twice its size with a margin of the zoom and ``zoompan`` pushes in, pulls out or pans across it.
+With narration, the still is a little closer on loud syllables (``zoompan`` on the loudness, smoothed).
 """
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import re
 from pathlib import Path
@@ -42,6 +49,12 @@ MONO_EM = 0.602  # advance of DejaVu Sans Mono per font size
 CODE_SIZES = (30, 28, 26, 24, 22)  # tried in order until the rows fit
 MAX_CODE_ROWS = 18  # rows at the smallest size; a longer window is refused by the builder
 PANEL_TYPES = ("code", "output", "chart", "points", "flow", "image")
+VALUE_W = 150  # room right of the longest bar for its value text (it stays inside the moving content box)
+DIM = 0.32  # opacity of the points not spoken yet and of the chart labels not named yet
+MOVE_INSET = (16, 16)  # the moving content sits this far inside the panel's sides and bottom (clear of its border)
+INSET_BREATH = 0.02  # the speaker's still is at most 2 % closer at the loudest syllables
+BREATH_SMOOTH_S = 0.25  # the loudness is averaged over this window
+BREATH_KNOTS_PER_S = 6  # the breath follows the loudness at this rate
 _KEYWORDS = frozenset(
     "def return for in if else elif import from as with while class not and or is None True False lambda yield try "
     "except raise pass continue break global nonlocal assert del async await".split())
@@ -193,7 +206,7 @@ def _chart_svg(panel: dict[str, Any], box: D_Box, theme: Theme) -> str:
     bars = panel.get("bars", [])
     label_w = 430.0
     area_x = x + PANEL_PAD + label_w
-    area_w = w - 2 * PANEL_PAD - label_w - 40
+    area_w = w - 2 * PANEL_PAD - label_w - VALUE_W
     note_h = 60 if panel.get("note") else 0
     slot = (h - 40 - note_h) / max(1, len(bars))
     bar_h = min(96.0, slot * 0.55)
@@ -204,15 +217,26 @@ def _chart_svg(panel: dict[str, Any], box: D_Box, theme: Theme) -> str:
                    f'stroke="{theme.border}" stroke-width="3" stroke-dasharray="10 8"/>')
         out.append(f'<text x="{tx - 10:.1f}" y="{y + 44:.1f}" text-anchor="end" font-family="{theme.font}" font-size="26" '
                    f'fill="{theme.muted}">{escape(_num(panel["max"]))}</text>')
+    shown = set(panel["shown"]) if "shown" in panel else None
+    active = panel.get("active")
     for k, (label, length, text) in enumerate(chart_layout(bars, panel.get("max"), area_w)):
         cy = y + 20 + slot * k + slot / 2
         colour = theme.palette[k % len(theme.palette)]
+        visible = shown is None or k in shown
         size = 36.0
         lines = D.wrap_rich(D.rich(label), size, label_w - 30)
+        dim = "" if visible else f' opacity="{DIM}"'
         for j, line in enumerate(lines[:2]):
             ly = cy + size * 0.36 + (j - (min(2, len(lines)) - 1) / 2) * size * 1.2
             out.append(f'<text x="{x + PANEL_PAD:.1f}" y="{ly:.1f}" font-family="{theme.font}" font-size="{size}" '
-                       f'fill="{theme.text}">{escape(" ".join("".join(t for t, _ in wd) for wd in line))}</text>')
+                       f'fill="{theme.text}"{dim}>{escape(" ".join("".join(t for t, _ in wd) for wd in line))}</text>')
+        if not visible:  # not named yet: an empty track where the bar will grow
+            out.append(f'<rect x="{area_x:.1f}" y="{cy - bar_h / 2:.1f}" width="{area_w:.1f}" height="{bar_h:.1f}" '
+                       f'rx="10" fill="{theme.border}" fill-opacity="0.35"/>')
+            continue
+        if active == k and shown is not None:  # the bar being spoken about
+            out.append(f'<rect x="{area_x - 8:.1f}" y="{cy - bar_h / 2 - 8:.1f}" width="{max(6.0, length) + 16:.1f}" '
+                       f'height="{bar_h + 16:.1f}" rx="16" fill="none" stroke="{theme.accent}" stroke-width="5"/>')
         out.append(f'<rect x="{area_x:.1f}" y="{cy - bar_h / 2:.1f}" width="{max(6.0, length):.1f}" height="{bar_h:.1f}" '
                    f'rx="10" fill="{colour}"/>')
         out.append(f'<text x="{area_x + max(6.0, length) + 18:.1f}" y="{cy + 15:.1f}" font-family="{theme.font}" '
@@ -242,7 +266,22 @@ def _points_svg(panel: dict[str, Any], box: D_Box, theme: Theme) -> str:
         if D._height(blocks) <= height or scale <= 0.5:
             break
         scale *= 0.93
-    return D._blocks_svg(blocks, x + PANEL_PAD, y + 24, theme.font)
+    active = panel.get("active")
+    if active is None:
+        return D._blocks_svg(blocks, x + PANEL_PAD, y + 24, theme.font)
+    out, top = [], y + 24
+    for n, block in enumerate(blocks):
+        top += block.gap
+        tall = len(block.lines) * block.size * 1.34
+        if n == active:  # the item being spoken: a tinted band and an accent bar on its left
+            out.append(f'<rect x="{x + 14:.1f}" y="{top - block.size * 0.12:.1f}" width="{w - 28:.1f}" '
+                       f'height="{tall + block.size * 0.12:.1f}" rx="14" fill="{theme.accent}" fill-opacity="0.12"/>'
+                       f'<rect x="{x + 14:.1f}" y="{top - block.size * 0.12:.1f}" width="8" '
+                       f'height="{tall + block.size * 0.12:.1f}" rx="4" fill="{theme.accent}"/>')
+        svg = D._blocks_svg([dataclasses.replace(block, gap=0.0)], x + PANEL_PAD, top, theme.font)
+        out.append(f'<g opacity="{DIM}">{svg}</g>' if n > active else svg)
+        top += tall
+    return "".join(out)
 
 
 def flow_boxes(columns: list[list[str]], box: D_Box) -> list[list[tuple[float, float, float, float]]]:
@@ -302,6 +341,33 @@ def panel_inner(panel: dict[str, Any]) -> D_Box:
     return (x, y + top, w, h - top)
 
 
+def _content(panel: dict[str, Any], theme: Theme) -> str:
+    """The panel's content (code, chart, points or flow; an image panel's picture is laid in by ffmpeg)."""
+    kind = panel["type"]
+    inner = panel_inner(panel)
+    if kind in ("code", "output"):
+        return _code_svg(panel, inner, theme, kind == "output")
+    if kind == "chart":
+        return _chart_svg(panel, inner, theme)
+    if kind == "points":
+        return _points_svg(panel, inner, theme)
+    if kind == "flow":
+        return _flow_svg(panel, inner, theme)
+    return ""
+
+
+def content_svg(visual: dict[str, Any], theme: Theme, width: int, height: int, view: D_Box) -> str:
+    """Only the panel's content on the panel's fill, the frame box ``view`` drawn at ``width`` x ``height`` (what the
+    camera moves over)."""
+    panel = visual["panel"]
+    vx, vy, vw, vh = view
+    fill = theme.text if panel["type"] == "output" else theme.surface
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="{vx:.2f} {vy:.2f} {vw:.2f} {vh:.2f}" preserveAspectRatio="none">'
+            f'<rect x="{vx:.2f}" y="{vy:.2f}" width="{vw:.2f}" height="{vh:.2f}" fill="{fill}"/>'
+            f'{_content(panel, theme)}</svg>')
+
+
 def frame_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> str:
     """Background, panel, inset frame, name, source note, caption and chips of one card scene."""
     panel = visual["panel"]
@@ -322,15 +388,7 @@ def frame_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> 
                      f'font-weight="bold" fill="{theme.surface if dark else theme.accent}">{escape(panel["title"])}</text>')
         parts.append(f'<rect x="{x + PANEL_PAD}" y="{y + 78}" width="{w - 2 * PANEL_PAD}" height="3" '
                      f'fill="{theme.muted if dark else theme.border}"/>')
-    inner = panel_inner(panel)
-    if kind in ("code", "output"):
-        parts.append(_code_svg(panel, inner, theme, dark))
-    elif kind == "chart":
-        parts.append(_chart_svg(panel, inner, theme))
-    elif kind == "points":
-        parts.append(_points_svg(panel, inner, theme))
-    elif kind == "flow":
-        parts.append(_flow_svg(panel, inner, theme))
+    parts.append(_content(panel, theme))
     ix, iy, side = INSET
     parts.append(f'<rect x="{ix - 8}" y="{iy - 8}" width="{side + 16}" height="{side + 16}" rx="26" '
                  f'fill="{theme.accent}" filter="url(#shadow)"/>')
@@ -372,6 +430,73 @@ def frame_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> 
     return "".join(parts)
 
 
+def move_box(panel: dict[str, Any]) -> D_Box:
+    """The part of the panel the camera moves over: its content, under the title and clear of the border."""
+    x, y, w, h = panel_inner(panel)
+    sx, sb = MOVE_INSET
+    return (x + sx, y, w - 2 * sx, h - sb)
+
+
+def move_view(box: D_Box, amount: float) -> D_Box:
+    """The frame area drawn into the moving box: the box grown by ``amount`` around its centre, so the content is a
+    little smaller at zoom 1 and exactly its own size at the closest zoom (1 + amount): no edge is ever cut."""
+    x, y, w, h = box
+    return (x - w * amount / 2, y - h * amount / 2, w * (1 + amount), h * (1 + amount))
+
+
+def _smoothstep(p: str) -> str:
+    return f"({p}*{p}*(3-2*{p}))"
+
+
+def camera_zoompan(camera: dict[str, Any], frames: int, fps: int, w: int, h: int) -> str:
+    """zoompan over the content box drawn at twice its size: the scene's share (``from`` -> ``to``) of the panel's
+    move, eased over the whole move, so the cuts between the panel's scenes do not jump."""
+    last = max(frames - 1, 1)
+    f0, f1 = float(camera.get("from", 0.0)), float(camera.get("to", 1.0))
+    amount = max(0.0, float(camera.get("amount", 0.0)))
+    e = _smoothstep(f"({f0:.4f}+{f1 - f0:.4f}*on/{last})")
+    move = camera.get("move", "in")
+    centre_x, centre_y = "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"
+    if move == "in":
+        z, x = f"1+{amount:.4f}*{e}", centre_x
+    elif move == "out":
+        z, x = f"1+{amount:.4f}*(1-{e})", centre_x
+    elif move == "right":
+        z, x = f"{1 + amount:.4f}", f"(iw-iw/zoom)*(0.15+0.7*{e})"
+    elif move == "left":
+        z, x = f"{1 + amount:.4f}", f"(iw-iw/zoom)*(0.85-0.7*{e})"
+    else:
+        raise VisualError(f"unknown camera move {move!r}")
+    esc = lambda t: t.replace(",", "\\,")  # noqa: E731
+    return f"zoompan=z='{esc(z)}':x='{esc(x)}':y='{esc(centre_y)}':d={frames}:s={w}x{h}:fps={fps}"
+
+
+def breath(env: list[float], frames: int, fps: int) -> list[tuple[int, float]]:
+    """``(frame, level 0..1)`` knots of the speaker's loudness, smoothed and scaled to the clip's loud level (the
+    95th percentile of its voiced frames); silent after the narration."""
+    voiced = sorted(e for e in env if e >= D.SILENT_RMS)
+    if not voiced:
+        return [(0, 0.0)]
+    loud = voiced[min(len(voiced) - 1, int(0.95 * len(voiced)))]
+    half = max(1, round(BREATH_SMOOTH_S * fps / 2))
+    step = max(1, round(fps / BREATH_KNOTS_PER_S))
+    knots = []
+    for f in range(0, max(1, frames), step):
+        window = env[max(0, f - half):f + half + 1]
+        level = sum(window) / len(window) / loud if window else 0.0
+        knots.append((f, round(min(1.0, level), 2)))
+    return knots
+
+
+def breath_expr(knots: list[tuple[int, float]]) -> str:
+    """The knots as one ffmpeg expression of the output frame ``on``: piecewise linear, a sum of clipped ramps."""
+    out = [f"{knots[0][1]:g}"]
+    for (f0, v0), (f1, v1) in zip(knots, knots[1:]):
+        if v1 != v0:
+            out.append(f"{v1 - v0:+.2f}*clip((on-{f0})/{f1 - f0}\\,0\\,1)")
+    return "".join(out)
+
+
 def inset_filter(focus: tuple[float, float], side_px: int) -> str:
     """Crop a square around ``focus`` (the face) from the still and scale it to the inset, kept inside the picture."""
     fx, fy = (min(1.0, max(0.0, float(v))) for v in focus)
@@ -383,7 +508,9 @@ def inset_filter(focus: tuple[float, float], side_px: int) -> str:
 
 class CardAdapter(Adapter):
     kind = KIND
-    version = "2"  # 2: a lone * in points and captions is drawn (the multiplication operator)
+    # 2: a lone * in points and captions is drawn (the multiplication operator); 3: the panel follows the line
+    # (active point, chart reveal, per-scene code highlight), the camera moves over the panel, the still breathes
+    version = "3"
     paced = False  # narration + tail, like the dialogue kinds
     reads_run = True
 
@@ -414,24 +541,57 @@ class CardAdapter(Adapter):
         background = D._rasterise(frame_svg(visual, req.theme, w, h), work / "frame.png", work)
         sx, sy = w / BASE_W, h / BASE_H
         ix, iy, side = INSET
-        cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
-               "-loop", "1", "-framerate", str(fps), "-i", str(background),
-               "-loop", "1", "-framerate", str(fps), "-i", str(still)]
-        graph = ["[0]format=rgba[bg]", f"[1]{inset_filter(focus, max(2, round(side * sx)))},format=rgba[in]",
-                 f"[bg][in]overlay=x={round(ix * sx)}:y={round(iy * sy)}:format=auto[v0]"]
-        last = "v0"
+        side_px = max(2, round(side * sx))
+        camera = visual.get("camera")
+        picture = None
         if panel["type"] == "image":
             picture = (req.base_dir / panel["src"]).resolve()
             if not picture.is_file():
                 raise VisualError(f"scene {req.scene_id!r}: the panel picture {panel['src']} is missing")
-            bx, by, bw, bh = panel_inner(panel)
-            pw, ph = max(2, round((bw - 2 * PANEL_PAD) * sx)), max(2, round((bh - 30) * sy))
-            ox, oy = round((bx + PANEL_PAD) * sx), round(by * sy)
-            cmd += ["-loop", "1", "-framerate", str(fps), "-i", str(picture)]
-            graph += [f"[2]scale={pw}:{ph}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,format=rgba[pic]",
-                      f"[{last}][pic]overlay=x='{ox}+({pw}-w)/2':y='{oy}+({ph}-h)/2':format=auto[v1]"]
-            last = "v1"
-        graph.append(f"[{last}]format=yuv420p[v]")
+        # Every picture is read once and held with the loop filter; the frame is put together in yuv420p (the
+        # panel, the still and the picture are opaque), which keeps a moving card about as cheap as a still one.
+        hold = f"loop=loop=-1:size=1,fps={fps}"
+        cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(background), "-i", str(still)]
+        graph = [f"[0]format=yuv420p,{hold}[bg]"]
+        # the speaker's still, a little closer on the loud syllables
+        knots = breath(D.envelope(Path(req.audio), fps), frames, fps) if req.audio is not None else [(0, 0.0)]
+        if any(v for _, v in knots):
+            z = f"1+{INSET_BREATH}*({breath_expr(knots)})"
+            graph.append(f"[1]{inset_filter(focus, 2 * side_px)},format=yuv420p,zoompan=z='{z}':x='(iw-iw/zoom)/2':"
+                         f"y='(ih-ih/zoom)/2':d={frames}:s={side_px}x{side_px}:fps={fps}[in]")
+        else:
+            graph.append(f"[1]{inset_filter(focus, side_px)},format=yuv420p,{hold}[in]")
+        bx, by, bw, bh = panel_inner(panel)
+        pw, ph = max(2, round((bw - 2 * PANEL_PAD) * sx)), max(2, round((bh - 30) * sy))
+        ox, oy = round((bx + PANEL_PAD) * sx), round(by * sy)
+        if camera:
+            # the panel's content drawn at twice the size, the picture laid in, then moved (zoompan) and put back
+            mx, my, mw, mh = move_box(panel)
+            rw, rh = 2 * max(1, round(mw * sx / 2)), 2 * max(1, round(mh * sy / 2))
+            vx, vy, vw, vh = move_view((mx, my, mw, mh), max(0.0, float(camera.get("amount", 0.0))))
+            region = D._rasterise(content_svg(visual, req.theme, 2 * rw, 2 * rh, (vx, vy, vw, vh)),
+                                  work / "content.png", work)
+            cmd += ["-i", str(region)]
+            last = "2"
+            if picture is not None:
+                k = 2 * rw / vw  # content pixels per frame unit
+                qw, qh = max(2, round((bw - 2 * PANEL_PAD) * k)), max(2, round((bh - 30) * k))
+                px, py = round((bx + PANEL_PAD - vx) * k), round((by - vy) * k)
+                cmd += ["-i", str(picture)]
+                graph += [f"[3]scale={qw}:{qh}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,"
+                          f"format=rgba[pic]",
+                          f"[2][pic]overlay=x='{px}+({qw}-w)/2':y='{py}+({qh}-h)/2':format=auto[cp]"]
+                last = "cp"
+            graph += [f"[{last}]setsar=1,format=yuv420p,{camera_zoompan(camera, frames, fps, rw, rh)}[mv]",
+                      f"[bg][mv]overlay=x={round(mx * sx)}:y={round(my * sy)}:format=yuv420[b1]"]
+        elif picture is not None:
+            cmd += ["-i", str(picture)]
+            graph += [f"[2]scale={pw}:{ph}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,format=yuva420p,"
+                      f"{hold}[pic]",
+                      f"[bg][pic]overlay=x='{ox}+({pw}-w)/2':y='{oy}+({ph}-h)/2':format=yuv420[b1]"]
+        else:
+            graph.append("[bg]null[b1]")
+        graph.append(f"[b1][in]overlay=x={round(ix * sx)}:y={round(iy * sy)}:format=yuv420[v]")
         cmd += ["-filter_complex", ";".join(graph), "-map", "[v]", "-frames:v", str(frames), "-r", str(fps), "-an",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", str(out)]
         run_tool(cmd, cwd=work, what=f"the card clip of scene {req.scene_id!r}")
