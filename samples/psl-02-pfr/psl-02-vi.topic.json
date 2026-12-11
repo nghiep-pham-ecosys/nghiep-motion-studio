@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "job": "psl-02-pfr-vi",
+  "topic": "process-sim-lab from scratch, episode 2: the PFR, the mixer and the splitter, as a dialogue (Vietnamese, owner and a second male voice)",
+  "scenes": "scenes.vi.json",
+  "factcheck": "factcheck.vi.md",
+  "languages": ["vi"],
+  "cast": {"vi": {"preset": "male-male"}},
+  "shorts": 3
+}
