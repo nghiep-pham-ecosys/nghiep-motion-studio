@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <!-- A plug flow reactor: a long tube, feed in at the left, outlet at the right. Thin slices move like pistons and
+       the colour fades as A turns into B along the tube. No background: the theme shows through. -->
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
+    </marker>
+    <linearGradient id="conc" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0369a1"/>
+      <stop offset="0.35" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#e0f2fe"/>
+    </linearGradient>
+  </defs>
+  <!-- feed pipe -->
+  <line x1="60" y1="420" x2="230" y2="420" stroke="#334155" stroke-width="14" marker-end="url(#arrow)"/>
+  <text x="70" y="380" font-family="DejaVu Sans" font-size="44" fill="#0f172a">A + W</text>
+  <!-- tube body with the falling concentration of A -->
+  <rect x="260" y="330" width="1080" height="180" rx="40" fill="url(#conc)" stroke="#0369a1" stroke-width="10"/>
+  <!-- slices (plugs) -->
+  <g stroke="#0c4a6e" stroke-width="5" stroke-dasharray="14 10">
+    <line x1="420" y1="340" x2="420" y2="500"/>
+    <line x1="600" y1="340" x2="600" y2="500"/>
+    <line x1="780" y1="340" x2="780" y2="500"/>
+    <line x1="960" y1="340" x2="960" y2="500"/>
+    <line x1="1140" y1="340" x2="1140" y2="500"/>
+  </g>
+  <!-- direction of flow inside the tube -->
+  <line x1="470" y1="600" x2="1130" y2="600" stroke="#334155" stroke-width="8" marker-end="url(#arrow)"/>
+  <text x="800" y="670" font-family="DejaVu Sans" font-size="42" fill="#334155" text-anchor="middle">z</text>
+  <text x="800" y="440" font-family="DejaVu Sans" font-size="54" font-weight="bold" fill="#0f172a" text-anchor="middle">A → B</text>
+  <!-- outlet pipe -->
+  <line x1="1340" y1="420" x2="1540" y2="420" stroke="#334155" stroke-width="14" marker-end="url(#arrow)"/>
+  <text x="1310" y="380" font-family="DejaVu Sans" font-size="40" fill="#0f172a">A + B + W</text>
+  <!-- labels -->
+  <text x="800" y="290" font-family="DejaVu Sans" font-size="40" fill="#334155" text-anchor="middle">V</text>
+  <text x="145" y="480" font-family="DejaVu Sans" font-size="40" fill="#334155" text-anchor="middle">Q</text>
+  <text x="1440" y="480" font-family="DejaVu Sans" font-size="40" fill="#334155" text-anchor="middle">Q</text>
+  <text x="330" y="560" font-family="DejaVu Sans" font-size="38" fill="#0369a1" text-anchor="middle">C_A0</text>
+  <text x="1270" y="560" font-family="DejaVu Sans" font-size="38" fill="#0369a1" text-anchor="middle">C_A</text>
+</svg>

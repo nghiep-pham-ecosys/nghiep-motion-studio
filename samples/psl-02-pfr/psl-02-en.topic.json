@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "job": "psl-02-pfr-en",
+  "topic": "process-sim-lab from scratch, episode 2: the PFR, the mixer and the splitter, as a dialogue (English, owner and a female voice)",
+  "scenes": "scenes.en.json",
+  "factcheck": "factcheck.en.md",
+  "languages": ["en"],
+  "cast": {"en": {"preset": "male-female", "guest": "af_heart"}},
+  "shorts": 3
+}
