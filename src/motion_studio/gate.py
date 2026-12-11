@@ -15,11 +15,18 @@ One check per rule, each pass or fail, written to ``<name>.<lang>.gate.json``
   here with this module's limits, never the file's own;
 - ``fact-check``: ``factcheck.md`` next to ``scenes.json`` names a reviewer
   and a date, matches the current narration (by hash) and lists enough
-  checked claims, each with a source, and none unchecked.
+  checked claims, each with a source, and none unchecked;
+- ``static-stretch``, ``camera-moves`` and ``still-repeats`` (issue 75): the
+  picture keeps moving (no long run of scenes with the same frame and no
+  camera move), the camera moves vary (several kinds, none dominant), and the
+  order of illustrated stills does not repeat the last jobs in the work dir.
+  They fail a scenes.json built with the camera fields (``move`` on an
+  illustrated still, ``camera`` on a card); on an older one they only warn.
 
-The gate fails closed: a check that cannot run (a missing file, an ffmpeg
-error, an unreadable report) fails. Thresholds and their reasons are in
-docs/spec.md, "Quality gate".
+A check that warns still passes (``ok``) and prints ``WARN``. The gate fails
+closed: a check that cannot run (a missing file, an ffmpeg error, an
+unreadable report) fails. Thresholds and their reasons are in docs/spec.md,
+"Quality gate".
 """
 
 from __future__ import annotations
@@ -48,6 +55,18 @@ BLACK_PIC_TH = 0.98  # share of black pixels for a frame to count as black
 FACTCHECK_NAME = "factcheck.md"
 MIN_CLAIMS = 3
 HASH_CHARS = 12  # how many hex characters of the narration hash factcheck.md must give
+# Variety (issue 75). "After" is every lesson and explainer sample built with issues 73 and 74, "before" the jobs
+# in the work dir built without them; the numbers and the reasons are in docs/spec.md, "Quality gate".
+MAX_STATIC_S = 15.0  # longest run with one frame and no move; after: 0 s; before: up to 41 s on card explainers
+MIN_MOVES = 3  # kinds of camera move; after: 4 (lessons, cards) or 6 (explainers); before: 0 or 1
+MAX_MOVE_SHARE = 0.45  # share of the most common move; after: at most 35 %; before: 53-100 %
+NGRAM = 10  # a run of this many stills in a row
+MAX_STILL_OVERLAP = 0.20  # share of the job's 10-still runs seen in the last jobs; after: at most 2 %; before: 41-72 %
+MAX_SAME_INDEX = 0.25  # stills at the same index as one of the last jobs; after: at most 18 %; before: up to 31 %
+PREVIOUS_JOBS = 5  # how many earlier jobs of the work dir the stills are compared with
+CAMERA_KINDS = ("card", "illustrated")  # the kinds whose builders set a camera move (issues 73 and 74)
+MIN_MOVE_SCENES = 10  # fewer card or illustrated scenes than this: camera-moves does not apply
+VARIETY_MODES = ("auto", "warn", "fail")  # auto: fail a scenes.json with the camera fields, warn an older one
 
 
 class GateError(RuntimeError):
@@ -66,6 +85,12 @@ class Limits:
     black_pix_th: float = BLACK_PIX_TH
     black_pic_th: float = BLACK_PIC_TH
     min_claims: int = MIN_CLAIMS
+    max_static_s: float = MAX_STATIC_S
+    min_moves: int = MIN_MOVES
+    max_move_share: float = MAX_MOVE_SHARE
+    max_still_overlap: float = MAX_STILL_OVERLAP
+    max_same_index: float = MAX_SAME_INDEX
+    variety: str = "auto"
 
 
 @dataclass
@@ -74,9 +99,10 @@ class Check:
     ok: bool
     summary: str
     details: dict[str, Any] = field(default_factory=dict)
+    warn: bool = False  # passed, but only because the rule is a warning here
 
     def line(self) -> str:
-        return f"{'PASS' if self.ok else 'FAIL'} {self.name}: {self.summary}"
+        return f"{'FAIL' if not self.ok else 'WARN' if self.warn else 'PASS'} {self.name}: {self.summary}"
 
 
 @dataclass
@@ -93,7 +119,10 @@ class GateReport:
     def summary(self) -> str:
         rows = [c.line() for c in self.checks]
         failed = [c.name for c in self.checks if not c.ok]
+        warned = [c.name for c in self.checks if c.ok and c.warn]
         verdict = "GATE PASS" if self.ok else f"GATE FAIL ({', '.join(failed)})"
+        if warned:
+            verdict += f" WARN ({', '.join(warned)})"
         return "\n".join(rows + [f"{verdict} {self.video}"])
 
     def json(self) -> str:
@@ -330,6 +359,212 @@ def check_factcheck(scenes_file: Path, limits: Limits) -> Check:
     return Check("fact-check", True, f"{len(checked)} claim(s) checked with sources, reviewed {date}", details)
 
 
+# --- variety (issue 75) -------------------------------------------------------------------------------------------------
+
+
+def _read_doc(scenes_file: Path) -> dict[str, Any]:
+    return json.loads(Path(scenes_file).read_text(encoding="utf-8"))
+
+
+def legacy_reason(doc: dict[str, Any]) -> str:
+    """Why ``doc`` predates the camera fields ("" when it does not): an illustrated still without ``move`` (issue 74)
+    or a card without ``camera`` (issue 73)."""
+    visuals = [s.get("visual", {}) for s in doc.get("scenes", [])]
+    stills = sum(1 for v in visuals if v.get("kind") == "illustrated" and "move" not in v)
+    cards = sum(1 for v in visuals if v.get("kind") == "card" and "camera" not in v)
+    parts = ([f"{stills} illustrated scene(s) without `move`"] if stills else []) + \
+        ([f"{cards} card scene(s) without `camera`"] if cards else [])
+    return "; ".join(parts)
+
+
+def _strict(doc: dict[str, Any], limits: Limits) -> tuple[bool, str]:
+    """Whether the variety rules fail (True) or warn, and why they only warn."""
+    if limits.variety not in VARIETY_MODES:
+        raise ValueError(f"variety mode {limits.variety!r} is not one of {', '.join(VARIETY_MODES)}")
+    if limits.variety == "warn":
+        return False, "--variety warn"
+    reason = legacy_reason(doc)
+    if limits.variety == "fail" or not reason:
+        return True, ""
+    return False, f"built before the camera fields: {reason}"
+
+
+def _judge(name: str, problems: list[str], summary: str, details: dict[str, Any], strict: bool, why: str) -> Check:
+    if not problems:
+        return Check(name, True, summary, details)
+    if strict:
+        return Check(name, False, "; ".join(problems), details)
+    return Check(name, True, "; ".join(problems) + f" (warning only: {why})", details, warn=True)
+
+
+def scene_durations(doc: dict[str, Any], timeline: Path) -> list[float]:
+    """Seconds of each scene from the render's ``.timeline.json`` (by scene id). Without per-scene times there, a scene
+    without audio takes its ``duration_s``; a narrated scene's ``duration_s`` is only a floor, so it cannot."""
+    planned: dict[str, float] | None = None
+    if timeline.is_file():
+        data = json.loads(timeline.read_text(encoding="utf-8"))
+        if "scenes" in data:
+            planned = {str(s["id"]): float(s["duration_s"]) for s in data["scenes"]}
+    out = []
+    for scene in doc.get("scenes", []):
+        sid = scene.get("id")
+        if planned is not None:
+            if sid not in planned:
+                raise GateError(f"scene {sid!r} is not in {timeline.name}; render again")
+            out.append(planned[sid])
+        elif "duration_s" in scene and not scene.get("audio"):
+            out.append(float(scene["duration_s"]))
+        else:
+            raise GateError(f"no length for scene {sid!r}: no scene times in {timeline.name}")
+    return out
+
+
+def check_static(doc: dict[str, Any], durations: list[float], limits: Limits) -> Check:
+    """The longest run of scenes with the same frame (apart from the subtitle) and no camera move. A long run of
+    cards fails; a long run of a kind no builder moves yet (a title card, an image without ``motion``) only warns,
+    unless ``--variety fail``."""
+    from .follow import static_stretches
+
+    strict, why = _strict(doc, limits)
+    scenes = doc.get("scenes", [])
+    kind_of = {s.get("id"): s.get("visual", {}).get("kind") for s in scenes}
+    runs = static_stretches(scenes, durations, count_camera=True)
+    longest, ids = runs[0] if runs else (0.0, [])
+    details = {"longest_s": round(longest, 2), "scenes": ids[:3] + (["..."] if len(ids) > 3 else []),
+               "limit_s": limits.max_static_s}
+    over = [(sec, run) for sec, run in runs if sec > limits.max_static_s]
+    if not over:
+        return Check("static-stretch", True, f"longest stretch without a move {longest:.1f} s "
+                     f"(at most {limits.max_static_s:g} s)", details)
+    details["over"] = [{"seconds": round(sec, 2), "first": run[0], "last": run[-1], "scenes": len(run),
+                        "kind": kind_of.get(run[0])} for sec, run in over]
+    problems = [f"{len(over)} stretch(es) without a move over {limits.max_static_s:g} s, longest {longest:.1f} s "
+                f"({ids[0]}" + (f" .. {ids[-1]}" if len(ids) > 1 else "") + f", {kind_of.get(ids[0])})"]
+    if not any(kind_of.get(run[0]) in CAMERA_KINDS for _, run in over) and limits.variety != "fail":
+        strict, why = False, "no builder moves a title card or a plain image yet"
+    return _judge("static-stretch", problems, "", details, strict, why)
+
+
+CARD_MOVES = {"in": "push-in", "out": "pull-out", "left": "pan-left", "right": "pan-right"}
+
+
+def camera_move(visual: dict[str, Any]) -> str | None:
+    """The camera move of a card or illustrated scene ("none" for a card whose camera does not run), else None."""
+    from .follow import moves
+
+    kind = visual.get("kind")
+    if kind == "illustrated":
+        return str(visual.get("move", "push-in"))  # push-in is the renderer's default, the only move before issue 74
+    if kind == "card":
+        cam = visual.get("camera") or {}
+        return CARD_MOVES.get(cam.get("move"), str(cam.get("move"))) if moves(visual) else "none"
+    return None
+
+
+def check_moves(doc: dict[str, Any], limits: Limits) -> Check:
+    """How many kinds of camera move the card and illustrated scenes use, and the share of the most common."""
+    strict, why = _strict(doc, limits)
+    names = [m for s in doc.get("scenes", []) if (m := camera_move(s.get("visual", {}))) is not None]
+    if len(names) < MIN_MOVE_SCENES:
+        return Check("camera-moves", True, f"does not apply ({len(names)} card or illustrated scene(s), "
+                     f"fewer than {MIN_MOVE_SCENES})", {"scenes": len(names)})
+    counts: dict[str, int] = {}
+    for name in names:
+        counts[name] = counts.get(name, 0) + 1
+    moving = {k: v for k, v in counts.items() if k != "none"}
+    top, top_n = max(counts.items(), key=lambda kv: kv[1])
+    share = top_n / len(names)
+    details = {"scenes": len(names), "counts": dict(sorted(counts.items(), key=lambda kv: -kv[1])),
+               "distinct": len(moving), "most_common": top, "share": round(share, 4),
+               "min_moves": limits.min_moves, "max_share": limits.max_move_share}
+    problems = []
+    if len(moving) < limits.min_moves:
+        problems.append(f"{len(moving)} kind(s) of camera move, at least {limits.min_moves} wanted")
+    if share > limits.max_move_share:
+        problems.append(f"{top} on {share:.0%} of {len(names)} scenes, over {limits.max_move_share:.0%}")
+    return _judge("camera-moves", problems, f"{len(moving)} kinds of move; most common {top} on {share:.0%} of "
+                  f"{len(names)} scenes", details, strict, why)
+
+
+def stills(doc: dict[str, Any]) -> list[str]:
+    """The file names of the illustrated stills, in scene order (a card's host picture never changes, so it is out)."""
+    return [Path(str(v["image"])).name for s in doc.get("scenes", [])
+            if (v := s.get("visual", {})).get("kind") == "illustrated" and v.get("image")]
+
+
+def ngrams(seq: list[str], n: int = NGRAM) -> list[tuple[str, ...]]:
+    return [tuple(seq[i:i + n]) for i in range(len(seq) - n + 1)]
+
+
+def still_overlap(seq: list[str], others: list[list[str]], n: int = NGRAM) -> float:
+    """Share of the ``n``-still runs of ``seq`` that also appear in one of ``others``."""
+    mine = ngrams(seq, n)
+    if not mine:
+        return 0.0
+    seen = {g for other in others for g in ngrams(other, n)}
+    return sum(1 for g in mine if g in seen) / len(mine)
+
+
+def same_index(seq: list[str], other: list[str]) -> float:
+    """Share of the scenes of ``seq`` that show the same still as ``other`` at the same index."""
+    if not seq:
+        return 0.0
+    return sum(1 for a, b in zip(seq, other) if a == b) / len(seq)
+
+
+def previous_jobs(video: Path, scenes_file: Path, count: int = PREVIOUS_JOBS) -> list[tuple[str, list[str]]]:
+    """The ``count`` newest other jobs of the video's work dir whose scenes.json is older than ``scenes_file`` and
+    shows at least ``NGRAM`` illustrated stills, as ``(job name, stills)``. None when the video is not in a job."""
+    from .workdir import is_job, jobs
+
+    job = Path(video).resolve().parent
+    if not is_job(job):
+        return []
+    mine = Path(scenes_file).stat().st_mtime
+    found = []
+    for other in jobs(job.parent):
+        path = other / "scenes.json"
+        if other.resolve() == job or not path.is_file() or path.stat().st_mtime >= mine:
+            continue
+        try:
+            seq = stills(_read_doc(path))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # a broken old job is not this video's problem
+        if len(seq) >= NGRAM:
+            found.append((path.stat().st_mtime, other.name, seq))
+    found.sort(key=lambda f: -f[0])
+    return [(name, seq) for _, name, seq in found[:count]]
+
+
+def check_stills(doc: dict[str, Any], previous: list[tuple[str, list[str]]], limits: Limits) -> Check:
+    """The still order against the last jobs: runs of ``NGRAM`` stills seen before, and stills at the same index."""
+    strict, why = _strict(doc, limits)
+    seq = stills(doc)
+    if len(seq) < NGRAM:
+        return Check("still-repeats", True, f"does not apply ({len(seq)} illustrated still(s), fewer than {NGRAM})",
+                     {"stills": len(seq)})
+    if not previous:
+        return Check("still-repeats", True, "no earlier job with illustrated stills in the work dir",
+                     {"stills": len(seq), "compared": []})
+    overlap = still_overlap(seq, [p for _, p in previous])
+    same = {name: same_index(seq, p) for name, p in previous}
+    worst = max(same, key=lambda k: same[k])
+    mean = sum(same.values()) / len(same)
+    details = {"stills": len(seq), "compared": [name for name, _ in previous], "ngram": NGRAM,
+               "overlap": round(overlap, 4), "same_index": {k: round(v, 4) for k, v in same.items()},
+               "same_index_mean": round(mean, 4), "max_overlap": limits.max_still_overlap,
+               "max_same_index": limits.max_same_index}
+    problems = []
+    if overlap > limits.max_still_overlap:
+        problems.append(f"{overlap:.0%} of the {NGRAM}-still runs seen in the last {len(previous)} job(s), "
+                        f"over {limits.max_still_overlap:.0%}")
+    if same[worst] > limits.max_same_index:
+        problems.append(f"{same[worst]:.0%} of the stills at the same index as {worst}, "
+                        f"over {limits.max_same_index:.0%}")
+    return _judge("still-repeats", problems, f"{NGRAM}-still overlap {overlap:.1%}, same index mean {mean:.1%} "
+                  f"max {same[worst]:.1%} against the last {len(previous)} job(s)", details, strict, why)
+
+
 # --- the gate ------------------------------------------------------------------------------------------------------------
 
 
@@ -344,11 +579,16 @@ def _guard(name: str, fn: Callable[[], Check]) -> Check:
 def run_gate(video: Path, scenes_file: Path, lang: str, limits: Limits | None = None, *, ffmpeg: str = "ffmpeg",
              ffprobe: str = "ffprobe") -> GateReport:
     video, limits = Path(video), limits or Limits()
+    doc = lambda: _read_doc(scenes_file)  # noqa: E731  (read in each check, so a broken file fails only those)
     checks = [
         _guard("duration", lambda: check_duration(video, limits, ffprobe=ffprobe)),
         _guard("loudness", lambda: check_loudness(video, limits, ffmpeg)),
         _guard("black-frames", lambda: check_black(video, limits, ffmpeg)),
         _guard("subtitle-drift", lambda: check_drift(video)),
+        _guard("static-stretch", lambda: check_static(doc(), scene_durations(doc(), sidecar(video, ".timeline.json")),
+                                                      limits)),
+        _guard("camera-moves", lambda: check_moves(doc(), limits)),
+        _guard("still-repeats", lambda: check_stills(doc(), previous_jobs(video, scenes_file), limits)),
         _guard("fact-check", lambda: check_factcheck(Path(scenes_file), limits)),
     ]
     return GateReport(video=str(video), lang=lang, limits=limits, checks=checks)

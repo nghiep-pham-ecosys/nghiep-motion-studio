@@ -150,10 +150,11 @@ Quality gate (every rendered video, before review):
 
 ```sh
 just drift ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4   # subtitle drift report (faster-whisper, TTS venv)
-just gate ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 samples/demo/scenes.json   # duration, loudness, black frames, drift, fact check
+just gate ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 samples/demo/scenes.json   # duration, loudness, black frames, drift, variety, fact check
 ```
 
-The gate exits 1 when any check fails and writes `demo.en.gate.json` next to the video.
+The gate exits 1 when any check fails and writes `demo.en.gate.json` next to the video. The variety checks
+(static stretch, camera moves, still repeats) only warn on a scenes.json built before the camera fields.
 It needs a `factcheck.md` next to `scenes.json`; thresholds and the file
 format are in "Quality gate" in [docs/spec.md](docs/spec.md).
 

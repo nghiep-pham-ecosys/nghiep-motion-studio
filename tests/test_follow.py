@@ -169,6 +169,13 @@ class StaticStretchTests(unittest.TestCase):
         scenes = [{"id": "x", "visual": {"kind": "illustrated", "image": "s.png"}}]
         self.assertEqual(F.static_stretches(scenes, [9.0]), [])
 
+    def test_clips_and_images_with_motion_move_titles_do_not(self) -> None:
+        self.assertTrue(F.moves({"kind": "video", "src": "a.mp4"}))
+        self.assertTrue(F.moves({"kind": "diagram", "nodes": []}))
+        self.assertTrue(F.moves({"kind": "image", "src": "a.png", "motion": "zoom-in"}))
+        self.assertFalse(F.moves({"kind": "image", "src": "a.png"}))
+        self.assertFalse(F.moves({"kind": "title", "text": {"en": "Acme"}}))
+
 
 class CardDrawingTests(unittest.TestCase):
     def visual(self, panel: dict) -> dict:
