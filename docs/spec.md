@@ -415,7 +415,7 @@ fact check is a person's review, so the gate's `fact-check` stays red until
 Nghiep ticks the claims (the scenes step refuses an unticked one when the
 gate is selected: run `--until subtitles` and gate by hand until then). After
 the render it writes `<job>.en.m4a` (the AAC track with one chapter per part),
-`<job>.en.description.txt` (intro, chapters from the timeline, the AI label),
+`<job>.en.description.txt` (intro, chapters from the timeline),
 `<job>.en.intro.txt` (the top text for `stage-upload --description-file`) and
 `<job>.en-vi.srt` (the SRT with the Vietnamese line under the cues that have
 one). The `.srt` itself stays English only: the drift check matches its words
@@ -645,8 +645,8 @@ and specialty videos; `src/motion_studio/explainer.py`.
   `voices.json`); without the reference clip the run stops (there is no guest line to fall back on). The inset shows
   `STILL` with `NAME`. With `@ID` instead of a file, the inset shows the pose of the character's set that fits
   each line (see "Character hosts"). The chips are "AI voice" / "Made with AI" or "Giọng AI" / "Làm bằng AI". The
-  description starts with the notes' summary, credit, link and licence and the clone disclosure in the talk's language, and is
-  written as `<job>.<lang>.description.txt`. Example: the d2l series, `samples/d2l/`.
+  description starts with the notes' summary, credit, link and licence, and is written as
+  `<job>.<lang>.description.txt`. Example: the d2l series, `samples/d2l/`.
 
 **Pilots (2026-11-27).** `en-2026-11-27-ai-eng-p4-explainer` from the lab-to-prod post folder: 189 scenes (127
 cards, 62 illustrated), 7 chapters, 685.7 s; voice 28 s, visuals 434 s, render 252 s, subtitles 23 s. Gate (window
@@ -887,8 +887,9 @@ token. Three steps:
    - title: `title` of scenes.json in that language (at most 100 characters,
      no `<` or `>`);
    - description: the text of `--description-file` (else a one-line default),
-     then `Chapters` with one `M:SS Name` line per chapter, then the "Made
-     with AI" label (at most 5,000 bytes). Chapters start where the scene's
+     then `Chapters` with one `M:SS Name` line per chapter (at most 5,000
+     bytes). There is no "made with AI" paragraph (decided 2026-12-11): the
+     disclosure is `synthetic_media: true` below. Chapters start where the scene's
      `chapter` changes (as for Shorts), in whole seconds from the render's
      `.timeline.json`; the first starts at 0:00 (the video title when the
      first scene has no chapter). YouTube shows chapters only when there are
@@ -1047,7 +1048,8 @@ any long video is made.
 - The cloned voice is made from a local reference clip of the author's own
   voice; the clip stays outside the repo. The final VI voice is chosen by ear
   on the comparison page.
-- Every video description discloses the AI-generated narration.
+- Every video discloses the AI-generated narration. Since 2026-12-11 this is YouTube's altered or synthetic
+  content setting (`synthetic_media: true` on every upload item), not a paragraph in the description.
 
 ## Decisions (2026-11-25, issue 17)
 

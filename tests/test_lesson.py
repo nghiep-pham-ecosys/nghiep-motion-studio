@@ -307,8 +307,8 @@ class SourceAndOutputTests(unittest.TestCase):
         self.assertEqual(L.chapter_marks(doc, timeline), want)
         text = L.description(lesson, doc, timeline)
         self.assertIn("Chapters\n0:00 Intro\n", text)
-        self.assertIn("AI voice", text)
-        self.assertIn("Made with AI", text)
+        for label in ("AI voice", "Made with AI"):  # no AI paragraph (2026-12-11): synthetic_media carries it
+            self.assertNotIn(label, text)
         for t, name in want:
             self.assertIn(f"{t // 60}:{t % 60:02d} {name}" if t < 3600 else name, text)
 

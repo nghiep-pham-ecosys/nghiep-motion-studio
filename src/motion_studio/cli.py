@@ -671,7 +671,7 @@ def _cmd_lesson(args: argparse.Namespace) -> int:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1
     print(f"OK   audio only: {extras.audio}")
-    print(f"OK   description (chapters, AI voice label): {extras.description}")
+    print(f"OK   description (chapters): {extras.description}")
     print(f"     top text for stage-upload --description-file: {extras.intro}")
     if extras.bilingual:
         print(f"OK   subtitles with the Vietnamese lines: {extras.bilingual}")
@@ -719,7 +719,7 @@ def _cmd_explainer(args: argparse.Namespace) -> int:
     except (ExplainerError, ImagesError, PipelineError, WorkDirError, OSError, ValueError, KeyError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1
-    print(f"OK   description (chapters, AI voice label): {desc}")
+    print(f"OK   description (chapters): {desc}")
     print(f"     top text for stage-upload --description-file: {intro}")
     return 0
 

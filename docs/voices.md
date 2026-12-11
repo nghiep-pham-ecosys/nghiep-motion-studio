@@ -30,8 +30,8 @@ marked **not usable**.
   ([GPL FAQ](https://www.gnu.org/licenses/gpl-faq.html#GPLOutput)).
 - Disclosure: the card names [StyleTTS2-LJSpeech](https://huggingface.co/yl4579/StyleTTS2-LJSpeech) as base
   model, and [StyleTTS2](https://github.com/yl4579/StyleTTS2#license) asks users of its pre-trained models to tell
-  listeners the speech is synthesised. Every video description therefore says "Narration: AI-generated voice
-  (Kokoro-82M, Apache-2.0)". This also meets the repo rule "made with AI".
+  listeners the speech is synthesised. Every video therefore has YouTube's altered or synthetic content setting on
+  (`synthetic_media: true`, which shows YouTube's own label), and the scenes show an "AI voice" chip.
 - Residual risk: the card says part of the training audio was made by closed TTS systems, without saying which
   voices. Open questions about per-voice provenance ([#379](https://github.com/hexgrad/kokoro/issues/379),
   [#385](https://github.com/hexgrad/kokoro/issues/385)) had no maintainer reply on 2026-11-25. No licence forbids
@@ -89,8 +89,9 @@ Checked on **2026-11-25** against the primary sources.
   provenance risk, not a licence bar.
 - Watermark: every line carries Resemble AI's Perth watermark (imperceptible, made to survive MP3 compression and
   editing). It stays in place; it helps the disclosure below.
-- Disclosure: videos that use the English clone say "Narration: AI-generated clone of the presenter's own voice
-  (Chatterbox, MIT)". The card's only use term is "Don't use this model to do bad things": clone only your own voice.
+- Disclosure: videos that use the English clone have YouTube's altered or synthetic content setting on
+  (`synthetic_media: true`); the description has no AI paragraph (decided 2026-12-11). The card's only use term
+  is "Don't use this model to do bad things": clone only your own voice.
 - Status: the README marks Chatterbox as retired research (no updates or support). The pinned versions keep working;
   nothing is fetched at run time once the weights are cached.
 - Reference: a clean clip of about 10 s of your own **English** speech. Turbo refuses clips of 5 s or less (the
