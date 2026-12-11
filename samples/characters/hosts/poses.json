@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "about": "Pose plan of the character hosts (issue 83, phase B: drawn on the local GPU after the driver update; nothing is drawn yet). Each character in characters.json gets 8-12 poses on a plain background (to cut out, like the style D figures of samples/library/prompts.json). Identity comes from the clean source image through an IP-Adapter (the reference_box crop of it); the pose and the plain background come from the prompt. Each pose names the sentence intents it serves (the cue names: question, number, contrast, greeting, list, explain, agree), so the explainer inset and the Shorts pick a pose by the line. Prompts are Animagine tags and never name a studio, film, game, brand, channel or real person. Adults keep the adult-only negative tags; kids keep kid_negative; every negative keeps nsfw, nude, logo, watermark and text.",
+  "models": {
+    "animagine-xl-3.1": {
+      "repo": "cagliostrolab/animagine-xl-3.1",
+      "revision": "483f0c322568ed13697ed01dd0be07204746d12b",
+      "local": "models/animagine-xl-3.1-diffusers",
+      "license": "CreativeML Open RAIL++-M (commercial use allowed, with the use restrictions of the licence)",
+      "url": "https://huggingface.co/cagliostrolab/animagine-xl-3.1"
+    }
+  },
+  "ip_adapters": {
+    "ip-adapter-plus-sdxl": {
+      "repo": "h94/IP-Adapter",
+      "revision": "",
+      "weights": "sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors",
+      "image_encoder": "models/image_encoder",
+      "license": "Apache-2.0",
+      "url": "https://huggingface.co/h94/IP-Adapter",
+      "note": "Pin the revision in phase B before the first run (the library pins every model)."
+    }
+  },
+  "generate": {
+    "steps": 28,
+    "guidance": 6.0,
+    "candidates": 3
+  },
+  "adult_negative": "child, loli, shota, school uniform",
+  "kid_negative": "nsfw, nude, suggestive, revealing clothes, swimsuit, makeup, adult",
+  "styles": {
+    "anime-2d": {
+      "model": "animagine-xl-3.1",
+      "ip_adapter": "ip-adapter-plus-sdxl",
+      "ip_scale": 0.6,
+      "size": [1024, 1024],
+      "figure": "chibi, anime coloring, clean lineart, big head, {tags}, {pose}, upper body, simple background, light cream background, {quality}",
+      "quality": "masterpiece, best quality",
+      "negative": "kanji, text, speech bubble, watermark, logo, brand, nsfw, nude, lowres, worst quality, low quality, bad anatomy, bad hands, extra digits, fewer digits, realistic"
+    },
+    "figure-3d": {
+      "model": "animagine-xl-3.1",
+      "ip_adapter": "ip-adapter-plus-sdxl",
+      "ip_scale": 0.7,
+      "size": [896, 1152],
+      "figure": "chibi, 3d, figure, vinyl toy, glossy, full body, round base, {tags}, {pose}, simple background, light cream background, {quality}",
+      "quality": "masterpiece, best quality",
+      "negative": "kanji, text, speech bubble, watermark, logo, brand, nsfw, nude, lowres, worst quality, low quality, bad anatomy, bad hands, extra digits, fewer digits, 2d, flat color, sketch"
+    }
+  },
+  "poses": {
+    "explain": {"words": "open mouth, smile, open hand, hand up, looking at viewer", "intents": ["explain"]},
+    "point-board": {"words": "pointing to the side, index finger raised, open mouth, smile, looking to the side", "intents": ["explain", "list"]},
+    "think": {"words": "closed mouth, hand on own chin, thinking, looking up", "intents": ["question", "contrast"]},
+    "surprised": {"words": "surprised, wide-eyed, open mouth, hands up", "intents": ["contrast", "number"]},
+    "agree-nod": {"words": "smile, closed eyes, nodding, own hands together", "intents": ["agree"]},
+    "laugh": {"words": "laughing, open mouth, closed eyes, happy", "intents": ["agree", "greeting"]},
+    "count-fingers": {"words": "counting on fingers, three fingers raised, smile, looking at viewer", "intents": ["number", "list"]},
+    "wave-hello": {"words": "waving, open hand, smile, looking at viewer", "intents": ["greeting"]},
+    "question": {"words": "head tilt, raised eyebrow, hand raised, curious, looking at viewer", "intents": ["question"]},
+    "thumbs-up": {"words": "thumbs up, smile, one eye closed, looking at viewer", "intents": ["agree"]}
+  },
+  "characters": {
+    "host": {
+      "tags": "1boy, solo, adult man, short hair, messy hair, dark brown hair, brown eyes, thick eyebrows, light stubble, black hoodie, black polo shirt, earbuds, black smartwatch",
+      "negative": "child, loli, shota, school uniform, long hair, glasses, blonde hair, beard, old man",
+      "seed": 8300,
+      "reference_box": [0.12, 0.0, 0.9, 0.85],
+      "poses": ["explain", "point-board", "think", "surprised", "agree-nod", "laugh", "count-fingers", "wave-hello", "question", "thumbs-up"]
+    },
+    "host-casual": {
+      "tags": "1boy, solo, adult man, short hair, messy hair, black hair, brown eyes, light stubble, blue basketball jersey, letter L, black t-shirt under jersey, blue shorts, black wristbands, earbuds",
+      "negative": "child, loli, shota, school uniform, long hair, glasses, blonde hair, beard, old man, shoes logo",
+      "seed": 8400,
+      "reference_box": [0.08, 0.0, 0.78, 0.8],
+      "poses": ["explain", "point-board", "think", "surprised", "laugh", "count-fingers", "wave-hello", "question", "thumbs-up"]
+    },
+    "kid-girl": {
+      "tags": "1girl, solo, child, brown hair, ponytail, brown eyes, purple baseball cap, letter L, reindeer antlers, white baseball uniform, purple pinstripes, purple belt, purple wristbands, purple socks, white shoes",
+      "negative": "long hair, blonde hair, skirt, dress, glasses",
+      "seed": 8500,
+      "reference_box": [0.15, 0.0, 0.85, 0.92],
+      "poses": ["wave-hello", "laugh", "surprised", "think", "thumbs-up", "question", "count-fingers", "explain"]
+    },
+    "kid-boy": {
+      "tags": "1boy, solo, child, black hair, short hair, brown eyes, light blue t-shirt, plain shirt, blue shorts, basketball",
+      "negative": "print on shirt, graphic shirt, long hair, glasses, shoes",
+      "seed": 8600,
+      "reference_box": [0.12, 0.0, 0.88, 0.72],
+      "poses": ["wave-hello", "laugh", "surprised", "think", "thumbs-up", "question", "count-fingers", "explain"]
+    },
+    "kid-boy-b": {
+      "tags": "1boy, solo, child, black hair, short hair, big black eyes, blue baseball cap, letter B, light blue baseball jersey, white trim, blue wristbands, blue belt, white pants, blue shoes",
+      "negative": "long hair, glasses, red cap",
+      "seed": 8700,
+      "reference_box": [0.1, 0.0, 0.9, 0.95],
+      "poses": ["wave-hello", "laugh", "surprised", "think", "thumbs-up", "question", "count-fingers", "explain"]
+    }
+  },
+  "seeds": {}
+}

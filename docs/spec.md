@@ -654,6 +654,35 @@ cards, 62 illustrated), 7 chapters, 685.7 s; voice 28 s, visuals 434 s, render 2
 `en-2026-11-27-saa-explainer` from the study lesson: 184 scenes, 10 chapters, 795.0 s; visuals 464 s, render 282 s;
 the same gate result (drift median 10 ms, p90 80 ms, 169 of 184 cues); 2 Shorts (57.7, 52.3 s).
 
+## Character hosts and their pose library (issue 83)
+
+The owner made five chibi characters of his own (no real faces): two looks of the adult host and three kids. They
+live in `samples/characters/hosts/` as clean copies, 1024 px on the long side, each under 2 MB.
+
+- **Clean copies.** Every third-party logo, mark and licensed character is removed; generic letters (L, B) and the
+  owner's own slogans stay. The cleanup ran on the CPU (OpenCV and numpy, no model): a hand-placed polygon per mark,
+  the mark's pixels masked by a colour rule, then filled with a smooth surface fitted to the plain surface around it
+  (a quadratic per channel, outliers dropped), or, on an out-of-focus background, an inpaint blurred like the
+  background. A large print (the kid's T-shirt) is filled with an inpaint near its edge that blends into the fitted
+  cloth towards the middle. The contact sheet (before with the removed areas outlined, after) is attached to the PR.
+- **Registry** (`characters.json`, `src/motion_studio/characters.py`): per character the name, role (`narrator`,
+  `opener`, `kid`), source file, face box (x, y, w, h as shares of the image, measured by eye), style (`anime-2d` or
+  `figure-3d`), voice (`narrator`: the owner's clone of `voices.json`; empty for the kids until they get one), the
+  places it may appear (`explainer-inset`, `lesson`, `shorts`, `opener`, `thumbnail`) and whether it is an adult.
+  `load_registry` refuses a face box outside the image, a speaking role or explainer inset without a voice, a kid
+  marked adult, and a missing or 2 MB source.
+- **Pose plan** (`poses.json`): 8-12 poses per character (explain, point-board, think, surprised, agree-nod, laugh,
+  count-fingers, wave-hello, question, thumbs-up), each with the sentence intents it serves (the cue names question,
+  number, contrast, greeting, list, explain, agree; every intent has a pose for every character). `expand_poses`
+  makes one job per still: prompt, negative, seed, size, the reference image and its crop, the IP-Adapter weights and
+  scale, and a hash of what decides the pixels. Adults keep the adult-only negative tags; kids keep `kid_negative`;
+  every negative keeps nsfw, nude, logo, watermark and text. `pick_pose` chooses the pose of a line from its intent:
+  the poses of that intent take turns and a pose never follows itself.
+- **Drawing (phase B, GPU, after the driver update).** Animagine XL 3.1 (the library's pinned model) with the
+  IP-Adapter Plus for SDXL (`h94/IP-Adapter`, Apache-2.0, revision pinned before the first run): identity from the
+  clean source, the pose from the prompt, a plain background to cut out like the style D figures. This is the first
+  adapter next to the library's model; the library itself does not change.
+
 ## Work dir and disk (issue 22)
 
 The laptop has about 30 GB free on each Windows drive, and the WSL disk lives
