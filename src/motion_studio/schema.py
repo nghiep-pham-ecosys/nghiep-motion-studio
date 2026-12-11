@@ -171,6 +171,8 @@ def semantic_errors(doc: dict[str, Any], base_dir: Path | None = None) -> list[s
             errs += _diagram_errors(visual, languages, f"{where}/visual")
         elif visual["kind"] == "code":
             errs += _code_errors(visual, languages, f"{where}/visual", base_dir)
+        elif visual["kind"] == "card":
+            errs += _card_errors(visual, f"{where}/visual")
         audio = scene.get("audio", {})
         extra = [lang for lang in audio if lang not in languages]
         if extra:
@@ -245,6 +247,20 @@ def _diagram_errors(visual: dict[str, Any], languages: list[str], where: str) ->
         never = [nid for nid in ids if nid not in seen]
         if never:
             errs.append(f"{where}/steps: node(s) {', '.join(never)} are in no step, so they would never appear")
+    return errs
+
+
+def _card_errors(visual: dict[str, Any], where: str) -> list[str]:
+    """A card's per-scene state must point inside its panel."""
+    panel, errs = visual["panel"], []
+    count = len(panel.get("items", [])) if panel["type"] == "points" else len(panel.get("bars", []))
+    if "active" in panel and (panel["type"] not in ("points", "chart") or panel["active"] >= count):
+        errs.append(f"{where}/panel/active: {panel['active']} is not an item of this {panel['type']} panel")
+    if "shown" in panel and (panel["type"] != "chart" or any(k >= count for k in panel["shown"])):
+        errs.append(f"{where}/panel/shown: names a bar this {panel['type']} panel does not have")
+    camera = visual.get("camera")
+    if camera and camera.get("from", 0.0) > camera.get("to", 1.0):
+        errs.append(f"{where}/camera: from runs past to")
     return errs
 
 

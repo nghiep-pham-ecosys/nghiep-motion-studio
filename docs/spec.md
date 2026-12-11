@@ -581,6 +581,18 @@ and specialty videos; `src/motion_studio/explainer.py`.
   (file and lines) sits under the speaker's name, the caption runs along the bottom, and the "AI voice" and "Made
   with AI" chips stay at the top right. Code is coloured by a small highlighter on the theme's code colours (no
   Manim run per card); long lines wrap at a space; the font shrinks from 30 to 22 px before a line wraps.
+- **Cards follow the spoken line (issue 73).** A panel stays up for every sentence until the next directive, so the
+  builder gives each of those scenes its own state, by rule (`follow.py`, no model): on `points` the item that shares
+  the sentence's rarest content words is `active` (highlighted; later items dimmed; a sentence with no match keeps the
+  item before it); on a `chart` the bars appear as they are named (`shown`, the rest are empty tracks) and the bar
+  just named is framed; on `code` and `output` the `highlight` follows the identifiers and numbers of the sentence
+  ("line 27" names a line), keeping the lines before it, and the card's `hl` until the first match. Each card also
+  gets a `camera`: one slow move over the panel's content across all its scenes (push-in, pan right, pull-out, pan
+  left, in turn per panel; at most 5 % closer), each scene carrying its share by sentence length, so the cuts do not
+  jump. The content is drawn with a margin of the zoom, so no edge is cut at the closest point. The speaker's still is
+  up to 2 % closer on loud syllables (the narration's loudness, smoothed). The frame is put together in yuv420p with
+  each picture read once, which keeps a moving card about as cheap as the old still one. `static_stretches` measures
+  the result: the longest run of scenes whose frame differs only in the subtitle and has no camera move.
 - **Numbers.** Every number in the voice or on a card must occur in the source; the build stops on one that does
   not (names such as `bm25`, `k1`, `EC2` are not numbers; dates count whole). The draft fact check lists each
   sentence with its numbers and the file and line each was found in (the source line that shares most words with

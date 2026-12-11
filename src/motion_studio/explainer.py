@@ -59,6 +59,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from .follow import follow_cards
 from .gate import narration_hash
 from .images import Library, focus_for, load_library, pick_shots
 from .lesson import AI_BADGE, AI_LABEL, HER, HIM, NAMES, VOICES, plain, voices_config
@@ -721,6 +722,7 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                 visual[k2] = flat[k2]
             visual["badge"] = badge
             scene["visual"] = visual
+        follow_cards(scenes, lang)
         doc = {"version": 1, "title": {lang: video_title(source, talk)}, "languages": [lang],
                "output": {"width": 1920, "height": 1080, "fps": 30}, "theme": "light", "scenes": scenes}
         return Built(doc=doc, claims=claims, file_claims=file_claims, media=media)
@@ -735,6 +737,7 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                 visual[k2] = flat[k2]
         visual["badge"] = AI_BADGE
         scene["visual"] = visual
+    follow_cards(scenes, lang)
     voice = lambda who: {"en": {"engine": "kokoro", "voice": VOICES[who]}}  # noqa: E731
     doc = {
         "version": 1,

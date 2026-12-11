@@ -353,7 +353,7 @@
       }
     },
     "visual_card": {
-      "description": "A full-frame panel (code, program output, a bar chart, points, a flow of boxes or a picture) with the speaker's still as a square inset cropped around focus, the speaker's name, the panel's source note, the caption across the bottom and the part and AI labels. Code and output lines are part of the visual. The clip lasts narration + 0.5 s, so the scene is stretched to it.",
+      "description": "A full-frame panel (code, program output, a bar chart, points, a flow of boxes or a picture) with the speaker's still as a square inset cropped around focus, the speaker's name, the panel's source note, the caption across the bottom and the part and AI labels. Code and output lines are part of the visual. The panel may follow the spoken line (active, shown, a per-scene highlight) and move (camera); the still is a little closer on loud syllables when the scene has narration. The clip lasts narration + 0.5 s, so the scene is stretched to it.",
       "type": "object",
       "required": ["kind", "image", "talk", "panel"],
       "additionalProperties": false,
@@ -394,7 +394,21 @@
             "note": {"type": "string", "maxLength": 120},
             "items": {"description": "points: the bullet items (**bold** allowed).", "type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 200}},
             "columns": {"description": "flow: columns of boxes, left to right; every box points at every box of the next column.", "type": "array", "minItems": 1, "maxItems": 5, "items": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "minLength": 1, "maxLength": 60}}},
-            "src": {"description": "image: the picture fitted into the panel.", "allOf": [{"$ref": "#/$defs/path"}, {"pattern": "\\.(jpe?g|png)(?![\\s\\S])"}]}
+            "src": {"description": "image: the picture fitted into the panel.", "allOf": [{"$ref": "#/$defs/path"}, {"pattern": "\\.(jpe?g|png)(?![\\s\\S])"}]},
+            "active": {"description": "points: the item being spoken (0-based; highlighted, later items dimmed). chart: the bar being spoken about (framed). Set per scene from the sentence; absent: every item alike.", "type": "integer", "minimum": 0, "maximum": 7},
+            "shown": {"description": "chart: the bars named so far (0-based); the others are empty tracks. Absent: every bar.", "type": "array", "maxItems": 6, "uniqueItems": true, "items": {"type": "integer", "minimum": 0, "maximum": 5}}
+          }
+        },
+        "camera": {
+          "description": "A slow move over the panel's content that runs across the scenes of one panel: in (push-in), out (pull-out), left or right (a pan at zoom 1 + amount). from and to are this scene's share of the move (0..1), eased over the whole move. Absent: the panel holds still.",
+          "type": "object",
+          "required": ["move", "amount"],
+          "additionalProperties": false,
+          "properties": {
+            "move": {"enum": ["in", "out", "left", "right"]},
+            "amount": {"description": "How much closer at the end of a push-in (share of the size).", "type": "number", "minimum": 0, "maximum": 0.1},
+            "from": {"type": "number", "minimum": 0, "maximum": 1},
+            "to": {"type": "number", "minimum": 0, "maximum": 1}
           }
         },
         "background": {"$ref": "#/$defs/color"}
