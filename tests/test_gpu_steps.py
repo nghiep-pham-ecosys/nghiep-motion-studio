@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from motion_studio import cli  # noqa: E402
+from motion_studio import cudalibs  # noqa: E402
 from motion_studio import pipeline as P  # noqa: E402
 from motion_studio import subtitles as S  # noqa: E402
 from motion_studio.pipeline import PipelineError  # noqa: E402
@@ -140,7 +141,9 @@ class WhisperDeviceTest(unittest.TestCase):
         fw = types.SimpleNamespace(WhisperModel=FakeModel)
         ct2 = types.SimpleNamespace(get_cuda_device_count=lambda: gpus)
         notes = []
+        self.preloads = []
         with mock.patch.dict(sys.modules, {"faster_whisper": fw, "ctranslate2": ct2}), \
+                mock.patch.object(cudalibs, "preload_cuda_libraries", side_effect=lambda: self.preloads.append(1)), \
                 mock.patch.object(S, "decode_16k", return_value=None), \
                 mock.patch.object(S, "activity", return_value=None), \
                 mock.patch.object(S, "snap_to_speech", side_effect=lambda words, act: words):
@@ -151,10 +154,12 @@ class WhisperDeviceTest(unittest.TestCase):
         words, made, notes = self.recognise("auto", 1, {})
         self.assertEqual((made, notes), (["cuda"], []))
         self.assertEqual(words, [S.Word(0.1, 0.4, " hi")])
+        self.assertEqual(len(self.preloads), 1, "the CUDA libraries are preloaded before the cuda model")
 
     def test_auto_without_a_gpu_is_the_cpu(self):
         _, made, notes = self.recognise("auto", 0, {})
         self.assertEqual((made, notes), (["cpu"], []))
+        self.assertEqual(self.preloads, [], "no CUDA library is loaded for the CPU")
 
     def test_auto_falls_back_to_the_cpu_when_cuda_fails(self):
         for where in ("load", "run"):  # cuBLAS missing shows at load or only at the first transcription

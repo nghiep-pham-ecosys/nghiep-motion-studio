@@ -677,6 +677,8 @@ def whisper_recogniser(model: str = DEFAULT_MODEL, device: str = "cpu",
     takes the GPU when ctranslate2 sees one; when the model then fails on it
     (for example missing CUDA libraries, found only at the first transcription),
     ``auto`` says so on stderr and goes on with the CPU. ``cuda`` fails instead.
+    Before a CUDA model loads, cuBLAS from the venv's ``nvidia`` wheels is
+    preloaded when the system has none (``cudalibs``).
     """
     try:
         from faster_whisper import WhisperModel
@@ -693,6 +695,10 @@ def whisper_recogniser(model: str = DEFAULT_MODEL, device: str = "cpu",
             device = "cpu"
 
     def load_model(dev: str) -> Any:
+        if dev == "cuda":  # cuBLAS from the venv's nvidia wheels when the system has none (issue 86)
+            from .cudalibs import preload_cuda_libraries
+
+            preload_cuda_libraries()
         try:
             return WhisperModel(model, device=dev, compute_type="int8_float16" if dev == "cuda" else "int8")
         except (RuntimeError, ValueError, OSError) as exc:
