@@ -31,6 +31,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import unicodedata
 from dataclasses import asdict, dataclass, field
@@ -589,40 +590,73 @@ def decode_16k(media: Path, ffmpeg: str = "ffmpeg") -> Any:
     return np.frombuffer(proc.stdout, dtype=np.float32)
 
 
-def whisper_recogniser(model: str = DEFAULT_MODEL, device: str = "cpu") -> Recogniser:
+def whisper_recogniser(model: str = DEFAULT_MODEL, device: str = "cpu",
+                       log: Callable[[str], None] | None = None) -> Recogniser:
     """A local faster-whisper recogniser with word timestamps (MIT; weights go to the Hugging Face cache).
 
     CPU with int8 is the default: the small models run faster than real time
-    there, need no CUDA libraries and leave the GPU to the TTS step.
+    there, need no CUDA libraries and leave the GPU to the TTS step. ``auto``
+    takes the GPU when ctranslate2 sees one; when the model then fails on it
+    (for example missing CUDA libraries, found only at the first transcription),
+    ``auto`` says so on stderr and goes on with the CPU. ``cuda`` fails instead.
     """
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise SubtitleError(f"faster-whisper is not installed ({exc}); run `pip install -e .[subtitles]`") from exc
-    if device == "auto":
+    log = log or (lambda text: print(text, file=sys.stderr))
+    auto = device == "auto"
+    if auto:
         try:
             import ctranslate2
 
             device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
         except Exception:  # noqa: BLE001 - any probe failure means CPU
             device = "cpu"
+
+    def load_model(dev: str) -> Any:
+        try:
+            return WhisperModel(model, device=dev, compute_type="int8_float16" if dev == "cuda" else "int8")
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise SubtitleError(f"cannot load faster-whisper model {model!r} on {dev}: {exc}") from exc
+
+    state: dict[str, Any] = {}
+
+    def use(dev: str) -> None:
+        state["device"], state["asr"] = dev, load_model(dev)
+
+    def to_cpu(why: Exception) -> None:
+        log(f"NOTE faster-whisper failed on cuda ({why}); device auto goes on with the CPU")
+        use("cpu")
+
     try:
-        asr = WhisperModel(model, device=device, compute_type="int8_float16" if device == "cuda" else "int8")
-    except (RuntimeError, ValueError, OSError) as exc:
-        raise SubtitleError(f"cannot load faster-whisper model {model!r} on {device}: {exc}") from exc
+        use(device)
+    except SubtitleError as exc:
+        if not (auto and device == "cuda"):
+            raise
+        to_cpu(exc)
+
+    def transcribe(audio: Path, lang: str) -> list[Word]:
+        segments, _ = state["asr"].transcribe(
+            decode_16k(audio), language=lang, word_timestamps=True, beam_size=5, vad_filter=True,
+            vad_parameters=VAD_PARAMETERS, condition_on_previous_text=False,
+        )
+        return [Word(float(w.start), float(w.end), str(w.word)) for seg in segments for w in (seg.words or [])]
 
     def recognise(audio: Path, lang: str) -> list[Word]:
         try:
-            segments, _ = asr.transcribe(
-                decode_16k(audio), language=lang, word_timestamps=True, beam_size=5, vad_filter=True,
-                vad_parameters=VAD_PARAMETERS, condition_on_previous_text=False,
-            )
-            words = [Word(float(w.start), float(w.end), str(w.word)) for seg in segments for w in (seg.words or [])]
+            try:
+                words = transcribe(audio, lang)
+            except RuntimeError as exc:  # for example missing CUDA libraries, found only at the first encode
+                if not (auto and state["device"] == "cuda"):
+                    raise
+                to_cpu(exc)
+                words = transcribe(audio, lang)
             return snap_to_speech(words, activity(audio))
         except SubtitleError:
             raise
-        except RuntimeError as exc:  # for example missing CUDA libraries, found only at the first encode
-            raise SubtitleError(f"faster-whisper failed on {device}: {exc}; try --device cpu") from exc
+        except RuntimeError as exc:
+            raise SubtitleError(f"faster-whisper failed on {state['device']}: {exc}; try --device cpu") from exc
 
     return recognise
 

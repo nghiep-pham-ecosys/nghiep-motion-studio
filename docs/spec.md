@@ -244,10 +244,10 @@ process-sim-lab, one topic file and one scenes file per language).
 | 1 | `script` | read the topic file and the scenes file; write `<job>/script.md` (who says what, by chapter) and print the length at 150 words per minute; check the tools the later steps need | system |
 | 2 | `scenes` | copy the scenes file (as `scenes.json`), every file it names and `factcheck.md` into `<job>/`; cast the voices; validate; check the fact check against the narration (when the gate will run) | system |
 | 3 | `voice` | `narrate <job>/scenes.json --lang <lang>`, one process per language, so each model is closed before the next | TTS venv |
-| 4 | `visuals` | `visuals` (skipped when no scene has a generated visual) | system |
+| 4 | `visuals` | `visuals --jobs <n>`: 3 clip builds at a time, 2 when less than 5 GB of memory is available as the step starts, or `--visual-jobs` (skipped when no scene has a generated visual) | system |
 | 5 | `render` | first the planned length from the narration audio: outside the gate's window it stops here, with how many words to add or cut; then `render --metadata comment=<cast>` | system |
-| 6 | `subtitles` | `subtitles <video> --check-drift` (faster-whisper) | TTS venv |
-| 7 | `gate` | `gate <video> --scenes <job>/scenes.json` | system |
+| 6 | `subtitles` | `subtitles <video> --check-drift --device <d>` (faster-whisper; `--device auto` by default: the GPU when ctranslate2 sees one, else the CPU) | TTS venv |
+| 7 | `gate` | `gate <video> --scenes <job>/scenes.json` (reads the drift report of step 6; loads no model) | system |
 | 8 | `shorts` | `shorts <video> --scenes <job>/scenes.json --count <n>` | system |
 
 The issue listed visuals before voice and subtitles before render. Here the
@@ -328,7 +328,14 @@ change). `--until <step>` stops early, `--lang` makes one language,
 scene at a time (`--jobs 1`, the default of `video`): on the 10 GB laptop two
 parallel 1080p encodes (about 1.3 GB each, an image with a camera move is
 scaled to 2160 lines first) took available memory down to 1.3 GB next to other
-work; `--jobs N` allows more. The run holds the job's render
+work; `--jobs N` allows more. The visuals step builds 3 clips at once (30 cards: 127 s at 1, 83 s at 2,
+47.5 s at 3, no gain at 4; 3 builds peaked at 2.4 GB), 2 when less than 5 GB
+is available (`--visual-jobs N` sets a number). Its clips stay libx264 whatever `--encoder` says: on a short clip
+an NVENC session costs 0.7-2.4 s to open, more than the encode, and the file is
+about twice as large. `--device` (default `auto`) is the
+faster-whisper device of the drift check; `auto` goes on with the CPU when
+CUDA fails, and the single `subtitles` and `gate` commands stay on `cpu` unless
+asked. The run holds the job's render
 lock, so the size cap never strips the job while it runs.
 
 **Pilot (2026-11-25).** Both pilots ran with `--stand-in`: no reference clip
