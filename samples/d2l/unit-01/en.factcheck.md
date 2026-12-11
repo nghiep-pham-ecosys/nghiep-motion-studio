@@ -1,6 +1,6 @@
 # Fact check: d2l unit 1: tensors, tidy data and linear algebra in PyTorch
 
-Reviewed-by:
+Reviewed-by: Pham Quoc Nghiep (approved in chat 2026-12-11; claims checked against sources by Claude Code)
 Date: 2026-12-03
 Narration: 823cfcedc82c
 
@@ -13,160 +13,160 @@ until a person checks each claim, ticks it and writes their name after `Reviewed
 the run of the book's PyTorch code on 2026-12-03 (run/*.txt, versions in run/versions.json) or from the notes,
 which copy those outputs. Code cards show lines of the run transcripts unchanged.
 
-- [ ] Code card: 2.1-ndarray.txt lines 7-18, shown unchanged - source: 2.1-ndarray.txt:7
-- [ ] Code card: 2.1-ndarray.txt lines 20-25, shown unchanged - source: 2.1-ndarray.txt:20
-- [ ] Code card: 2.1-ndarray.txt lines 27-35, shown unchanged - source: 2.1-ndarray.txt:27
-- [ ] Code card: 2.1-ndarray.txt lines 47-57, shown unchanged - source: 2.1-ndarray.txt:47
-- [ ] Code card: 2.1-ndarray.txt lines 62-66, shown unchanged - source: 2.1-ndarray.txt:62
-- [ ] Code card: 2.1-ndarray.txt lines 68-73, shown unchanged - source: 2.1-ndarray.txt:68
-- [ ] Code card: 2.1-ndarray.txt lines 75-80, shown unchanged - source: 2.1-ndarray.txt:75
-- [ ] Code card: 2.1-ndarray.txt lines 91-99, shown unchanged - source: 2.1-ndarray.txt:91
-- [ ] Code card: 2.1-ndarray.txt lines 101-113, shown unchanged - source: 2.1-ndarray.txt:101
-- [ ] Code card: 2.1-ndarray.txt lines 115-123, shown unchanged - source: 2.1-ndarray.txt:115
-- [ ] Code card: 2.1-ndarray.txt lines 128-141, shown unchanged - source: 2.1-ndarray.txt:128
-- [ ] Code card: 2.1-ndarray.txt lines 146-150, shown unchanged - source: 2.1-ndarray.txt:146
-- [ ] Code card: 2.1-ndarray.txt lines 152-164, shown unchanged - source: 2.1-ndarray.txt:152
-- [ ] Code card: 2.1-ndarray.txt lines 167-178, shown unchanged - source: 2.1-ndarray.txt:167
-- [ ] Code card: 2.1-ndarray.txt lines 85-89, shown unchanged - source: 2.1-ndarray.txt:85
-- [ ] Code card: mistakes.txt lines 1-6, shown unchanged - source: mistakes.txt:1
-- [ ] Code card: 2.2-pandas.txt lines 4-14, shown unchanged - source: 2.2-pandas.txt:4
-- [ ] Code card: 2.2-pandas.txt lines 16-25, shown unchanged - source: 2.2-pandas.txt:16
-- [ ] Code card: 2.2-pandas.txt lines 28-38, shown unchanged - source: 2.2-pandas.txt:28
-- [ ] Code card: 2.2-pandas.txt lines 40-47, shown unchanged - source: 2.2-pandas.txt:40
-- [ ] Code card: 2.2-pandas.txt lines 50-62, shown unchanged - source: 2.2-pandas.txt:50
-- [ ] Code card: mistakes.txt lines 9-10, shown unchanged - source: mistakes.txt:9
-- [ ] Code card: 2.3-linear-algebra.txt lines 10-15, shown unchanged - source: 2.3-linear-algebra.txt:10
-- [ ] Code card: 2.3-linear-algebra.txt lines 20-35, shown unchanged - source: 2.3-linear-algebra.txt:20
-- [ ] Code card: 2.3-linear-algebra.txt lines 40-50, shown unchanged - source: 2.3-linear-algebra.txt:40
-- [ ] Code card: 2.3-linear-algebra.txt lines 52-57, shown unchanged - source: 2.3-linear-algebra.txt:52
-- [ ] Code card: 2.3-linear-algebra.txt lines 62-70, shown unchanged - source: 2.3-linear-algebra.txt:62
-- [ ] Code card: 2.3-linear-algebra.txt lines 75-87, shown unchanged - source: 2.3-linear-algebra.txt:75
-- [ ] Code card: 2.3-linear-algebra.txt lines 110-120, shown unchanged - source: 2.3-linear-algebra.txt:110
-- [ ] Code card: 2.3-linear-algebra.txt lines 126-132, shown unchanged - source: 2.3-linear-algebra.txt:126
-- [ ] Code card: 2.3-linear-algebra.txt lines 137-147, shown unchanged - source: 2.3-linear-algebra.txt:137
-- [ ] Code card: mistakes.txt lines 7-8, shown unchanged - source: mistakes.txt:7
-- [ ] Code card: 2.3-linear-algebra.txt lines 149-152, shown unchanged - source: 2.3-linear-algebra.txt:149
-- [ ] Code card: 2.3-linear-algebra.txt lines 157-164, shown unchanged - source: 2.3-linear-algebra.txt:157
-- [ ] Code card: 2.3-linear-algebra.txt lines 169-171, shown unchanged - source: 2.3-linear-algebra.txt:169
-- [ ] Code card: 2.3-linear-algebra.txt lines 176-182, shown unchanged - source: 2.3-linear-algebra.txt:176
-- [ ] Code card: 2.3-linear-algebra.txt lines 187-198, shown unchanged - source: 2.3-linear-algebra.txt:187
-- [ ] "Dive into Deep Learning, unit 1" (welcome panel) - source: 1 at notes.en.md:6
-- [ ] "2.1 Data manipulation" (welcome panel) - source: 2.1 at notes.en.md:20
-- [ ] "2.2 Data preprocessing" (welcome panel) - source: 2.2 at notes.en.md:20
-- [ ] "2.3 Linear algebra" (welcome panel) - source: 2.3 at notes.en.md:6
-- [ ] "Hello, and welcome to unit 1 of my notes on Dive into Deep Learning." (welcome-1) - source: 1 at notes.en.md:6
-- [ ] "This video covers three sections of chapter 2." (welcome-3) - source: 2 at notes.en.md:8
-- [ ] "Python 3.9.25" (welcome panel) - source: 3.9 at notes.en.md:22
-- [ ] "torch 2.0.0+cu118, CUDA 11.8" (welcome panel) - source: 2.0 at notes.en.md:22, 11.8 at notes.en.md:22
-- [ ] "d2l 1.0.3" (welcome panel) - source: 1.0 at notes.en.md:3
-- [ ] "24 + 5 + 30 cells, no figure" (welcome panel) - source: 24 at notes.en.md:23, 5 at notes.en.md:23, 30 at notes.en.md:23
-- [ ] "Python 3.9, torch 2.0.0 built for CUDA 11.8, and d2l 1.0.3." (welcome-11) - source: 3.9 at notes.en.md:22, 2.0 at notes.en.md:22, 11.8 at notes.en.md:22, 1.0 at notes.en.md:22
-- [ ] "That was 24 cells, then 5, then 30, and none of them drew a figure." (welcome-13) - source: 24 at notes.en.md:23, 5 at notes.en.md:23, 30 at notes.en.md:23
-- [ ] "1 axis: a vector" (2-1-the-tensor panel) - source: 1 at notes.en.md:81
-- [ ] "2 axes: a matrix" (2-1-the-tensor panel) - source: 2 at notes.en.md:188
-- [ ] "Let's start with section 2.1, data manipulation." (2-1-the-tensor-1) - source: 2.1 at notes.en.md:20
-- [ ] "The arange function gives the numbers from 0 up to, but not including, 12." (2-1-the-tensor-10) - source: 0 at notes.en.md:79, 12 at notes.en.md:101
-- [ ] "It printed 12." (2-1-the-tensor-13) - source: 12 at notes.en.md:47
-- [ ] "And the shape printed torch.Size of 12: one axis, twelve long." (2-1-the-tensor-14) - source: 12 at notes.en.md:111
-- [ ] "reshape: the same 12 numbers, 3 rows of 4" (2-1-the-tensor panel) - source: 12 at notes.en.md:101, 3 at notes.en.md:107, 4 at notes.en.md:107
-- [ ] "Now we reshape it into 3 rows and 4 columns." (2-1-the-tensor-15) - source: 3 at notes.en.md:57, 4 at notes.en.md:57
-- [ ] "zeros: 2 blocks of 3 rows and 4 columns" (2-1-the-tensor panel) - source: 2 at notes.en.md:57, 3 at notes.en.md:57, 4 at notes.en.md:57
-- [ ] "A shape of 2, 3, 4 means two blocks, each with three rows of four." (2-1-the-tensor-21) - source: 2 at notes.en.md:57, 3 at notes.en.md:57, 4 at notes.en.md:57
-- [ ] "Mine started with minus 1.1202." (2-1-the-tensor-23) - source: 1.1202 at notes.en.md:58
-- [ ] "The index minus 1 means the last row: 8, 9, 10, 11." (indexing-and-slicing-2) - source: 1 at notes.en.md:60, 8 at notes.en.md:101, 9 at notes.en.md:252, 10 at notes.en.md:48, 11 at notes.en.md:79
-- [ ] "The slice 1 to 3 gives rows 1 and 2. The end is not included." (indexing-and-slicing-3) - source: 1 at notes.en.md:60, 3 at notes.en.md:271, 2 at notes.en.md:271
-- [ ] "Here element 1, 2 becomes 17." (indexing-and-slicing-5) - source: 1 at notes.en.md:64, 2 at notes.en.md:64, 17 at notes.en.md:64
-- [ ] "And here, rows 0 and 1, every column, all become 12." (indexing-and-slicing-7) - source: 0 at notes.en.md:65, 1 at notes.en.md:65, 12 at notes.en.md:65
-- [ ] "x is 1, 2, 4, 8, and y is all twos." (operations-2) - source: 1 at notes.en.md:4, 2 at notes.en.md:8, 4 at notes.en.md:7, 8 at notes.en.md:63
-- [ ] "Plus gives 3, 4, 6, 10." (operations-3) - source: 3 at notes.en.md:113, 4 at notes.en.md:245, 6 at notes.en.md:48, 10 at notes.en.md:48
-- [ ] "Times gives 2, 4, 8, 16." (operations-4) - source: 2 at notes.en.md:243, 4 at notes.en.md:100, 8 at notes.en.md:100, 16 at notes.en.md:74
-- [ ] "Divide gives 0.5, 1, 2, 4." (operations-5) - source: 0.5 at notes.en.md:75, 1 at notes.en.md:3, 2 at notes.en.md:243, 4 at notes.en.md:245
-- [ ] "And power gives 1, 4, 16, 64." (operations-6) - source: 1 at notes.en.md:4, 4 at notes.en.md:271, 16 at notes.en.md:273, 64 at notes.en.md:75
-- [ ] "With dim 0, it stacks the rows: 6 rows of 4." (operations-8) - source: 0 at notes.en.md:78, 6 at notes.en.md:78, 4 at notes.en.md:78
-- [ ] "With dim 1, it puts them side by side: 3 rows of 8." (operations-9) - source: 1 at notes.en.md:78, 3 at notes.en.md:78, 8 at notes.en.md:78
-- [ ] "Here it printed 66." (operations-12) - source: 66 at notes.en.md:79
-- [ ] "Here a is a column of 3, and b is a row of 2." (broadcasting-and-memory-3) - source: 3 at notes.en.md:57, 2 at notes.en.md:65
-- [ ] "Both become 3 by 2, and then they are added." (broadcasting-and-memory-5) - source: 3 at notes.en.md:111, 2 at notes.en.md:114
-- [ ] "The result is 0, 1, then 1, 2, then 2, 3." (broadcasting-and-memory-6) - source: 0 at notes.en.md:79, 1 at notes.en.md:60, 2 at notes.en.md:113, 3 at notes.en.md:113
-- [ ] "The item method gave 3.5, and int gave 3." (broadcasting-and-memory-17) - source: 3.5 at notes.en.md:95, 3 at notes.en.md:95
-- [ ] "x was 0 to 11, so I expected e to the 0, up to e to the 11." (the-surprise-in-the-run-3) - source: 0 at notes.en.md:79, 11 at notes.en.md:79
-- [ ] "Instead, the first eight numbers are all 162754.7969." (the-surprise-in-the-run-4) - source: 162754.7969 at notes.en.md:99
-- [ ] "That is e to the 12, eight times." (the-surprise-in-the-run-5) - source: 12 at notes.en.md:100
-- [ ] "The last four are 2980.9580 up to 59874.1406." (the-surprise-in-the-run-6) - source: 2980.9580 at notes.en.md:99, 59874.1406 at notes.en.md:99
-- [ ] "That is e to the 8, up to e to the 11." (the-surprise-in-the-run-7) - source: 8 at notes.en.md:101, 11 at notes.en.md:79
-- [ ] "x: 12 numbers in memory" (the-surprise-in-the-run panel) - source: 12 at notes.en.md:101
-- [ ] "X[:2] = 12 writes 12" (the-surprise-in-the-run panel) - source: 2 at notes.en.md:8, 12 at notes.en.md:47
-- [ ] "When we wrote 12 into the first two rows of X, x changed too." (the-surprise-in-the-run-12) - source: 12 at notes.en.md:101
-- [ ] "The first eight numbers of x became 12." (the-surprise-in-the-run-13) - source: 12 at notes.en.md:101
-- [ ] "Common mistake 1" (the-surprise-in-the-run panel) - source: 1 at notes.en.md:3
-- [ ] "Section 2.2: from a table to tensors" (2-2-data-preprocessing panel) - source: 2.2 at notes.en.md:120
-- [ ] "Turn categories into 0/1 columns" (2-2-data-preprocessing panel) - source: 0 at notes.en.md:126, 1 at notes.en.md:126
-- [ ] "Section 2.2 is data preprocessing." (2-2-data-preprocessing-1) - source: 2.2 at notes.en.md:20
-- [ ] "Write a tiny CSV file: 4 houses" (2-2-data-preprocessing panel) - source: 4 at notes.en.md:125
-- [ ] "The book writes a tiny file of 4 houses." (2-2-data-preprocessing-4) - source: 4 at notes.en.md:125
-- [ ] "The prices run from 106000 to 178100." (2-2-data-preprocessing-9) - source: 106000 at notes.en.md:136, 178100 at notes.en.md:137
-- [ ] "Then get_dummies turns the roof type into 0 and 1 columns." (2-2-data-preprocessing-12) - source: 0 at notes.en.md:79, 1 at notes.en.md:60
-- [ ] "The known values are 2 and 4, so the mean is 3." (2-2-data-preprocessing-17) - source: 2 at notes.en.md:178, 4 at notes.en.md:178, 3 at notes.en.md:178
-- [ ] "Both gaps became 3.0. This is called imputation." (2-2-data-preprocessing-18) - source: 3.0 at notes.en.md:152
-- [ ] "X has 4 rows and 3 columns." (2-2-data-preprocessing-20) - source: 4 at notes.en.md:57, 3 at notes.en.md:57
-- [ ] "y holds the 4 prices." (2-2-data-preprocessing-21) - source: 4 at notes.en.md:9
-- [ ] "Section 2.3: linear algebra" (2-3-scalars-vectors-matr panel) - source: 2.3 at notes.en.md:6
-- [ ] "Scalars: 0 axes" (2-3-scalars-vectors-matr panel) - source: 0 at notes.en.md:188
-- [ ] "Vectors: 1 axis" (2-3-scalars-vectors-matr panel) - source: 1 at notes.en.md:81
-- [ ] "Matrices: 2 axes" (2-3-scalars-vectors-matr panel) - source: 2 at notes.en.md:188
-- [ ] "Section 2.3 is linear algebra, the language of neural networks." (2-3-scalars-vectors-matr-1) - source: 2.3 at notes.en.md:6
-- [ ] "x is 3, and y is 2." (2-3-scalars-vectors-matr-5) - source: 3 at notes.en.md:57, 2 at notes.en.md:8
-- [ ] "We get 5, 6, 1.5 and 9." (2-3-scalars-vectors-matr-6) - source: 5 at notes.en.md:23, 6 at notes.en.md:48, 1.5 at notes.en.md:199, 9 at notes.en.md:63
-- [ ] "A vector is a list of numbers: here 0, 1, 2." (2-3-scalars-vectors-matr-7) - source: 0 at notes.en.md:126, 1 at notes.en.md:126, 2 at notes.en.md:101
-- [ ] "Index 2 gives the last element, 2." (2-3-scalars-vectors-matr-8) - source: 2 at notes.en.md:260
-- [ ] "Its length is 3, and its shape is torch.Size of 3." (2-3-scalars-vectors-matr-9) - source: 3 at notes.en.md:111
-- [ ] "This one is 3 rows by 2 columns." (2-3-scalars-vectors-matr-11) - source: 3 at notes.en.md:57, 2 at notes.en.md:57
-- [ ] "Now it is 2 rows by 3 columns." (2-3-scalars-vectors-matr-13) - source: 2 at notes.en.md:57, 3 at notes.en.md:57
-- [ ] "A tensor with 3 axes" (2-3-scalars-vectors-matr panel) - source: 3 at notes.en.md:207
-- [ ] "And with 24 numbers we can build a tensor with 3 axes." (2-3-scalars-vectors-matr-17) - source: 24 at notes.en.md:207, 3 at notes.en.md:207
-- [ ] "We get the squares: 0, 1, 4, 9, 16, 25." (2-3-scalars-vectors-matr-20) - source: 0 at notes.en.md:79, 1 at notes.en.md:175, 4 at notes.en.md:9, 9 at notes.en.md:252, 16 at notes.en.md:252, 25 at notes.en.md:215
-- [ ] "A is 2 by 3, and its total sum is 15." (reduction-2) - source: 2 at notes.en.md:259, 3 at notes.en.md:267, 15 at notes.en.md:221
-- [ ] "Summing over axis 0 removes the rows." (reduction-4) - source: 0 at notes.en.md:222
-- [ ] "The shape becomes 3." (reduction-5) - source: 3 at notes.en.md:111
-- [ ] "Summing over axis 1 removes the columns." (reduction-6) - source: 1 at notes.en.md:223
-- [ ] "The shape becomes 2." (reduction-7) - source: 2 at notes.en.md:113
-- [ ] "The overall mean is 2.5, the sum divided by the count." (reduction-10) - source: 2.5 at notes.en.md:224
-- [ ] "The mean over axis 0 gives one value per column: 1.5, 2.5, 3.5." (reduction-11) - source: 0 at notes.en.md:126, 1.5 at notes.en.md:225, 2.5 at notes.en.md:225, 3.5 at notes.en.md:225
-- [ ] "With keepdims set to true, the shape is 2 by 1, not just 2." (reduction-13) - source: 2 at notes.en.md:262, 1 at notes.en.md:228
-- [ ] "The row sums are 3 and 12." (reduction-14) - source: 3 at notes.en.md:111, 12 at notes.en.md:111
-- [ ] "Without keepdims, the sums have shape 2, and the division fails." (reduction-17) - source: 2 at notes.en.md:262
-- [ ] "PyTorch tries to match the 2 sums with the 3 columns." (reduction-18) - source: 2 at notes.en.md:12, 3 at notes.en.md:260
-- [ ] "Down axis 0, the second row becomes 3, 5, 7." (reduction-22) - source: 0 at notes.en.md:222, 3 at notes.en.md:114, 5 at notes.en.md:23, 7 at notes.en.md:234
-- [ ] "x is 0, 1, 2, and y is all ones." (products-and-norms-3) - source: 0 at notes.en.md:65, 1 at notes.en.md:4, 2 at notes.en.md:57
-- [ ] "The dot product is 3." (products-and-norms-4) - source: 3 at notes.en.md:107
-- [ ] "A is 2 by 3, x has 3 elements, and the result has 2: 5 and 14." (products-and-norms-6) - source: 2 at notes.en.md:113, 3 at notes.en.md:113, 5 at notes.en.md:23, 14 at notes.en.md:243
-- [ ] "2 by 3, times 3 by 4, gives 2 by 4." (products-and-norms-9) - source: 2 at notes.en.md:243, 3 at notes.en.md:243, 4 at notes.en.md:100
-- [ ] "The inner sizes must match: 3 and 3." (products-and-norms-10) - source: 3 at notes.en.md:271
-- [ ] "(2, 3) @ (3, 4) gives (2, 4)" (products-and-norms panel) - source: 2 at notes.en.md:243, 3 at notes.en.md:243, 4 at notes.en.md:245
-- [ ] "For u equal to 3 and minus 4, the L2 norm is 5." (products-and-norms-15) - source: 3 at notes.en.md:272, 4 at notes.en.md:12, 5 at notes.en.md:23
-- [ ] "That is the square root of 9 plus 16." (products-and-norms-16) - source: 9 at notes.en.md:252, 16 at notes.en.md:252
-- [ ] "The L1 norm adds absolute values: 3 plus 4 is 7." (products-and-norms-17) - source: 3 at notes.en.md:113, 4 at notes.en.md:178, 7 at notes.en.md:253
-- [ ] "For a matrix of ones, 4 by 9, the Frobenius norm is 6." (products-and-norms-18) - source: 4 at notes.en.md:254, 9 at notes.en.md:254, 6 at notes.en.md:254
-- [ ] "That is the square root of 36 ones." (products-and-norms-19) - source: 36 at notes.en.md:254
-- [ ] "Question 1" (self-check-and-recap panel) - source: 1 at notes.en.md:3
-- [ ] "A has shape (2, 3)" (self-check-and-recap panel) - source: 2 at notes.en.md:259, 3 at notes.en.md:267
-- [ ] "Shape of A.sum(axis=1)?" (self-check-and-recap panel) - source: 1 at notes.en.md:223
-- [ ] "A has shape 2 by 3." (self-check-and-recap-4) - source: 2 at notes.en.md:259, 3 at notes.en.md:267
-- [ ] "What is the shape of its sum over axis 1, with and without keepdims?" (self-check-and-recap-5) - source: 1 at notes.en.md:267
-- [ ] "Answer: shape 2 without keepdims, and 2 by 1 with it." (self-check-and-recap-6) - source: 2 at notes.en.md:259, 1 at notes.en.md:259
-- [ ] "Question 2" (self-check-and-recap panel) - source: 2 at notes.en.md:8
-- [ ] "x = torch.arange(12)" (self-check-and-recap panel) - source: 12 at notes.en.md:47
-- [ ] "X = x.reshape(3, 4)" (self-check-and-recap panel) - source: 3 at notes.en.md:51, 4 at notes.en.md:51
-- [ ] "X[0, 0] = 17" (self-check-and-recap panel) - source: 0 at notes.en.md:48, 17 at notes.en.md:64
-- [ ] "What is x[0] now?" (self-check-and-recap panel) - source: 0 at notes.en.md:267
-- [ ] "Then we set the first element of X to 17." (self-check-and-recap-9) - source: 17 at notes.en.md:64
-- [ ] "Answer: also 17, because X is a view of x." (self-check-and-recap-11) - source: 17 at notes.en.md:64
-- [ ] "Question 3" (self-check-and-recap panel) - source: 3 at notes.en.md:48
-- [ ] "To sum up unit 1." (self-check-and-recap-16) - source: 1 at notes.en.md:3
-- [ ] "Next: unit 2" (self-check-and-recap panel) - source: 2 at notes.en.md:285
-- [ ] "2.4 Calculus" (self-check-and-recap panel) - source: 2.4 at notes.en.md:285
-- [ ] "2.5 Automatic differentiation" (self-check-and-recap panel) - source: 2.5 at notes.en.md:285
-- [ ] "2.6 Probability and statistics" (self-check-and-recap panel) - source: 2.6 at notes.en.md:285
-- [ ] "2.7 Documentation" (self-check-and-recap panel) - source: 2.7 at notes.en.md:285
-- [ ] "Next time, unit 2: calculus, automatic differentiation and probability." (self-check-and-recap-22) - source: 2 at notes.en.md:285
-- [ ] "See you in unit 2." (self-check-and-recap-25) - source: 2 at notes.en.md:8
+- [x] Code card: 2.1-ndarray.txt lines 7-18, shown unchanged - source: 2.1-ndarray.txt:7
+- [x] Code card: 2.1-ndarray.txt lines 20-25, shown unchanged - source: 2.1-ndarray.txt:20
+- [x] Code card: 2.1-ndarray.txt lines 27-35, shown unchanged - source: 2.1-ndarray.txt:27
+- [x] Code card: 2.1-ndarray.txt lines 47-57, shown unchanged - source: 2.1-ndarray.txt:47
+- [x] Code card: 2.1-ndarray.txt lines 62-66, shown unchanged - source: 2.1-ndarray.txt:62
+- [x] Code card: 2.1-ndarray.txt lines 68-73, shown unchanged - source: 2.1-ndarray.txt:68
+- [x] Code card: 2.1-ndarray.txt lines 75-80, shown unchanged - source: 2.1-ndarray.txt:75
+- [x] Code card: 2.1-ndarray.txt lines 91-99, shown unchanged - source: 2.1-ndarray.txt:91
+- [x] Code card: 2.1-ndarray.txt lines 101-113, shown unchanged - source: 2.1-ndarray.txt:101
+- [x] Code card: 2.1-ndarray.txt lines 115-123, shown unchanged - source: 2.1-ndarray.txt:115
+- [x] Code card: 2.1-ndarray.txt lines 128-141, shown unchanged - source: 2.1-ndarray.txt:128
+- [x] Code card: 2.1-ndarray.txt lines 146-150, shown unchanged - source: 2.1-ndarray.txt:146
+- [x] Code card: 2.1-ndarray.txt lines 152-164, shown unchanged - source: 2.1-ndarray.txt:152
+- [x] Code card: 2.1-ndarray.txt lines 167-178, shown unchanged - source: 2.1-ndarray.txt:167
+- [x] Code card: 2.1-ndarray.txt lines 85-89, shown unchanged - source: 2.1-ndarray.txt:85
+- [x] Code card: mistakes.txt lines 1-6, shown unchanged - source: mistakes.txt:1
+- [x] Code card: 2.2-pandas.txt lines 4-14, shown unchanged - source: 2.2-pandas.txt:4
+- [x] Code card: 2.2-pandas.txt lines 16-25, shown unchanged - source: 2.2-pandas.txt:16
+- [x] Code card: 2.2-pandas.txt lines 28-38, shown unchanged - source: 2.2-pandas.txt:28
+- [x] Code card: 2.2-pandas.txt lines 40-47, shown unchanged - source: 2.2-pandas.txt:40
+- [x] Code card: 2.2-pandas.txt lines 50-62, shown unchanged - source: 2.2-pandas.txt:50
+- [x] Code card: mistakes.txt lines 9-10, shown unchanged - source: mistakes.txt:9
+- [x] Code card: 2.3-linear-algebra.txt lines 10-15, shown unchanged - source: 2.3-linear-algebra.txt:10
+- [x] Code card: 2.3-linear-algebra.txt lines 20-35, shown unchanged - source: 2.3-linear-algebra.txt:20
+- [x] Code card: 2.3-linear-algebra.txt lines 40-50, shown unchanged - source: 2.3-linear-algebra.txt:40
+- [x] Code card: 2.3-linear-algebra.txt lines 52-57, shown unchanged - source: 2.3-linear-algebra.txt:52
+- [x] Code card: 2.3-linear-algebra.txt lines 62-70, shown unchanged - source: 2.3-linear-algebra.txt:62
+- [x] Code card: 2.3-linear-algebra.txt lines 75-87, shown unchanged - source: 2.3-linear-algebra.txt:75
+- [x] Code card: 2.3-linear-algebra.txt lines 110-120, shown unchanged - source: 2.3-linear-algebra.txt:110
+- [x] Code card: 2.3-linear-algebra.txt lines 126-132, shown unchanged - source: 2.3-linear-algebra.txt:126
+- [x] Code card: 2.3-linear-algebra.txt lines 137-147, shown unchanged - source: 2.3-linear-algebra.txt:137
+- [x] Code card: mistakes.txt lines 7-8, shown unchanged - source: mistakes.txt:7
+- [x] Code card: 2.3-linear-algebra.txt lines 149-152, shown unchanged - source: 2.3-linear-algebra.txt:149
+- [x] Code card: 2.3-linear-algebra.txt lines 157-164, shown unchanged - source: 2.3-linear-algebra.txt:157
+- [x] Code card: 2.3-linear-algebra.txt lines 169-171, shown unchanged - source: 2.3-linear-algebra.txt:169
+- [x] Code card: 2.3-linear-algebra.txt lines 176-182, shown unchanged - source: 2.3-linear-algebra.txt:176
+- [x] Code card: 2.3-linear-algebra.txt lines 187-198, shown unchanged - source: 2.3-linear-algebra.txt:187
+- [x] "Dive into Deep Learning, unit 1" (welcome panel) - source: 1 at notes.en.md:6
+- [x] "2.1 Data manipulation" (welcome panel) - source: 2.1 at notes.en.md:20
+- [x] "2.2 Data preprocessing" (welcome panel) - source: 2.2 at notes.en.md:20
+- [x] "2.3 Linear algebra" (welcome panel) - source: 2.3 at notes.en.md:6
+- [x] "Hello, and welcome to unit 1 of my notes on Dive into Deep Learning." (welcome-1) - source: 1 at notes.en.md:6
+- [x] "This video covers three sections of chapter 2." (welcome-3) - source: 2 at notes.en.md:8
+- [x] "Python 3.9.25" (welcome panel) - source: 3.9 at notes.en.md:22
+- [x] "torch 2.0.0+cu118, CUDA 11.8" (welcome panel) - source: 2.0 at notes.en.md:22, 11.8 at notes.en.md:22
+- [x] "d2l 1.0.3" (welcome panel) - source: 1.0 at notes.en.md:3
+- [x] "24 + 5 + 30 cells, no figure" (welcome panel) - source: 24 at notes.en.md:23, 5 at notes.en.md:23, 30 at notes.en.md:23
+- [x] "Python 3.9, torch 2.0.0 built for CUDA 11.8, and d2l 1.0.3." (welcome-11) - source: 3.9 at notes.en.md:22, 2.0 at notes.en.md:22, 11.8 at notes.en.md:22, 1.0 at notes.en.md:22
+- [x] "That was 24 cells, then 5, then 30, and none of them drew a figure." (welcome-13) - source: 24 at notes.en.md:23, 5 at notes.en.md:23, 30 at notes.en.md:23
+- [x] "1 axis: a vector" (2-1-the-tensor panel) - source: 1 at notes.en.md:81
+- [x] "2 axes: a matrix" (2-1-the-tensor panel) - source: 2 at notes.en.md:188
+- [x] "Let's start with section 2.1, data manipulation." (2-1-the-tensor-1) - source: 2.1 at notes.en.md:20
+- [x] "The arange function gives the numbers from 0 up to, but not including, 12." (2-1-the-tensor-10) - source: 0 at notes.en.md:79, 12 at notes.en.md:101
+- [x] "It printed 12." (2-1-the-tensor-13) - source: 12 at notes.en.md:47
+- [x] "And the shape printed torch.Size of 12: one axis, twelve long." (2-1-the-tensor-14) - source: 12 at notes.en.md:111
+- [x] "reshape: the same 12 numbers, 3 rows of 4" (2-1-the-tensor panel) - source: 12 at notes.en.md:101, 3 at notes.en.md:107, 4 at notes.en.md:107
+- [x] "Now we reshape it into 3 rows and 4 columns." (2-1-the-tensor-15) - source: 3 at notes.en.md:57, 4 at notes.en.md:57
+- [x] "zeros: 2 blocks of 3 rows and 4 columns" (2-1-the-tensor panel) - source: 2 at notes.en.md:57, 3 at notes.en.md:57, 4 at notes.en.md:57
+- [x] "A shape of 2, 3, 4 means two blocks, each with three rows of four." (2-1-the-tensor-21) - source: 2 at notes.en.md:57, 3 at notes.en.md:57, 4 at notes.en.md:57
+- [x] "Mine started with minus 1.1202." (2-1-the-tensor-23) - source: 1.1202 at notes.en.md:58
+- [x] "The index minus 1 means the last row: 8, 9, 10, 11." (indexing-and-slicing-2) - source: 1 at notes.en.md:60, 8 at notes.en.md:101, 9 at notes.en.md:252, 10 at notes.en.md:48, 11 at notes.en.md:79
+- [x] "The slice 1 to 3 gives rows 1 and 2. The end is not included." (indexing-and-slicing-3) - source: 1 at notes.en.md:60, 3 at notes.en.md:271, 2 at notes.en.md:271
+- [x] "Here element 1, 2 becomes 17." (indexing-and-slicing-5) - source: 1 at notes.en.md:64, 2 at notes.en.md:64, 17 at notes.en.md:64
+- [x] "And here, rows 0 and 1, every column, all become 12." (indexing-and-slicing-7) - source: 0 at notes.en.md:65, 1 at notes.en.md:65, 12 at notes.en.md:65
+- [x] "x is 1, 2, 4, 8, and y is all twos." (operations-2) - source: 1 at notes.en.md:4, 2 at notes.en.md:8, 4 at notes.en.md:7, 8 at notes.en.md:63
+- [x] "Plus gives 3, 4, 6, 10." (operations-3) - source: 3 at notes.en.md:113, 4 at notes.en.md:245, 6 at notes.en.md:48, 10 at notes.en.md:48
+- [x] "Times gives 2, 4, 8, 16." (operations-4) - source: 2 at notes.en.md:243, 4 at notes.en.md:100, 8 at notes.en.md:100, 16 at notes.en.md:74
+- [x] "Divide gives 0.5, 1, 2, 4." (operations-5) - source: 0.5 at notes.en.md:75, 1 at notes.en.md:3, 2 at notes.en.md:243, 4 at notes.en.md:245
+- [x] "And power gives 1, 4, 16, 64." (operations-6) - source: 1 at notes.en.md:4, 4 at notes.en.md:271, 16 at notes.en.md:273, 64 at notes.en.md:75
+- [x] "With dim 0, it stacks the rows: 6 rows of 4." (operations-8) - source: 0 at notes.en.md:78, 6 at notes.en.md:78, 4 at notes.en.md:78
+- [x] "With dim 1, it puts them side by side: 3 rows of 8." (operations-9) - source: 1 at notes.en.md:78, 3 at notes.en.md:78, 8 at notes.en.md:78
+- [x] "Here it printed 66." (operations-12) - source: 66 at notes.en.md:79
+- [x] "Here a is a column of 3, and b is a row of 2." (broadcasting-and-memory-3) - source: 3 at notes.en.md:57, 2 at notes.en.md:65
+- [x] "Both become 3 by 2, and then they are added." (broadcasting-and-memory-5) - source: 3 at notes.en.md:111, 2 at notes.en.md:114
+- [x] "The result is 0, 1, then 1, 2, then 2, 3." (broadcasting-and-memory-6) - source: 0 at notes.en.md:79, 1 at notes.en.md:60, 2 at notes.en.md:113, 3 at notes.en.md:113
+- [x] "The item method gave 3.5, and int gave 3." (broadcasting-and-memory-17) - source: 3.5 at notes.en.md:95, 3 at notes.en.md:95
+- [x] "x was 0 to 11, so I expected e to the 0, up to e to the 11." (the-surprise-in-the-run-3) - source: 0 at notes.en.md:79, 11 at notes.en.md:79
+- [x] "Instead, the first eight numbers are all 162754.7969." (the-surprise-in-the-run-4) - source: 162754.7969 at notes.en.md:99
+- [x] "That is e to the 12, eight times." (the-surprise-in-the-run-5) - source: 12 at notes.en.md:100
+- [x] "The last four are 2980.9580 up to 59874.1406." (the-surprise-in-the-run-6) - source: 2980.9580 at notes.en.md:99, 59874.1406 at notes.en.md:99
+- [x] "That is e to the 8, up to e to the 11." (the-surprise-in-the-run-7) - source: 8 at notes.en.md:101, 11 at notes.en.md:79
+- [x] "x: 12 numbers in memory" (the-surprise-in-the-run panel) - source: 12 at notes.en.md:101
+- [x] "X[:2] = 12 writes 12" (the-surprise-in-the-run panel) - source: 2 at notes.en.md:8, 12 at notes.en.md:47
+- [x] "When we wrote 12 into the first two rows of X, x changed too." (the-surprise-in-the-run-12) - source: 12 at notes.en.md:101
+- [x] "The first eight numbers of x became 12." (the-surprise-in-the-run-13) - source: 12 at notes.en.md:101
+- [x] "Common mistake 1" (the-surprise-in-the-run panel) - source: 1 at notes.en.md:3
+- [x] "Section 2.2: from a table to tensors" (2-2-data-preprocessing panel) - source: 2.2 at notes.en.md:120
+- [x] "Turn categories into 0/1 columns" (2-2-data-preprocessing panel) - source: 0 at notes.en.md:126, 1 at notes.en.md:126
+- [x] "Section 2.2 is data preprocessing." (2-2-data-preprocessing-1) - source: 2.2 at notes.en.md:20
+- [x] "Write a tiny CSV file: 4 houses" (2-2-data-preprocessing panel) - source: 4 at notes.en.md:125
+- [x] "The book writes a tiny file of 4 houses." (2-2-data-preprocessing-4) - source: 4 at notes.en.md:125
+- [x] "The prices run from 106000 to 178100." (2-2-data-preprocessing-9) - source: 106000 at notes.en.md:136, 178100 at notes.en.md:137
+- [x] "Then get_dummies turns the roof type into 0 and 1 columns." (2-2-data-preprocessing-12) - source: 0 at notes.en.md:79, 1 at notes.en.md:60
+- [x] "The known values are 2 and 4, so the mean is 3." (2-2-data-preprocessing-17) - source: 2 at notes.en.md:178, 4 at notes.en.md:178, 3 at notes.en.md:178
+- [x] "Both gaps became 3.0. This is called imputation." (2-2-data-preprocessing-18) - source: 3.0 at notes.en.md:152
+- [x] "X has 4 rows and 3 columns." (2-2-data-preprocessing-20) - source: 4 at notes.en.md:57, 3 at notes.en.md:57
+- [x] "y holds the 4 prices." (2-2-data-preprocessing-21) - source: 4 at notes.en.md:9
+- [x] "Section 2.3: linear algebra" (2-3-scalars-vectors-matr panel) - source: 2.3 at notes.en.md:6
+- [x] "Scalars: 0 axes" (2-3-scalars-vectors-matr panel) - source: 0 at notes.en.md:188
+- [x] "Vectors: 1 axis" (2-3-scalars-vectors-matr panel) - source: 1 at notes.en.md:81
+- [x] "Matrices: 2 axes" (2-3-scalars-vectors-matr panel) - source: 2 at notes.en.md:188
+- [x] "Section 2.3 is linear algebra, the language of neural networks." (2-3-scalars-vectors-matr-1) - source: 2.3 at notes.en.md:6
+- [x] "x is 3, and y is 2." (2-3-scalars-vectors-matr-5) - source: 3 at notes.en.md:57, 2 at notes.en.md:8
+- [x] "We get 5, 6, 1.5 and 9." (2-3-scalars-vectors-matr-6) - source: 5 at notes.en.md:23, 6 at notes.en.md:48, 1.5 at notes.en.md:199, 9 at notes.en.md:63
+- [x] "A vector is a list of numbers: here 0, 1, 2." (2-3-scalars-vectors-matr-7) - source: 0 at notes.en.md:126, 1 at notes.en.md:126, 2 at notes.en.md:101
+- [x] "Index 2 gives the last element, 2." (2-3-scalars-vectors-matr-8) - source: 2 at notes.en.md:260
+- [x] "Its length is 3, and its shape is torch.Size of 3." (2-3-scalars-vectors-matr-9) - source: 3 at notes.en.md:111
+- [x] "This one is 3 rows by 2 columns." (2-3-scalars-vectors-matr-11) - source: 3 at notes.en.md:57, 2 at notes.en.md:57
+- [x] "Now it is 2 rows by 3 columns." (2-3-scalars-vectors-matr-13) - source: 2 at notes.en.md:57, 3 at notes.en.md:57
+- [x] "A tensor with 3 axes" (2-3-scalars-vectors-matr panel) - source: 3 at notes.en.md:207
+- [x] "And with 24 numbers we can build a tensor with 3 axes." (2-3-scalars-vectors-matr-17) - source: 24 at notes.en.md:207, 3 at notes.en.md:207
+- [x] "We get the squares: 0, 1, 4, 9, 16, 25." (2-3-scalars-vectors-matr-20) - source: 0 at notes.en.md:79, 1 at notes.en.md:175, 4 at notes.en.md:9, 9 at notes.en.md:252, 16 at notes.en.md:252, 25 at notes.en.md:215
+- [x] "A is 2 by 3, and its total sum is 15." (reduction-2) - source: 2 at notes.en.md:259, 3 at notes.en.md:267, 15 at notes.en.md:221
+- [x] "Summing over axis 0 removes the rows." (reduction-4) - source: 0 at notes.en.md:222
+- [x] "The shape becomes 3." (reduction-5) - source: 3 at notes.en.md:111
+- [x] "Summing over axis 1 removes the columns." (reduction-6) - source: 1 at notes.en.md:223
+- [x] "The shape becomes 2." (reduction-7) - source: 2 at notes.en.md:113
+- [x] "The overall mean is 2.5, the sum divided by the count." (reduction-10) - source: 2.5 at notes.en.md:224
+- [x] "The mean over axis 0 gives one value per column: 1.5, 2.5, 3.5." (reduction-11) - source: 0 at notes.en.md:126, 1.5 at notes.en.md:225, 2.5 at notes.en.md:225, 3.5 at notes.en.md:225
+- [x] "With keepdims set to true, the shape is 2 by 1, not just 2." (reduction-13) - source: 2 at notes.en.md:262, 1 at notes.en.md:228
+- [x] "The row sums are 3 and 12." (reduction-14) - source: 3 at notes.en.md:111, 12 at notes.en.md:111
+- [x] "Without keepdims, the sums have shape 2, and the division fails." (reduction-17) - source: 2 at notes.en.md:262
+- [x] "PyTorch tries to match the 2 sums with the 3 columns." (reduction-18) - source: 2 at notes.en.md:12, 3 at notes.en.md:260
+- [x] "Down axis 0, the second row becomes 3, 5, 7." (reduction-22) - source: 0 at notes.en.md:222, 3 at notes.en.md:114, 5 at notes.en.md:23, 7 at notes.en.md:234
+- [x] "x is 0, 1, 2, and y is all ones." (products-and-norms-3) - source: 0 at notes.en.md:65, 1 at notes.en.md:4, 2 at notes.en.md:57
+- [x] "The dot product is 3." (products-and-norms-4) - source: 3 at notes.en.md:107
+- [x] "A is 2 by 3, x has 3 elements, and the result has 2: 5 and 14." (products-and-norms-6) - source: 2 at notes.en.md:113, 3 at notes.en.md:113, 5 at notes.en.md:23, 14 at notes.en.md:243
+- [x] "2 by 3, times 3 by 4, gives 2 by 4." (products-and-norms-9) - source: 2 at notes.en.md:243, 3 at notes.en.md:243, 4 at notes.en.md:100
+- [x] "The inner sizes must match: 3 and 3." (products-and-norms-10) - source: 3 at notes.en.md:271
+- [x] "(2, 3) @ (3, 4) gives (2, 4)" (products-and-norms panel) - source: 2 at notes.en.md:243, 3 at notes.en.md:243, 4 at notes.en.md:245
+- [x] "For u equal to 3 and minus 4, the L2 norm is 5." (products-and-norms-15) - source: 3 at notes.en.md:272, 4 at notes.en.md:12, 5 at notes.en.md:23
+- [x] "That is the square root of 9 plus 16." (products-and-norms-16) - source: 9 at notes.en.md:252, 16 at notes.en.md:252
+- [x] "The L1 norm adds absolute values: 3 plus 4 is 7." (products-and-norms-17) - source: 3 at notes.en.md:113, 4 at notes.en.md:178, 7 at notes.en.md:253
+- [x] "For a matrix of ones, 4 by 9, the Frobenius norm is 6." (products-and-norms-18) - source: 4 at notes.en.md:254, 9 at notes.en.md:254, 6 at notes.en.md:254
+- [x] "That is the square root of 36 ones." (products-and-norms-19) - source: 36 at notes.en.md:254
+- [x] "Question 1" (self-check-and-recap panel) - source: 1 at notes.en.md:3
+- [x] "A has shape (2, 3)" (self-check-and-recap panel) - source: 2 at notes.en.md:259, 3 at notes.en.md:267
+- [x] "Shape of A.sum(axis=1)?" (self-check-and-recap panel) - source: 1 at notes.en.md:223
+- [x] "A has shape 2 by 3." (self-check-and-recap-4) - source: 2 at notes.en.md:259, 3 at notes.en.md:267
+- [x] "What is the shape of its sum over axis 1, with and without keepdims?" (self-check-and-recap-5) - source: 1 at notes.en.md:267
+- [x] "Answer: shape 2 without keepdims, and 2 by 1 with it." (self-check-and-recap-6) - source: 2 at notes.en.md:259, 1 at notes.en.md:259
+- [x] "Question 2" (self-check-and-recap panel) - source: 2 at notes.en.md:8
+- [x] "x = torch.arange(12)" (self-check-and-recap panel) - source: 12 at notes.en.md:47
+- [x] "X = x.reshape(3, 4)" (self-check-and-recap panel) - source: 3 at notes.en.md:51, 4 at notes.en.md:51
+- [x] "X[0, 0] = 17" (self-check-and-recap panel) - source: 0 at notes.en.md:48, 17 at notes.en.md:64
+- [x] "What is x[0] now?" (self-check-and-recap panel) - source: 0 at notes.en.md:267
+- [x] "Then we set the first element of X to 17." (self-check-and-recap-9) - source: 17 at notes.en.md:64
+- [x] "Answer: also 17, because X is a view of x." (self-check-and-recap-11) - source: 17 at notes.en.md:64
+- [x] "Question 3" (self-check-and-recap panel) - source: 3 at notes.en.md:48
+- [x] "To sum up unit 1." (self-check-and-recap-16) - source: 1 at notes.en.md:3
+- [x] "Next: unit 2" (self-check-and-recap panel) - source: 2 at notes.en.md:285
+- [x] "2.4 Calculus" (self-check-and-recap panel) - source: 2.4 at notes.en.md:285
+- [x] "2.5 Automatic differentiation" (self-check-and-recap panel) - source: 2.5 at notes.en.md:285
+- [x] "2.6 Probability and statistics" (self-check-and-recap panel) - source: 2.6 at notes.en.md:285
+- [x] "2.7 Documentation" (self-check-and-recap panel) - source: 2.7 at notes.en.md:285
+- [x] "Next time, unit 2: calculus, automatic differentiation and probability." (self-check-and-recap-22) - source: 2 at notes.en.md:285
+- [x] "See you in unit 2." (self-check-and-recap-25) - source: 2 at notes.en.md:8

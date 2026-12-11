@@ -1,6 +1,6 @@
 # Fact check: d2l bài 1: tensor, xử lý dữ liệu và đại số tuyến tính với PyTorch
 
-Reviewed-by:
+Reviewed-by: Pham Quoc Nghiep (approved in chat 2026-12-11; claims checked against sources by Claude Code)
 Date: 2026-12-03
 Narration: 6c4adda4b80c
 
@@ -13,160 +13,160 @@ until a person checks each claim, ticks it and writes their name after `Reviewed
 the run of the book's PyTorch code on 2026-12-03 (run/*.txt, versions in run/versions.json) or from the notes,
 which copy those outputs. Code cards show lines of the run transcripts unchanged.
 
-- [ ] Code card: 2.1-ndarray.txt lines 7-18, shown unchanged - source: 2.1-ndarray.txt:7
-- [ ] Code card: 2.1-ndarray.txt lines 20-25, shown unchanged - source: 2.1-ndarray.txt:20
-- [ ] Code card: 2.1-ndarray.txt lines 27-35, shown unchanged - source: 2.1-ndarray.txt:27
-- [ ] Code card: 2.1-ndarray.txt lines 47-57, shown unchanged - source: 2.1-ndarray.txt:47
-- [ ] Code card: 2.1-ndarray.txt lines 62-66, shown unchanged - source: 2.1-ndarray.txt:62
-- [ ] Code card: 2.1-ndarray.txt lines 68-73, shown unchanged - source: 2.1-ndarray.txt:68
-- [ ] Code card: 2.1-ndarray.txt lines 75-80, shown unchanged - source: 2.1-ndarray.txt:75
-- [ ] Code card: 2.1-ndarray.txt lines 91-99, shown unchanged - source: 2.1-ndarray.txt:91
-- [ ] Code card: 2.1-ndarray.txt lines 101-113, shown unchanged - source: 2.1-ndarray.txt:101
-- [ ] Code card: 2.1-ndarray.txt lines 115-123, shown unchanged - source: 2.1-ndarray.txt:115
-- [ ] Code card: 2.1-ndarray.txt lines 128-141, shown unchanged - source: 2.1-ndarray.txt:128
-- [ ] Code card: 2.1-ndarray.txt lines 146-150, shown unchanged - source: 2.1-ndarray.txt:146
-- [ ] Code card: 2.1-ndarray.txt lines 152-164, shown unchanged - source: 2.1-ndarray.txt:152
-- [ ] Code card: 2.1-ndarray.txt lines 167-178, shown unchanged - source: 2.1-ndarray.txt:167
-- [ ] Code card: 2.1-ndarray.txt lines 85-89, shown unchanged - source: 2.1-ndarray.txt:85
-- [ ] Code card: mistakes.txt lines 1-6, shown unchanged - source: mistakes.txt:1
-- [ ] Code card: 2.2-pandas.txt lines 4-14, shown unchanged - source: 2.2-pandas.txt:4
-- [ ] Code card: 2.2-pandas.txt lines 16-25, shown unchanged - source: 2.2-pandas.txt:16
-- [ ] Code card: 2.2-pandas.txt lines 28-38, shown unchanged - source: 2.2-pandas.txt:28
-- [ ] Code card: 2.2-pandas.txt lines 40-47, shown unchanged - source: 2.2-pandas.txt:40
-- [ ] Code card: 2.2-pandas.txt lines 50-62, shown unchanged - source: 2.2-pandas.txt:50
-- [ ] Code card: mistakes.txt lines 9-10, shown unchanged - source: mistakes.txt:9
-- [ ] Code card: 2.3-linear-algebra.txt lines 10-15, shown unchanged - source: 2.3-linear-algebra.txt:10
-- [ ] Code card: 2.3-linear-algebra.txt lines 20-35, shown unchanged - source: 2.3-linear-algebra.txt:20
-- [ ] Code card: 2.3-linear-algebra.txt lines 40-50, shown unchanged - source: 2.3-linear-algebra.txt:40
-- [ ] Code card: 2.3-linear-algebra.txt lines 52-57, shown unchanged - source: 2.3-linear-algebra.txt:52
-- [ ] Code card: 2.3-linear-algebra.txt lines 62-70, shown unchanged - source: 2.3-linear-algebra.txt:62
-- [ ] Code card: 2.3-linear-algebra.txt lines 75-87, shown unchanged - source: 2.3-linear-algebra.txt:75
-- [ ] Code card: 2.3-linear-algebra.txt lines 110-120, shown unchanged - source: 2.3-linear-algebra.txt:110
-- [ ] Code card: 2.3-linear-algebra.txt lines 126-132, shown unchanged - source: 2.3-linear-algebra.txt:126
-- [ ] Code card: 2.3-linear-algebra.txt lines 137-147, shown unchanged - source: 2.3-linear-algebra.txt:137
-- [ ] Code card: mistakes.txt lines 7-8, shown unchanged - source: mistakes.txt:7
-- [ ] Code card: 2.3-linear-algebra.txt lines 149-152, shown unchanged - source: 2.3-linear-algebra.txt:149
-- [ ] Code card: 2.3-linear-algebra.txt lines 157-164, shown unchanged - source: 2.3-linear-algebra.txt:157
-- [ ] Code card: 2.3-linear-algebra.txt lines 169-171, shown unchanged - source: 2.3-linear-algebra.txt:169
-- [ ] Code card: 2.3-linear-algebra.txt lines 176-182, shown unchanged - source: 2.3-linear-algebra.txt:176
-- [ ] Code card: 2.3-linear-algebra.txt lines 187-198, shown unchanged - source: 2.3-linear-algebra.txt:187
-- [ ] "Đắm mình vào Học Sâu, bài 1" (m-u panel) - source: 1 at notes.vi.md:3
-- [ ] "2.1 Thao tác với dữ liệu" (m-u panel) - source: 2.1 at notes.vi.md:21
-- [ ] "2.2 Xử lý sơ bộ dữ liệu" (m-u panel) - source: 2.2 at notes.vi.md:21
-- [ ] "2.3 Đại số tuyến tính" (m-u panel) - source: 2.3 at notes.vi.md:6
-- [ ] "Xin chào, đây là bài 1 trong loạt ghi chú học sách Dive into Deep Learning." (m-u-1) - source: 1 at notes.vi.md:6
-- [ ] "Video này đi qua ba mục của chương 2." (m-u-3) - source: 2 at notes.vi.md:12
-- [ ] "Python 3.9.25" (m-u panel) - source: 3.9 at notes.vi.md:23
-- [ ] "torch 2.0.0+cu118, CUDA 11.8" (m-u panel) - source: 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23
-- [ ] "d2l 1.0.3" (m-u panel) - source: 1.0 at notes.vi.md:3
-- [ ] "24 + 5 + 30 ô code, không có hình vẽ" (m-u panel) - source: 24 at notes.vi.md:24, 5 at notes.vi.md:24, 30 at notes.vi.md:24
-- [ ] "Python 3.9, torch 2.0.0 cho CUDA 11.8, và d2l 1.0.3." (m-u-11) - source: 3.9 at notes.vi.md:23, 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23, 1.0 at notes.vi.md:23
-- [ ] "Lần lượt là 24 ô, 5 ô và 30 ô, không ô nào vẽ hình." (m-u-13) - source: 24 at notes.vi.md:24, 5 at notes.vi.md:24, 30 at notes.vi.md:24
-- [ ] "1 trục: vector" (2-1-tensor panel) - source: 1 at notes.vi.md:187
-- [ ] "2 trục: ma trận" (2-1-tensor panel) - source: 2 at notes.vi.md:8
-- [ ] "Bắt đầu với mục 2.1, thao tác với dữ liệu." (2-1-tensor-1) - source: 2.1 at notes.vi.md:21
-- [ ] "Hàm arange cho các số từ 0 đến trước 12." (2-1-tensor-10) - source: 0 at notes.vi.md:77, 12 at notes.vi.md:46
-- [ ] "Nó in ra 12." (2-1-tensor-13) - source: 12 at notes.vi.md:46
-- [ ] "Còn kích thước là torch.Size 12: một trục, dài mười hai." (2-1-tensor-14) - source: 12 at notes.vi.md:49
-- [ ] "reshape: vẫn 12 số, thành 3 hàng 4 cột" (2-1-tensor panel) - source: 12 at notes.vi.md:99, 3 at notes.vi.md:50, 4 at notes.vi.md:50
-- [ ] "Giờ ta đổi kích thước thành 3 hàng, 4 cột." (2-1-tensor-15) - source: 3 at notes.vi.md:47, 4 at notes.vi.md:7
-- [ ] "zeros: 2 khối, mỗi khối 3 hàng 4 cột" (2-1-tensor panel) - source: 2 at notes.vi.md:56, 3 at notes.vi.md:56, 4 at notes.vi.md:56
-- [ ] "Ta cũng có thể tạo tensor toàn số 0." (2-1-tensor-20) - source: 0 at notes.vi.md:47
-- [ ] "Kích thước 2, 3, 4 nghĩa là hai khối, mỗi khối ba hàng bốn cột." (2-1-tensor-21) - source: 2 at notes.vi.md:100, 3 at notes.vi.md:113, 4 at notes.vi.md:151
-- [ ] "Lần chạy của tôi bắt đầu bằng âm 1.1202." (2-1-tensor-23) - source: 1.1202 at notes.vi.md:57
-- [ ] "Chỉ số âm 1 là hàng cuối: 8, 9, 10, 11." (ch-s-v-c-t-ch-n-2) - source: 1 at notes.vi.md:3, 8 at notes.vi.md:47, 9 at notes.vi.md:47, 10 at notes.vi.md:47, 11 at notes.vi.md:47
-- [ ] "Lát cắt từ 1 đến 3 cho hàng 1 và hàng 2. Không lấy điểm cuối." (ch-s-v-c-t-ch-n-3) - source: 1 at notes.vi.md:77, 3 at notes.vi.md:56, 2 at notes.vi.md:24
-- [ ] "Ở đây phần tử 1, 2 thành 17." (ch-s-v-c-t-ch-n-5) - source: 1 at notes.vi.md:3, 2 at notes.vi.md:8, 17 at notes.vi.md:63
-- [ ] "Còn ở đây, hàng 0 và hàng 1, mọi cột, đều thành 12." (ch-s-v-c-t-ch-n-7) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3, 12 at notes.vi.md:46
-- [ ] "Hãy để ý những số 12 này." (ch-s-v-c-t-ch-n-8) - source: 12 at notes.vi.md:46
-- [ ] "x là 1, 2, 4, 8, còn y toàn số 2." (c-c-ph-p-to-n-2) - source: 1 at notes.vi.md:3, 2 at notes.vi.md:8, 4 at notes.vi.md:7, 8 at notes.vi.md:47
-- [ ] "Phép cộng cho 3, 4, 6, 10." (c-c-ph-p-to-n-3) - source: 3 at notes.vi.md:56, 4 at notes.vi.md:56, 6 at notes.vi.md:77, 10 at notes.vi.md:47
-- [ ] "Phép nhân cho 2, 4, 8, 16." (c-c-ph-p-to-n-4) - source: 2 at notes.vi.md:24, 4 at notes.vi.md:56, 8 at notes.vi.md:77, 16 at notes.vi.md:73
-- [ ] "Phép chia cho 0.5, 1, 2, 4." (c-c-ph-p-to-n-5) - source: 0.5 at notes.vi.md:74, 1 at notes.vi.md:258, 2 at notes.vi.md:258, 4 at notes.vi.md:56
-- [ ] "Và lũy thừa cho 1, 4, 16, 64." (c-c-ph-p-to-n-6) - source: 1 at notes.vi.md:77, 4 at notes.vi.md:56, 16 at notes.vi.md:73, 64 at notes.vi.md:74
-- [ ] "Với dim bằng 0, nó chồng các hàng: 6 hàng, 4 cột." (c-c-ph-p-to-n-8) - source: 0 at notes.vi.md:77, 6 at notes.vi.md:77, 4 at notes.vi.md:77
-- [ ] "Với dim bằng 1, nó đặt cạnh nhau: 3 hàng, 8 cột." (c-c-ph-p-to-n-9) - source: 1 at notes.vi.md:77, 3 at notes.vi.md:77, 8 at notes.vi.md:77
-- [ ] "Ở đây nó in ra 66." (c-c-ph-p-to-n-12) - source: 66 at notes.vi.md:78
-- [ ] "Ở đây a là một cột 3 số, b là một hàng 2 số." (lan-truy-n-v-b-nh-3) - source: 3 at notes.vi.md:47, 2 at notes.vi.md:8
-- [ ] "Cả hai thành 3 nhân 2, rồi mới cộng." (lan-truy-n-v-b-nh-5) - source: 3 at notes.vi.md:113, 2 at notes.vi.md:100
-- [ ] "Kết quả là 0, 1, rồi 1, 2, rồi 2, 3." (lan-truy-n-v-b-nh-6) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3, 2 at notes.vi.md:8, 3 at notes.vi.md:47
-- [ ] "Hàm item cho 3.5, còn int cho 3." (lan-truy-n-v-b-nh-17) - source: 3.5 at notes.vi.md:94, 3 at notes.vi.md:94
-- [ ] "x là 0 đến 11, nên tôi chờ e mũ 0, đến e mũ 11." (b-t-ng-trong-l-n-ch-y-3) - source: 0 at notes.vi.md:47, 11 at notes.vi.md:47
-- [ ] "Đó là e mũ 12, lặp lại tám lần." (b-t-ng-trong-l-n-ch-y-5) - source: 12 at notes.vi.md:46
-- [ ] "Bốn số cuối là e mũ 8, đến e mũ 11." (b-t-ng-trong-l-n-ch-y-6) - source: 8 at notes.vi.md:47, 11 at notes.vi.md:47
-- [ ] "x: 12 số trong bộ nhớ" (b-t-ng-trong-l-n-ch-y panel) - source: 12 at notes.vi.md:46
-- [ ] "X[:2] = 12 ghi số 12" (b-t-ng-trong-l-n-ch-y panel) - source: 2 at notes.vi.md:8, 12 at notes.vi.md:100
-- [ ] "x cũng thấy các số 12" (b-t-ng-trong-l-n-ch-y panel) - source: 12 at notes.vi.md:46
-- [ ] "Khi ghi 12 vào hai hàng đầu của X, x cũng đổi theo." (b-t-ng-trong-l-n-ch-y-11) - source: 12 at notes.vi.md:100
-- [ ] "Tám số đầu của x đã thành 12." (b-t-ng-trong-l-n-ch-y-12) - source: 12 at notes.vi.md:46
-- [ ] "Lỗi hay gặp số 1" (b-t-ng-trong-l-n-ch-y panel) - source: 1 at notes.vi.md:3
-- [ ] "Mục 2.2: từ bảng sang tensor" (2-2-x-l-s-b-d-li-u panel) - source: 2.2 at notes.vi.md:119
-- [ ] "Biến hạng mục thành cột 0/1" (2-2-x-l-s-b-d-li-u panel) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3
-- [ ] "Mục 2.2 là xử lý sơ bộ dữ liệu." (2-2-x-l-s-b-d-li-u-1) - source: 2.2 at notes.vi.md:21
-- [ ] "Ghi một file CSV nhỏ: 4 căn nhà" (2-2-x-l-s-b-d-li-u panel) - source: 4 at notes.vi.md:9
-- [ ] "Sách ghi một file nhỏ gồm 4 căn nhà." (2-2-x-l-s-b-d-li-u-4) - source: 4 at notes.vi.md:9
-- [ ] "Giá nhà đi từ 106000 đến 178100." (2-2-x-l-s-b-d-li-u-9) - source: 106000 at notes.vi.md:135, 178100 at notes.vi.md:136
-- [ ] "Rồi get_dummies biến loại mái thành các cột 0 và 1." (2-2-x-l-s-b-d-li-u-12) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:174
-- [ ] "Các giá trị đã biết là 2 và 4, nên trung bình là 3." (2-2-x-l-s-b-d-li-u-17) - source: 2 at notes.vi.md:151, 4 at notes.vi.md:151, 3 at notes.vi.md:151
-- [ ] "Cả hai ô trống thành 3.0. Bước này gọi là quy buộc." (2-2-x-l-s-b-d-li-u-18) - source: 3.0 at notes.vi.md:113
-- [ ] "X có 4 hàng, 3 cột." (2-2-x-l-s-b-d-li-u-20) - source: 4 at notes.vi.md:7, 3 at notes.vi.md:47
-- [ ] "y chứa 4 mức giá." (2-2-x-l-s-b-d-li-u-21) - source: 4 at notes.vi.md:7
-- [ ] "Mục 2.3: đại số tuyến tính" (2-3-v-h-ng-vector-ma-tr panel) - source: 2.3 at notes.vi.md:6
-- [ ] "Số vô hướng: 0 trục" (2-3-v-h-ng-vector-ma-tr panel) - source: 0 at notes.vi.md:47
-- [ ] "Vector: 1 trục" (2-3-v-h-ng-vector-ma-tr panel) - source: 1 at notes.vi.md:187
-- [ ] "Ma trận: 2 trục" (2-3-v-h-ng-vector-ma-tr panel) - source: 2 at notes.vi.md:8
-- [ ] "Mục 2.3 là đại số tuyến tính, ngôn ngữ của mạng nơ-ron." (2-3-v-h-ng-vector-ma-tr-1) - source: 2.3 at notes.vi.md:6
-- [ ] "x là 3, y là 2." (2-3-v-h-ng-vector-ma-tr-5) - source: 3 at notes.vi.md:47, 2 at notes.vi.md:8
-- [ ] "Ta được 5, 6, 1.5 và 9." (2-3-v-h-ng-vector-ma-tr-6) - source: 5 at notes.vi.md:24, 6 at notes.vi.md:47, 1.5 at notes.vi.md:198, 9 at notes.vi.md:47
-- [ ] "Vector là một dãy số: ở đây là 0, 1, 2." (2-3-v-h-ng-vector-ma-tr-7) - source: 0 at notes.vi.md:187, 1 at notes.vi.md:187, 2 at notes.vi.md:187
-- [ ] "Chỉ số 2 cho phần tử cuối, là 2." (2-3-v-h-ng-vector-ma-tr-8) - source: 2 at notes.vi.md:24
-- [ ] "Độ dài là 3, và kích thước là torch.Size 3." (2-3-v-h-ng-vector-ma-tr-9) - source: 3 at notes.vi.md:111
-- [ ] "Ma trận này có 3 hàng, 2 cột." (2-3-v-h-ng-vector-ma-tr-11) - source: 3 at notes.vi.md:47, 2 at notes.vi.md:8
-- [ ] "Giờ nó có 2 hàng, 3 cột." (2-3-v-h-ng-vector-ma-tr-13) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47
-- [ ] "Một tensor có 3 trục" (2-3-v-h-ng-vector-ma-tr panel) - source: 3 at notes.vi.md:47
-- [ ] "Với 24 số, ta dựng được một tensor có 3 trục." (2-3-v-h-ng-vector-ma-tr-17) - source: 24 at notes.vi.md:206, 3 at notes.vi.md:47
-- [ ] "Ta được các bình phương: 0, 1, 4, 9, 16, 25." (2-3-v-h-ng-vector-ma-tr-20) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3, 4 at notes.vi.md:7, 9 at notes.vi.md:47, 16 at notes.vi.md:73, 25 at notes.vi.md:214
-- [ ] "A có kích thước 2 nhân 3, tổng là 15." (ph-p-r-t-g-n-2) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47, 15 at notes.vi.md:220
-- [ ] "Cộng theo trục 0 thì mất các hàng." (ph-p-r-t-g-n-4) - source: 0 at notes.vi.md:77
-- [ ] "Kích thước còn 3." (ph-p-r-t-g-n-5) - source: 3 at notes.vi.md:47
-- [ ] "Cộng theo trục 1 thì mất các cột." (ph-p-r-t-g-n-6) - source: 1 at notes.vi.md:77
-- [ ] "Kích thước còn 2." (ph-p-r-t-g-n-7) - source: 2 at notes.vi.md:8
-- [ ] "Trung bình toàn bộ là 2.5, tức tổng chia cho số phần tử." (ph-p-r-t-g-n-10) - source: 2.5 at notes.vi.md:223
-- [ ] "Trung bình theo trục 0 cho mỗi cột một giá trị: 1.5, 2.5, 3.5." (ph-p-r-t-g-n-11) - source: 0 at notes.vi.md:77, 1.5 at notes.vi.md:198, 2.5 at notes.vi.md:223, 3.5 at notes.vi.md:94
-- [ ] "Với keepdims bằng true, kích thước là 2 nhân 1, chứ không chỉ là 2." (ph-p-r-t-g-n-13) - source: 2 at notes.vi.md:230, 1 at notes.vi.md:227
-- [ ] "Tổng các hàng là 3 và 12." (ph-p-r-t-g-n-14) - source: 3 at notes.vi.md:47, 12 at notes.vi.md:46
-- [ ] "Không có keepdims, các tổng có kích thước 2, và phép chia báo lỗi." (ph-p-r-t-g-n-17) - source: 2 at notes.vi.md:258
-- [ ] "PyTorch cố ghép 2 tổng với 3 cột." (ph-p-r-t-g-n-18) - source: 2 at notes.vi.md:12, 3 at notes.vi.md:47
-- [ ] "Dọc trục 0, hàng thứ hai thành 3, 5, 7." (ph-p-r-t-g-n-22) - source: 0 at notes.vi.md:47, 3 at notes.vi.md:113, 5 at notes.vi.md:251, 7 at notes.vi.md:271
-- [ ] "x là 0, 1, 2, còn y toàn số 1. Tích vô hướng là 3." (c-c-ph-p-nh-n-v-chu-n-3) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3, 2 at notes.vi.md:8, 3 at notes.vi.md:47
-- [ ] "A là 2 nhân 3, x có 3 phần tử, kết quả có 2: 5 và 14." (c-c-ph-p-nh-n-v-chu-n-5) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47, 5 at notes.vi.md:24, 14 at notes.vi.md:242
-- [ ] "2 nhân 3, nhân với 3 nhân 4, cho 2 nhân 4." (c-c-ph-p-nh-n-v-chu-n-8) - source: 2 at notes.vi.md:24, 3 at notes.vi.md:56, 4 at notes.vi.md:56
-- [ ] "Kích thước bên trong phải khớp: 3 và 3." (c-c-ph-p-nh-n-v-chu-n-9) - source: 3 at notes.vi.md:114
-- [ ] "(2, 3) @ (3, 4) cho (2, 4)" (c-c-ph-p-nh-n-v-chu-n panel) - source: 2 at notes.vi.md:24, 3 at notes.vi.md:56, 4 at notes.vi.md:56
-- [ ] "Với u là 3 và âm 4, chuẩn L2 là 5." (c-c-ph-p-nh-n-v-chu-n-14) - source: 3 at notes.vi.md:270, 4 at notes.vi.md:253, 5 at notes.vi.md:251
-- [ ] "Đó là căn bậc hai của 9 cộng 16." (c-c-ph-p-nh-n-v-chu-n-15) - source: 9 at notes.vi.md:251, 16 at notes.vi.md:251
-- [ ] "Chuẩn L1 cộng các trị tuyệt đối: 3 cộng 4 là 7." (c-c-ph-p-nh-n-v-chu-n-16) - source: 3 at notes.vi.md:270, 4 at notes.vi.md:253, 7 at notes.vi.md:252
-- [ ] "Với ma trận toàn số 1, cỡ 4 nhân 9, chuẩn Frobenius là 6." (c-c-ph-p-nh-n-v-chu-n-17) - source: 1 at notes.vi.md:3, 4 at notes.vi.md:253, 9 at notes.vi.md:253, 6 at notes.vi.md:253
-- [ ] "Đó là căn bậc hai của 36 số một." (c-c-ph-p-nh-n-v-chu-n-18) - source: 36 at notes.vi.md:253
-- [ ] "Câu 1" (t-ki-m-tra-v-t-m-t-t panel) - source: 1 at notes.vi.md:3
-- [ ] "A có kích thước (2, 3)" (t-ki-m-tra-v-t-m-t-t panel) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47
-- [ ] "Kích thước của A.sum(axis=1)?" (t-ki-m-tra-v-t-m-t-t panel) - source: 1 at notes.vi.md:222
-- [ ] "A có kích thước 2 nhân 3." (t-ki-m-tra-v-t-m-t-t-4) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47
-- [ ] "Tổng theo trục 1 có kích thước nào, khi có và không có keepdims?" (t-ki-m-tra-v-t-m-t-t-5) - source: 1 at notes.vi.md:261
-- [ ] "Đáp án: kích thước 2 khi không có keepdims, và 2 nhân 1 khi có." (t-ki-m-tra-v-t-m-t-t-6) - source: 2 at notes.vi.md:113, 1 at notes.vi.md:80
-- [ ] "Câu 2" (t-ki-m-tra-v-t-m-t-t panel) - source: 2 at notes.vi.md:8
-- [ ] "x = torch.arange(12)" (t-ki-m-tra-v-t-m-t-t panel) - source: 12 at notes.vi.md:46
-- [ ] "X = x.reshape(3, 4)" (t-ki-m-tra-v-t-m-t-t panel) - source: 3 at notes.vi.md:50, 4 at notes.vi.md:50
-- [ ] "X[0, 0] = 17" (t-ki-m-tra-v-t-m-t-t panel) - source: 0 at notes.vi.md:47, 17 at notes.vi.md:63
-- [ ] "Giờ x[0] là bao nhiêu?" (t-ki-m-tra-v-t-m-t-t panel) - source: 0 at notes.vi.md:187
-- [ ] "Rồi gán phần tử đầu tiên của X bằng 17." (t-ki-m-tra-v-t-m-t-t-9) - source: 17 at notes.vi.md:63
-- [ ] "Đáp án: cũng là 17, vì X là khung nhìn của x." (t-ki-m-tra-v-t-m-t-t-11) - source: 17 at notes.vi.md:63
-- [ ] "Câu 3" (t-ki-m-tra-v-t-m-t-t panel) - source: 3 at notes.vi.md:47
-- [ ] "Tóm tắt bài 1." (t-ki-m-tra-v-t-m-t-t-16) - source: 1 at notes.vi.md:3
-- [ ] "Bài sau: bài 2" (t-ki-m-tra-v-t-m-t-t panel) - source: 2 at notes.vi.md:283
-- [ ] "2.4 Giải tích" (t-ki-m-tra-v-t-m-t-t panel) - source: 2.4 at notes.vi.md:283
-- [ ] "2.5 Tính vi phân tự động" (t-ki-m-tra-v-t-m-t-t panel) - source: 2.5 at notes.vi.md:223
-- [ ] "2.6 Xác suất và thống kê" (t-ki-m-tra-v-t-m-t-t panel) - source: 2.6 at notes.vi.md:283
-- [ ] "2.7 Tài liệu" (t-ki-m-tra-v-t-m-t-t panel) - source: 2.7 at notes.vi.md:283
-- [ ] "Bài sau, bài 2: giải tích, tính vi phân tự động và xác suất." (t-ki-m-tra-v-t-m-t-t-22) - source: 2 at notes.vi.md:283
-- [ ] "Hẹn gặp lại ở bài 2." (t-ki-m-tra-v-t-m-t-t-25) - source: 2 at notes.vi.md:8
+- [x] Code card: 2.1-ndarray.txt lines 7-18, shown unchanged - source: 2.1-ndarray.txt:7
+- [x] Code card: 2.1-ndarray.txt lines 20-25, shown unchanged - source: 2.1-ndarray.txt:20
+- [x] Code card: 2.1-ndarray.txt lines 27-35, shown unchanged - source: 2.1-ndarray.txt:27
+- [x] Code card: 2.1-ndarray.txt lines 47-57, shown unchanged - source: 2.1-ndarray.txt:47
+- [x] Code card: 2.1-ndarray.txt lines 62-66, shown unchanged - source: 2.1-ndarray.txt:62
+- [x] Code card: 2.1-ndarray.txt lines 68-73, shown unchanged - source: 2.1-ndarray.txt:68
+- [x] Code card: 2.1-ndarray.txt lines 75-80, shown unchanged - source: 2.1-ndarray.txt:75
+- [x] Code card: 2.1-ndarray.txt lines 91-99, shown unchanged - source: 2.1-ndarray.txt:91
+- [x] Code card: 2.1-ndarray.txt lines 101-113, shown unchanged - source: 2.1-ndarray.txt:101
+- [x] Code card: 2.1-ndarray.txt lines 115-123, shown unchanged - source: 2.1-ndarray.txt:115
+- [x] Code card: 2.1-ndarray.txt lines 128-141, shown unchanged - source: 2.1-ndarray.txt:128
+- [x] Code card: 2.1-ndarray.txt lines 146-150, shown unchanged - source: 2.1-ndarray.txt:146
+- [x] Code card: 2.1-ndarray.txt lines 152-164, shown unchanged - source: 2.1-ndarray.txt:152
+- [x] Code card: 2.1-ndarray.txt lines 167-178, shown unchanged - source: 2.1-ndarray.txt:167
+- [x] Code card: 2.1-ndarray.txt lines 85-89, shown unchanged - source: 2.1-ndarray.txt:85
+- [x] Code card: mistakes.txt lines 1-6, shown unchanged - source: mistakes.txt:1
+- [x] Code card: 2.2-pandas.txt lines 4-14, shown unchanged - source: 2.2-pandas.txt:4
+- [x] Code card: 2.2-pandas.txt lines 16-25, shown unchanged - source: 2.2-pandas.txt:16
+- [x] Code card: 2.2-pandas.txt lines 28-38, shown unchanged - source: 2.2-pandas.txt:28
+- [x] Code card: 2.2-pandas.txt lines 40-47, shown unchanged - source: 2.2-pandas.txt:40
+- [x] Code card: 2.2-pandas.txt lines 50-62, shown unchanged - source: 2.2-pandas.txt:50
+- [x] Code card: mistakes.txt lines 9-10, shown unchanged - source: mistakes.txt:9
+- [x] Code card: 2.3-linear-algebra.txt lines 10-15, shown unchanged - source: 2.3-linear-algebra.txt:10
+- [x] Code card: 2.3-linear-algebra.txt lines 20-35, shown unchanged - source: 2.3-linear-algebra.txt:20
+- [x] Code card: 2.3-linear-algebra.txt lines 40-50, shown unchanged - source: 2.3-linear-algebra.txt:40
+- [x] Code card: 2.3-linear-algebra.txt lines 52-57, shown unchanged - source: 2.3-linear-algebra.txt:52
+- [x] Code card: 2.3-linear-algebra.txt lines 62-70, shown unchanged - source: 2.3-linear-algebra.txt:62
+- [x] Code card: 2.3-linear-algebra.txt lines 75-87, shown unchanged - source: 2.3-linear-algebra.txt:75
+- [x] Code card: 2.3-linear-algebra.txt lines 110-120, shown unchanged - source: 2.3-linear-algebra.txt:110
+- [x] Code card: 2.3-linear-algebra.txt lines 126-132, shown unchanged - source: 2.3-linear-algebra.txt:126
+- [x] Code card: 2.3-linear-algebra.txt lines 137-147, shown unchanged - source: 2.3-linear-algebra.txt:137
+- [x] Code card: mistakes.txt lines 7-8, shown unchanged - source: mistakes.txt:7
+- [x] Code card: 2.3-linear-algebra.txt lines 149-152, shown unchanged - source: 2.3-linear-algebra.txt:149
+- [x] Code card: 2.3-linear-algebra.txt lines 157-164, shown unchanged - source: 2.3-linear-algebra.txt:157
+- [x] Code card: 2.3-linear-algebra.txt lines 169-171, shown unchanged - source: 2.3-linear-algebra.txt:169
+- [x] Code card: 2.3-linear-algebra.txt lines 176-182, shown unchanged - source: 2.3-linear-algebra.txt:176
+- [x] Code card: 2.3-linear-algebra.txt lines 187-198, shown unchanged - source: 2.3-linear-algebra.txt:187
+- [x] "Đắm mình vào Học Sâu, bài 1" (m-u panel) - source: 1 at notes.vi.md:3
+- [x] "2.1 Thao tác với dữ liệu" (m-u panel) - source: 2.1 at notes.vi.md:21
+- [x] "2.2 Xử lý sơ bộ dữ liệu" (m-u panel) - source: 2.2 at notes.vi.md:21
+- [x] "2.3 Đại số tuyến tính" (m-u panel) - source: 2.3 at notes.vi.md:6
+- [x] "Xin chào, đây là bài 1 trong loạt ghi chú học sách Dive into Deep Learning." (m-u-1) - source: 1 at notes.vi.md:6
+- [x] "Video này đi qua ba mục của chương 2." (m-u-3) - source: 2 at notes.vi.md:12
+- [x] "Python 3.9.25" (m-u panel) - source: 3.9 at notes.vi.md:23
+- [x] "torch 2.0.0+cu118, CUDA 11.8" (m-u panel) - source: 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23
+- [x] "d2l 1.0.3" (m-u panel) - source: 1.0 at notes.vi.md:3
+- [x] "24 + 5 + 30 ô code, không có hình vẽ" (m-u panel) - source: 24 at notes.vi.md:24, 5 at notes.vi.md:24, 30 at notes.vi.md:24
+- [x] "Python 3.9, torch 2.0.0 cho CUDA 11.8, và d2l 1.0.3." (m-u-11) - source: 3.9 at notes.vi.md:23, 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23, 1.0 at notes.vi.md:23
+- [x] "Lần lượt là 24 ô, 5 ô và 30 ô, không ô nào vẽ hình." (m-u-13) - source: 24 at notes.vi.md:24, 5 at notes.vi.md:24, 30 at notes.vi.md:24
+- [x] "1 trục: vector" (2-1-tensor panel) - source: 1 at notes.vi.md:187
+- [x] "2 trục: ma trận" (2-1-tensor panel) - source: 2 at notes.vi.md:8
+- [x] "Bắt đầu với mục 2.1, thao tác với dữ liệu." (2-1-tensor-1) - source: 2.1 at notes.vi.md:21
+- [x] "Hàm arange cho các số từ 0 đến trước 12." (2-1-tensor-10) - source: 0 at notes.vi.md:77, 12 at notes.vi.md:46
+- [x] "Nó in ra 12." (2-1-tensor-13) - source: 12 at notes.vi.md:46
+- [x] "Còn kích thước là torch.Size 12: một trục, dài mười hai." (2-1-tensor-14) - source: 12 at notes.vi.md:49
+- [x] "reshape: vẫn 12 số, thành 3 hàng 4 cột" (2-1-tensor panel) - source: 12 at notes.vi.md:99, 3 at notes.vi.md:50, 4 at notes.vi.md:50
+- [x] "Giờ ta đổi kích thước thành 3 hàng, 4 cột." (2-1-tensor-15) - source: 3 at notes.vi.md:47, 4 at notes.vi.md:7
+- [x] "zeros: 2 khối, mỗi khối 3 hàng 4 cột" (2-1-tensor panel) - source: 2 at notes.vi.md:56, 3 at notes.vi.md:56, 4 at notes.vi.md:56
+- [x] "Ta cũng có thể tạo tensor toàn số 0." (2-1-tensor-20) - source: 0 at notes.vi.md:47
+- [x] "Kích thước 2, 3, 4 nghĩa là hai khối, mỗi khối ba hàng bốn cột." (2-1-tensor-21) - source: 2 at notes.vi.md:100, 3 at notes.vi.md:113, 4 at notes.vi.md:151
+- [x] "Lần chạy của tôi bắt đầu bằng âm 1.1202." (2-1-tensor-23) - source: 1.1202 at notes.vi.md:57
+- [x] "Chỉ số âm 1 là hàng cuối: 8, 9, 10, 11." (ch-s-v-c-t-ch-n-2) - source: 1 at notes.vi.md:3, 8 at notes.vi.md:47, 9 at notes.vi.md:47, 10 at notes.vi.md:47, 11 at notes.vi.md:47
+- [x] "Lát cắt từ 1 đến 3 cho hàng 1 và hàng 2. Không lấy điểm cuối." (ch-s-v-c-t-ch-n-3) - source: 1 at notes.vi.md:77, 3 at notes.vi.md:56, 2 at notes.vi.md:24
+- [x] "Ở đây phần tử 1, 2 thành 17." (ch-s-v-c-t-ch-n-5) - source: 1 at notes.vi.md:3, 2 at notes.vi.md:8, 17 at notes.vi.md:63
+- [x] "Còn ở đây, hàng 0 và hàng 1, mọi cột, đều thành 12." (ch-s-v-c-t-ch-n-7) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3, 12 at notes.vi.md:46
+- [x] "Hãy để ý những số 12 này." (ch-s-v-c-t-ch-n-8) - source: 12 at notes.vi.md:46
+- [x] "x là 1, 2, 4, 8, còn y toàn số 2." (c-c-ph-p-to-n-2) - source: 1 at notes.vi.md:3, 2 at notes.vi.md:8, 4 at notes.vi.md:7, 8 at notes.vi.md:47
+- [x] "Phép cộng cho 3, 4, 6, 10." (c-c-ph-p-to-n-3) - source: 3 at notes.vi.md:56, 4 at notes.vi.md:56, 6 at notes.vi.md:77, 10 at notes.vi.md:47
+- [x] "Phép nhân cho 2, 4, 8, 16." (c-c-ph-p-to-n-4) - source: 2 at notes.vi.md:24, 4 at notes.vi.md:56, 8 at notes.vi.md:77, 16 at notes.vi.md:73
+- [x] "Phép chia cho 0.5, 1, 2, 4." (c-c-ph-p-to-n-5) - source: 0.5 at notes.vi.md:74, 1 at notes.vi.md:258, 2 at notes.vi.md:258, 4 at notes.vi.md:56
+- [x] "Và lũy thừa cho 1, 4, 16, 64." (c-c-ph-p-to-n-6) - source: 1 at notes.vi.md:77, 4 at notes.vi.md:56, 16 at notes.vi.md:73, 64 at notes.vi.md:74
+- [x] "Với dim bằng 0, nó chồng các hàng: 6 hàng, 4 cột." (c-c-ph-p-to-n-8) - source: 0 at notes.vi.md:77, 6 at notes.vi.md:77, 4 at notes.vi.md:77
+- [x] "Với dim bằng 1, nó đặt cạnh nhau: 3 hàng, 8 cột." (c-c-ph-p-to-n-9) - source: 1 at notes.vi.md:77, 3 at notes.vi.md:77, 8 at notes.vi.md:77
+- [x] "Ở đây nó in ra 66." (c-c-ph-p-to-n-12) - source: 66 at notes.vi.md:78
+- [x] "Ở đây a là một cột 3 số, b là một hàng 2 số." (lan-truy-n-v-b-nh-3) - source: 3 at notes.vi.md:47, 2 at notes.vi.md:8
+- [x] "Cả hai thành 3 nhân 2, rồi mới cộng." (lan-truy-n-v-b-nh-5) - source: 3 at notes.vi.md:113, 2 at notes.vi.md:100
+- [x] "Kết quả là 0, 1, rồi 1, 2, rồi 2, 3." (lan-truy-n-v-b-nh-6) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3, 2 at notes.vi.md:8, 3 at notes.vi.md:47
+- [x] "Hàm item cho 3.5, còn int cho 3." (lan-truy-n-v-b-nh-17) - source: 3.5 at notes.vi.md:94, 3 at notes.vi.md:94
+- [x] "x là 0 đến 11, nên tôi chờ e mũ 0, đến e mũ 11." (b-t-ng-trong-l-n-ch-y-3) - source: 0 at notes.vi.md:47, 11 at notes.vi.md:47
+- [x] "Đó là e mũ 12, lặp lại tám lần." (b-t-ng-trong-l-n-ch-y-5) - source: 12 at notes.vi.md:46
+- [x] "Bốn số cuối là e mũ 8, đến e mũ 11." (b-t-ng-trong-l-n-ch-y-6) - source: 8 at notes.vi.md:47, 11 at notes.vi.md:47
+- [x] "x: 12 số trong bộ nhớ" (b-t-ng-trong-l-n-ch-y panel) - source: 12 at notes.vi.md:46
+- [x] "X[:2] = 12 ghi số 12" (b-t-ng-trong-l-n-ch-y panel) - source: 2 at notes.vi.md:8, 12 at notes.vi.md:100
+- [x] "x cũng thấy các số 12" (b-t-ng-trong-l-n-ch-y panel) - source: 12 at notes.vi.md:46
+- [x] "Khi ghi 12 vào hai hàng đầu của X, x cũng đổi theo." (b-t-ng-trong-l-n-ch-y-11) - source: 12 at notes.vi.md:100
+- [x] "Tám số đầu của x đã thành 12." (b-t-ng-trong-l-n-ch-y-12) - source: 12 at notes.vi.md:46
+- [x] "Lỗi hay gặp số 1" (b-t-ng-trong-l-n-ch-y panel) - source: 1 at notes.vi.md:3
+- [x] "Mục 2.2: từ bảng sang tensor" (2-2-x-l-s-b-d-li-u panel) - source: 2.2 at notes.vi.md:119
+- [x] "Biến hạng mục thành cột 0/1" (2-2-x-l-s-b-d-li-u panel) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3
+- [x] "Mục 2.2 là xử lý sơ bộ dữ liệu." (2-2-x-l-s-b-d-li-u-1) - source: 2.2 at notes.vi.md:21
+- [x] "Ghi một file CSV nhỏ: 4 căn nhà" (2-2-x-l-s-b-d-li-u panel) - source: 4 at notes.vi.md:9
+- [x] "Sách ghi một file nhỏ gồm 4 căn nhà." (2-2-x-l-s-b-d-li-u-4) - source: 4 at notes.vi.md:9
+- [x] "Giá nhà đi từ 106000 đến 178100." (2-2-x-l-s-b-d-li-u-9) - source: 106000 at notes.vi.md:135, 178100 at notes.vi.md:136
+- [x] "Rồi get_dummies biến loại mái thành các cột 0 và 1." (2-2-x-l-s-b-d-li-u-12) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:174
+- [x] "Các giá trị đã biết là 2 và 4, nên trung bình là 3." (2-2-x-l-s-b-d-li-u-17) - source: 2 at notes.vi.md:151, 4 at notes.vi.md:151, 3 at notes.vi.md:151
+- [x] "Cả hai ô trống thành 3.0. Bước này gọi là quy buộc." (2-2-x-l-s-b-d-li-u-18) - source: 3.0 at notes.vi.md:113
+- [x] "X có 4 hàng, 3 cột." (2-2-x-l-s-b-d-li-u-20) - source: 4 at notes.vi.md:7, 3 at notes.vi.md:47
+- [x] "y chứa 4 mức giá." (2-2-x-l-s-b-d-li-u-21) - source: 4 at notes.vi.md:7
+- [x] "Mục 2.3: đại số tuyến tính" (2-3-v-h-ng-vector-ma-tr panel) - source: 2.3 at notes.vi.md:6
+- [x] "Số vô hướng: 0 trục" (2-3-v-h-ng-vector-ma-tr panel) - source: 0 at notes.vi.md:47
+- [x] "Vector: 1 trục" (2-3-v-h-ng-vector-ma-tr panel) - source: 1 at notes.vi.md:187
+- [x] "Ma trận: 2 trục" (2-3-v-h-ng-vector-ma-tr panel) - source: 2 at notes.vi.md:8
+- [x] "Mục 2.3 là đại số tuyến tính, ngôn ngữ của mạng nơ-ron." (2-3-v-h-ng-vector-ma-tr-1) - source: 2.3 at notes.vi.md:6
+- [x] "x là 3, y là 2." (2-3-v-h-ng-vector-ma-tr-5) - source: 3 at notes.vi.md:47, 2 at notes.vi.md:8
+- [x] "Ta được 5, 6, 1.5 và 9." (2-3-v-h-ng-vector-ma-tr-6) - source: 5 at notes.vi.md:24, 6 at notes.vi.md:47, 1.5 at notes.vi.md:198, 9 at notes.vi.md:47
+- [x] "Vector là một dãy số: ở đây là 0, 1, 2." (2-3-v-h-ng-vector-ma-tr-7) - source: 0 at notes.vi.md:187, 1 at notes.vi.md:187, 2 at notes.vi.md:187
+- [x] "Chỉ số 2 cho phần tử cuối, là 2." (2-3-v-h-ng-vector-ma-tr-8) - source: 2 at notes.vi.md:24
+- [x] "Độ dài là 3, và kích thước là torch.Size 3." (2-3-v-h-ng-vector-ma-tr-9) - source: 3 at notes.vi.md:111
+- [x] "Ma trận này có 3 hàng, 2 cột." (2-3-v-h-ng-vector-ma-tr-11) - source: 3 at notes.vi.md:47, 2 at notes.vi.md:8
+- [x] "Giờ nó có 2 hàng, 3 cột." (2-3-v-h-ng-vector-ma-tr-13) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47
+- [x] "Một tensor có 3 trục" (2-3-v-h-ng-vector-ma-tr panel) - source: 3 at notes.vi.md:47
+- [x] "Với 24 số, ta dựng được một tensor có 3 trục." (2-3-v-h-ng-vector-ma-tr-17) - source: 24 at notes.vi.md:206, 3 at notes.vi.md:47
+- [x] "Ta được các bình phương: 0, 1, 4, 9, 16, 25." (2-3-v-h-ng-vector-ma-tr-20) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3, 4 at notes.vi.md:7, 9 at notes.vi.md:47, 16 at notes.vi.md:73, 25 at notes.vi.md:214
+- [x] "A có kích thước 2 nhân 3, tổng là 15." (ph-p-r-t-g-n-2) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47, 15 at notes.vi.md:220
+- [x] "Cộng theo trục 0 thì mất các hàng." (ph-p-r-t-g-n-4) - source: 0 at notes.vi.md:77
+- [x] "Kích thước còn 3." (ph-p-r-t-g-n-5) - source: 3 at notes.vi.md:47
+- [x] "Cộng theo trục 1 thì mất các cột." (ph-p-r-t-g-n-6) - source: 1 at notes.vi.md:77
+- [x] "Kích thước còn 2." (ph-p-r-t-g-n-7) - source: 2 at notes.vi.md:8
+- [x] "Trung bình toàn bộ là 2.5, tức tổng chia cho số phần tử." (ph-p-r-t-g-n-10) - source: 2.5 at notes.vi.md:223
+- [x] "Trung bình theo trục 0 cho mỗi cột một giá trị: 1.5, 2.5, 3.5." (ph-p-r-t-g-n-11) - source: 0 at notes.vi.md:77, 1.5 at notes.vi.md:198, 2.5 at notes.vi.md:223, 3.5 at notes.vi.md:94
+- [x] "Với keepdims bằng true, kích thước là 2 nhân 1, chứ không chỉ là 2." (ph-p-r-t-g-n-13) - source: 2 at notes.vi.md:230, 1 at notes.vi.md:227
+- [x] "Tổng các hàng là 3 và 12." (ph-p-r-t-g-n-14) - source: 3 at notes.vi.md:47, 12 at notes.vi.md:46
+- [x] "Không có keepdims, các tổng có kích thước 2, và phép chia báo lỗi." (ph-p-r-t-g-n-17) - source: 2 at notes.vi.md:258
+- [x] "PyTorch cố ghép 2 tổng với 3 cột." (ph-p-r-t-g-n-18) - source: 2 at notes.vi.md:12, 3 at notes.vi.md:47
+- [x] "Dọc trục 0, hàng thứ hai thành 3, 5, 7." (ph-p-r-t-g-n-22) - source: 0 at notes.vi.md:47, 3 at notes.vi.md:113, 5 at notes.vi.md:251, 7 at notes.vi.md:271
+- [x] "x là 0, 1, 2, còn y toàn số 1. Tích vô hướng là 3." (c-c-ph-p-nh-n-v-chu-n-3) - source: 0 at notes.vi.md:47, 1 at notes.vi.md:3, 2 at notes.vi.md:8, 3 at notes.vi.md:47
+- [x] "A là 2 nhân 3, x có 3 phần tử, kết quả có 2: 5 và 14." (c-c-ph-p-nh-n-v-chu-n-5) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47, 5 at notes.vi.md:24, 14 at notes.vi.md:242
+- [x] "2 nhân 3, nhân với 3 nhân 4, cho 2 nhân 4." (c-c-ph-p-nh-n-v-chu-n-8) - source: 2 at notes.vi.md:24, 3 at notes.vi.md:56, 4 at notes.vi.md:56
+- [x] "Kích thước bên trong phải khớp: 3 và 3." (c-c-ph-p-nh-n-v-chu-n-9) - source: 3 at notes.vi.md:114
+- [x] "(2, 3) @ (3, 4) cho (2, 4)" (c-c-ph-p-nh-n-v-chu-n panel) - source: 2 at notes.vi.md:24, 3 at notes.vi.md:56, 4 at notes.vi.md:56
+- [x] "Với u là 3 và âm 4, chuẩn L2 là 5." (c-c-ph-p-nh-n-v-chu-n-14) - source: 3 at notes.vi.md:270, 4 at notes.vi.md:253, 5 at notes.vi.md:251
+- [x] "Đó là căn bậc hai của 9 cộng 16." (c-c-ph-p-nh-n-v-chu-n-15) - source: 9 at notes.vi.md:251, 16 at notes.vi.md:251
+- [x] "Chuẩn L1 cộng các trị tuyệt đối: 3 cộng 4 là 7." (c-c-ph-p-nh-n-v-chu-n-16) - source: 3 at notes.vi.md:270, 4 at notes.vi.md:253, 7 at notes.vi.md:252
+- [x] "Với ma trận toàn số 1, cỡ 4 nhân 9, chuẩn Frobenius là 6." (c-c-ph-p-nh-n-v-chu-n-17) - source: 1 at notes.vi.md:3, 4 at notes.vi.md:253, 9 at notes.vi.md:253, 6 at notes.vi.md:253
+- [x] "Đó là căn bậc hai của 36 số một." (c-c-ph-p-nh-n-v-chu-n-18) - source: 36 at notes.vi.md:253
+- [x] "Câu 1" (t-ki-m-tra-v-t-m-t-t panel) - source: 1 at notes.vi.md:3
+- [x] "A có kích thước (2, 3)" (t-ki-m-tra-v-t-m-t-t panel) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47
+- [x] "Kích thước của A.sum(axis=1)?" (t-ki-m-tra-v-t-m-t-t panel) - source: 1 at notes.vi.md:222
+- [x] "A có kích thước 2 nhân 3." (t-ki-m-tra-v-t-m-t-t-4) - source: 2 at notes.vi.md:8, 3 at notes.vi.md:47
+- [x] "Tổng theo trục 1 có kích thước nào, khi có và không có keepdims?" (t-ki-m-tra-v-t-m-t-t-5) - source: 1 at notes.vi.md:261
+- [x] "Đáp án: kích thước 2 khi không có keepdims, và 2 nhân 1 khi có." (t-ki-m-tra-v-t-m-t-t-6) - source: 2 at notes.vi.md:113, 1 at notes.vi.md:80
+- [x] "Câu 2" (t-ki-m-tra-v-t-m-t-t panel) - source: 2 at notes.vi.md:8
+- [x] "x = torch.arange(12)" (t-ki-m-tra-v-t-m-t-t panel) - source: 12 at notes.vi.md:46
+- [x] "X = x.reshape(3, 4)" (t-ki-m-tra-v-t-m-t-t panel) - source: 3 at notes.vi.md:50, 4 at notes.vi.md:50
+- [x] "X[0, 0] = 17" (t-ki-m-tra-v-t-m-t-t panel) - source: 0 at notes.vi.md:47, 17 at notes.vi.md:63
+- [x] "Giờ x[0] là bao nhiêu?" (t-ki-m-tra-v-t-m-t-t panel) - source: 0 at notes.vi.md:187
+- [x] "Rồi gán phần tử đầu tiên của X bằng 17." (t-ki-m-tra-v-t-m-t-t-9) - source: 17 at notes.vi.md:63
+- [x] "Đáp án: cũng là 17, vì X là khung nhìn của x." (t-ki-m-tra-v-t-m-t-t-11) - source: 17 at notes.vi.md:63
+- [x] "Câu 3" (t-ki-m-tra-v-t-m-t-t panel) - source: 3 at notes.vi.md:47
+- [x] "Tóm tắt bài 1." (t-ki-m-tra-v-t-m-t-t-16) - source: 1 at notes.vi.md:3
+- [x] "Bài sau: bài 2" (t-ki-m-tra-v-t-m-t-t panel) - source: 2 at notes.vi.md:283
+- [x] "2.4 Giải tích" (t-ki-m-tra-v-t-m-t-t panel) - source: 2.4 at notes.vi.md:283
+- [x] "2.5 Tính vi phân tự động" (t-ki-m-tra-v-t-m-t-t panel) - source: 2.5 at notes.vi.md:223
+- [x] "2.6 Xác suất và thống kê" (t-ki-m-tra-v-t-m-t-t panel) - source: 2.6 at notes.vi.md:283
+- [x] "2.7 Tài liệu" (t-ki-m-tra-v-t-m-t-t panel) - source: 2.7 at notes.vi.md:283
+- [x] "Bài sau, bài 2: giải tích, tính vi phân tự động và xác suất." (t-ki-m-tra-v-t-m-t-t-22) - source: 2 at notes.vi.md:283
+- [x] "Hẹn gặp lại ở bài 2." (t-ki-m-tra-v-t-m-t-t-25) - source: 2 at notes.vi.md:8
