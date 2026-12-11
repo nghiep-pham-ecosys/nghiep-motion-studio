@@ -246,7 +246,7 @@ process-sim-lab, one topic file and one scenes file per language).
 | 3 | `voice` | `narrate <job>/scenes.json --lang <lang>`, one process per language, so each model is closed before the next | TTS venv |
 | 4 | `visuals` | `visuals --jobs <n>`: 3 clip builds at a time, 2 when less than 5 GB of memory is available as the step starts, or `--visual-jobs` (skipped when no scene has a generated visual) | system |
 | 5 | `render` | first the planned length from the narration audio: outside the gate's window it stops here, with how many words to add or cut; then `render --metadata comment=<cast>` | system |
-| 6 | `subtitles` | `subtitles <video> --check-drift --device <d>` (faster-whisper; `--device auto` by default: the GPU when ctranslate2 sees one, else the CPU) | TTS venv |
+| 6 | `subtitles` | `subtitles <video> --check-drift --device <d>` (faster-whisper; `--device auto` by default: the GPU when ctranslate2 sees one, else the CPU; model and windows per language, see "Subtitles") | TTS venv |
 | 7 | `gate` | `gate <video> --scenes <job>/scenes.json` (reads the drift report of step 6; loads no model) | system |
 | 8 | `shorts` | `shorts <video> --scenes <job>/scenes.json --count <n>` | system |
 
@@ -1040,6 +1040,47 @@ bias of its own. `--align` without narration timing gave cue starts within
 (checked 2026-11-25): faster-whisper MIT, Whisper models MIT,
 Systran/faster-whisper-tiny and -base MIT. Models live in
 `~/.cache/huggingface`, never in the repo.
+
+**Drift per language (issue 30).** The model and how much audio it hears at
+once are set per language in `subtitles.DRIFT_SETUPS`; `--model` and
+`--window-s` override them on `subtitles` and `gate`. English keeps `base`
+on the whole file. Vietnamese uses `large-v3-turbo` on windows of at most
+15 s (`--window-s 15`): `speech_windows` cuts the rendered audio in the
+middle of pauses of at least 0.25 s (from the audio alone, never from the
+cues being measured), each window is transcribed on its own, and its words
+are put back on the video clock before the usual matching. Inside a window
+the VAD only trims the edges (`window_vad`): with the whole-file setting it
+cuts out every pause of 150 ms or more, Whisper hears the sentences glued
+together, and the first word after a pause lands on the last word before it,
+about 1 s early (seen on most of the 13 cues off by more than 350 ms in
+d2l unit 2 with 15 s windows; keeping the pauses put those words within
+0.1 s). On a whole file, `base` mishears the cloned Vietnamese voice (half
+the cues unmatched) and even `large-v3-turbo` misplaces words around pauses
+by up to 2 s, mostly around English terms and numbers, while the cues are
+right (silencedetect puts the cue starts within p90 8 ms of the speech
+onsets). `--align` still
+hears the whole file with `base` (or `--model`). The report records the
+window length (`window_s`, 0 = whole file).
+
+Measured on 2026-12-11 on the existing renders, same cues, CPU int8
+(median / mean abs / p90 / max in ms, matched cues). Vietnamese before:
+`large-v3-turbo` on the whole file; English is the unchanged whole-file
+`base` path:
+
+| Video | Before | After | Drift check |
+|-------|--------|-------|-------------|
+| d2l unit 1, vi (13.5 min) | 0 / 255 / 1180 / 1840, 148/210 | 90 / 138 / 170 / 2465, 137/210 | fail -> pass |
+| d2l unit 2, vi (12.7 min) | -20 / 164 / 910 / 1740, 129/175 | 100 / 126 / 160 / 2445, 126/175 | fail -> pass |
+| process sim 02, vi (16.3 min) | -10 / 183 / 790 / 2580, 169/245 | 90 / 117 / 160 / 2195, 195/245 | fail -> pass |
+| d2l unit 1, en | 0 / 46 / 50 / 1910, 188/212 | the same | pass |
+| process sim 02, en | 0 / 42 / 50 / 1730, 227/242 | the same | pass |
+
+Windows put Whisper's Vietnamese word starts about 90-100 ms after the
+cue starts (median), half of the 200 ms limit; the remaining large single
+offsets (max) are first words that Whisper misheard, matched to the same
+word in the sentence before. A 13-16 min Vietnamese video takes about 7-14
+min on the CPU (about 55 windows of up to 15 s for `large-v3-turbo`), against
+under 1 min for English with `base`.
 
 ## Quality gate (issue 10)
 

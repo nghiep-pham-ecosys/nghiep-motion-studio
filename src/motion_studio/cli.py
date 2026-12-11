@@ -13,7 +13,7 @@ from .encoder import ENCODER_ENV, ENCODERS, default_encoder
 from .gate import MAX_DURATION_S as GATE_MAX_S, MIN_DURATION_S as GATE_MIN_S
 from .render import RenderError, RenderOptions, plan, render, with_generated_visuals
 from .schema import Scenes, ScenesError, load, load_schema
-from .subtitles import DEFAULT_MODEL as DEFAULT_WHISPER_MODEL
+from .subtitles import DEFAULT_MODEL as DEFAULT_WHISPER_MODEL, DRIFT_SETUPS
 from .theme import THEMES
 from .visuals import GENERATED_KINDS, VisualError, missing_tools
 from . import workdir
@@ -35,6 +35,20 @@ def _non_negative(text: str) -> int:
     if value < 0:
         raise argparse.ArgumentTypeError("must be >= 0")
     return value
+
+
+def _non_negative_float(text: str) -> float:
+    value = float(text)
+    if not 0 <= value < float("inf"):  # also refuses nan
+        raise argparse.ArgumentTypeError("must be a number >= 0")
+    return value
+
+
+def _drift_defaults() -> str:
+    """For --help: the drift model (and windows) of each configured language, then the rest."""
+    parts = [f"{lang} {s.model}" + (f" in {s.window_s:g} s windows" if s.window_s else "")
+             for lang, s in sorted(DRIFT_SETUPS.items())]
+    return ", ".join(parts + [f"others {DEFAULT_WHISPER_MODEL}"])
 
 
 def _crf(text: str) -> int:
@@ -383,7 +397,8 @@ def _narration_lines(scenes_file: str, lang: str) -> tuple[list[str], list[str]]
 
 
 def _cmd_subtitles(args: argparse.Namespace) -> int:
-    from .subtitles import SubtitleError, burn, drift, sidecar, video_size, whisper_recogniser, write_srt
+    from .subtitles import (DEFAULT_MODEL, SubtitleError, burn, drift, drift_setup, sidecar, video_size,
+                            whisper_recogniser, write_srt)
 
     video = Path(args.video)
     lang = args.lang or _lang_of(video)
@@ -401,16 +416,17 @@ def _cmd_subtitles(args: argparse.Namespace) -> int:
         print(f"FAIL no {lines_path.name}: render a narrated scenes.json, or pass --scenes and --align", file=sys.stderr)
         return 1
     words = None
+    setup = drift_setup(lang, args.model, args.window_s)
     try:
-        recognise = whisper_recogniser(args.model, args.device) if (args.align or args.check_drift) else None
         if args.align:
             from .subtitles import align_lines
 
+            model = args.model or DEFAULT_MODEL  # alignment always hears the whole file
             texts, ids = _narration_lines(args.scenes, lang)
-            words = recognise(video, lang)
+            words = whisper_recogniser(model, args.device)(video, lang)
             lines = align_lines(texts, words, ids)
             lines_path.write_text(json.dumps(lines, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            print(f"OK   {lines_path} ({len(lines)} line(s) aligned with faster-whisper {args.model})")
+            print(f"OK   {lines_path} ({len(lines)} line(s) aligned with faster-whisper {model})")
         else:
             lines = json.loads(lines_path.read_text(encoding="utf-8"))
         w, h = video_size(video)
@@ -423,7 +439,11 @@ def _cmd_subtitles(args: argparse.Namespace) -> int:
             if words is not None:
                 print("NOTE drift after --align compares the cues with the words they were aligned from "
                       "(a self-consistency check only)", file=sys.stderr)
-            report = drift(cues, words if words is not None else recognise(video, lang), lang, args.model)
+            if words is not None:
+                report = drift(cues, words, lang, args.model or DEFAULT_MODEL)
+            else:
+                recognise = whisper_recogniser(setup.model, args.device, window_s=setup.window_s)
+                report = drift(cues, recognise(video, lang), lang, setup.model, setup.window_s)
             sidecar(video, ".drift.json").write_text(report.json(), encoding="utf-8")
             print(f"{'OK  ' if report.ok else 'FAIL'} {report.summary()}")
             if not report.ok:
@@ -450,10 +470,12 @@ def _cmd_gate(args: argparse.Namespace) -> int:
         print("FAIL --min-s is larger than --max-s", file=sys.stderr)
         return 2
     if args.check_drift:
-        from .subtitles import SubtitleError, whisper_recogniser
+        from .subtitles import SubtitleError, drift_setup, whisper_recogniser
 
         try:
-            run_drift(video, lang, whisper_recogniser(args.model, args.device), args.model)
+            setup = drift_setup(lang, args.model, args.window_s)
+            run_drift(video, lang, whisper_recogniser(setup.model, args.device, window_s=setup.window_s), setup.model,
+                      setup.window_s)
         except (SubtitleError, OSError, ValueError) as exc:
             print(f"WARN drift not measured: {exc}", file=sys.stderr)  # the drift check below then fails
     report = run_gate(video, Path(args.scenes), lang, limits)
@@ -910,7 +932,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="subtitle box colours for --burn (default: the theme of --scenes, else light)")
     st.add_argument("--check-drift", action="store_true",
                     help="compare cue starts with faster-whisper word starts; exit 1 when the drift gate fails (writes .drift.json)")
-    st.add_argument("--model", default=DEFAULT_WHISPER_MODEL, help=f"faster-whisper model (default: {DEFAULT_WHISPER_MODEL})")
+    st.add_argument("--model", help=f"faster-whisper model (default for drift: per language, {_drift_defaults()}; "
+                    f"for --align: {DEFAULT_WHISPER_MODEL})")
+    st.add_argument("--window-s", type=_non_negative_float,
+                    help="drift: transcribe windows of at most this many seconds, cut at pauses; 0 = the whole file "
+                    "(default: per language)")
     st.add_argument("--device", default="cpu", help="cpu (default), cuda or auto")
     _add_encoder(st, "--burn")
     st.set_defaults(func=_cmd_subtitles)
@@ -924,7 +950,10 @@ def build_parser() -> argparse.ArgumentParser:
     gt.add_argument("--max-s", type=float, default=GATE_MAX_S, help=f"longest allowed length in seconds (default: {GATE_MAX_S:g})")
     gt.add_argument("--check-drift", action="store_true",
                     help="measure drift with faster-whisper first (needs the subtitles extra); else .drift.json is read")
-    gt.add_argument("--model", default=DEFAULT_WHISPER_MODEL, help=f"faster-whisper model for --check-drift (default: {DEFAULT_WHISPER_MODEL})")
+    gt.add_argument("--model", help=f"faster-whisper model for --check-drift (default: per language, {_drift_defaults()})")
+    gt.add_argument("--window-s", type=_non_negative_float,
+                    help="--check-drift: windows of at most this many seconds, cut at pauses; 0 = the whole file "
+                    "(default: per language)")
     gt.add_argument("--device", default="cpu", help="cpu (default), cuda or auto")
     gt.add_argument("--report", help="where to write the JSON report (default: <name>.<lang>.gate.json)")
     gt.set_defaults(func=_cmd_gate)

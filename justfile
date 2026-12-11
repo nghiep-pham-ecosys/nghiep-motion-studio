@@ -144,7 +144,7 @@ vhs-install:
     "${bin}/vhs" --version
     "${bin}/ttyd" --version
 
-# Check subtitle drift of a rendered video with faster-whisper base (CPU int8), e.g. just drift ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4
+# Check subtitle drift of a rendered video with faster-whisper on the CPU (en: base, whole file; vi: large-v3-turbo, 15 s windows), e.g. just drift ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4
 drift video:
     "{{tts_python}}" -m motion_studio subtitles "{{video}}" --check-drift
 

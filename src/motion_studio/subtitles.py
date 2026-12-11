@@ -14,7 +14,12 @@ transcribes the rendered audio with word timestamps. The narration words are
 matched to the recognised words (difflib on normalised words), which gives:
 
 - a drift report: for each cue, recognised start of its first word minus the
-  cue start (the cue end is not compared: cues are held on purpose);
+  cue start (the cue end is not compared: cues are held on purpose). The
+  model and how much audio it hears at once depend on the language
+  (``DRIFT_SETUPS``): Vietnamese is transcribed in short windows cut at
+  pauses, with the pauses inside a window kept (``window_vad``), because on
+  a whole file Whisper misplaces Vietnamese words around pauses by a second
+  or more while the cues are right;
 - an alignment when no timing file exists: each narration line starts at its
   first matched word and ends at its last one.
 
@@ -44,6 +49,8 @@ from .theme import Theme, ass_colour, get_theme
 MAX_DRIFT_S = 0.2  # the quality gate (see DriftReport)
 MAX_P90_S = 0.35  # a looser limit on the 90th percentile: catches a misplaced scene, tolerates single-word noise
 DEFAULT_MODEL = "base"  # the smallest model that met MAX_DRIFT_S on the sample (docs/spec.md, "Subtitles")
+WINDOW_S = 15.0  # longest stretch of audio the windowed drift check transcribes at once (see speech_windows)
+WINDOW_PAUSE_S = 0.25  # a window ends in the middle of a silent run at least this long
 LANDSCAPE_CHARS = 42  # characters per row; two rows per cue
 PORTRAIT_CHARS = 20
 MIN_CUE_S = 1.0
@@ -71,6 +78,26 @@ class Word:
     start_s: float
     end_s: float
     text: str
+
+
+@dataclass(frozen=True)
+class DriftSetup:
+    """How the drift check listens to one language: the faster-whisper model and the window length (0: whole file)."""
+
+    model: str
+    window_s: float = 0.0
+
+
+# Per-language drift setup (docs/spec.md, "Subtitles"). base mishears Vietnamese (half the cues unmatched), and on a
+# whole file even large-v3-turbo misplaces Vietnamese words around pauses by up to 2 s; on short windows that keep
+# their pauses it does not. English keeps the whole-file path with base, which passes and is the cheapest.
+DRIFT_SETUPS: dict[str, DriftSetup] = {"vi": DriftSetup("large-v3-turbo", WINDOW_S)}
+
+
+def drift_setup(lang: str, model: str | None = None, window_s: float | None = None) -> DriftSetup:
+    """The drift setup of ``lang``; ``model`` and ``window_s`` (when given) override it."""
+    base = DRIFT_SETUPS.get(lang, DriftSetup(DEFAULT_MODEL))
+    return DriftSetup(model or base.model, base.window_s if window_s is None else float(window_s))
 
 
 # --- text layout -------------------------------------------------------------------------------------------------
@@ -211,6 +238,42 @@ def snap_to_speech(words: list["Word"], act: Activity, min_voiced: float = 0.5) 
         limit = words[i + 1].start_s if i + 1 < len(words) else w.end_s + 2.0
         out.append(Word(onset, max(onset, w.end_s), w.text) if k < n and onset <= limit + 0.05 else w)
     return out
+
+
+def speech_windows(act: Activity, max_s: float = WINDOW_S,
+                   min_pause_s: float = WINDOW_PAUSE_S) -> list[tuple[float, float]]:
+    """Cut a track into windows of at most ``max_s`` that hold speech, each cut in the middle of a pause.
+
+    The cuts come from the audio alone (never from the cues being measured), so a cue that is off still lands
+    inside a window with its speech. A window ends at the last pause that fits; a stretch with no pause of
+    ``min_pause_s`` is cut at ``max_s``. Windows with no voiced frame are left out.
+    """
+    if max_s <= 0:
+        raise ValueError("max_s must be positive")
+    total = round(len(act.voiced) * act.frame_s, 3)
+    cuts = [round((a + b) / 2, 3) for a, b in act.pauses(0.0, total, min_pause_s)]
+    out: list[tuple[float, float]] = []
+    t = 0.0
+    while t < total:
+        if t + max_s >= total:
+            end = total
+        else:
+            fit = [c for c in cuts if t < c <= t + max_s]
+            end = fit[-1] if fit else round(t + max_s, 3)
+        if act.span(t, end) is not None:
+            out.append((t, end))
+        t = end
+    return out
+
+
+def recognise_windows(transcribe: Callable[[Any, str], list["Word"]], samples: Any, windows: list[tuple[float, float]],
+                      lang: str, rate: int = 16000) -> list["Word"]:
+    """Transcribe each window of ``samples`` on its own and put its words on the track clock."""
+    words: list[Word] = []
+    for a, b in windows:
+        for w in transcribe(samples[int(round(a * rate)) : int(round(b * rate))], lang):
+            words.append(Word(round(w.start_s + a, 3), round(w.end_s + a, 3), w.text))
+    return words
 
 
 def trim_lines(lines: list[dict[str, Any]], act: Activity) -> list[dict[str, Any]]:
@@ -397,6 +460,7 @@ class DriftReport:
     p90_abs_s: float
     max_abs_s: float
     trend_s: float  # mean signed offset of the second half minus the first half
+    window_s: float = 0.0  # how the words were heard: 0 = the whole file at once, else windows of at most this long
     limit_s: float = MAX_DRIFT_S
     p90_limit_s: float = MAX_P90_S
     worst: list[dict[str, Any]] = field(default_factory=list)
@@ -413,8 +477,9 @@ class DriftReport:
 
     def summary(self) -> str:
         ms = lambda v: f"{v * 1000:.0f} ms"  # noqa: E731
+        how = f"{self.model}, {self.window_s:g} s windows" if self.window_s else self.model
         return (
-            f"drift {self.lang} ({self.model}): median {ms(self.median_s)}, mean |d| {ms(self.mean_abs_s)}, "
+            f"drift {self.lang} ({how}): median {ms(self.median_s)}, mean |d| {ms(self.mean_abs_s)}, "
             f"p90 {ms(self.p90_abs_s)}, max {ms(self.max_abs_s)}, trend {ms(self.trend_s)} over "
             f"{self.matched}/{self.cues} cue(s) (limits {ms(self.limit_s)}, p90 {ms(self.p90_limit_s)})"
         )
@@ -481,7 +546,7 @@ def anchor(cue: Cue, words: list[Word], reach_s: float = ANCHOR_REACH_S) -> int 
     return best[1] if best else None
 
 
-def drift(cues: list[Cue], words: list[Word], lang: str = "", model: str = "") -> DriftReport:
+def drift(cues: list[Cue], words: list[Word], lang: str = "", model: str = "", window_s: float = 0.0) -> DriftReport:
     """Compare each cue start with the recognised start of its first word (matched near the cue, see local_matches
     and anchor)."""
     pairs = []
@@ -500,7 +565,7 @@ def drift(cues: list[Cue], words: list[Word], lang: str = "", model: str = "") -
     trend = statistics.fmean(signed[half:]) - statistics.fmean(signed[:half]) if half else 0.0
     pick = lambda q: absd[min(len(absd) - 1, math.ceil(q * len(absd)) - 1)] if absd else 0.0  # noqa: E731
     return DriftReport(
-        lang=lang, model=model, cues=len(cues), matched=len(rows),
+        lang=lang, model=model, window_s=window_s, cues=len(cues), matched=len(rows),
         median_s=round(statistics.median(signed), 3) if signed else 0.0,
         mean_abs_s=round(statistics.fmean(absd), 3) if absd else 0.0,
         p90_abs_s=pick(0.9), max_abs_s=absd[-1] if absd else 0.0, trend_s=round(trend, 3),
@@ -572,6 +637,16 @@ Recogniser = Callable[[Path, str], list[Word]]
 VAD_PARAMETERS = {"speech_pad_ms": 30, "min_silence_duration_ms": 150}
 
 
+def window_vad(window_s: float) -> dict[str, int]:
+    """VAD parameters for one window: trim its edges, but keep every pause inside it.
+
+    With the whole-file setting, VAD cuts out each pause of 150 ms or more and Whisper hears the sentences glued
+    together; mapped back to the clock, the first word after a pause often lands on the last word before it
+    (about 1 s early). A window is already cut at pauses and short, so nothing inside it needs removing.
+    """
+    return {"speech_pad_ms": VAD_PARAMETERS["speech_pad_ms"], "min_silence_duration_ms": int(window_s * 1000) + 1}
+
+
 def decode_16k(media: Path, ffmpeg: str = "ffmpeg") -> Any:
     """The first audio track as 16 kHz mono float32 samples (numpy), decoded by ffmpeg.
 
@@ -591,8 +666,11 @@ def decode_16k(media: Path, ffmpeg: str = "ffmpeg") -> Any:
 
 
 def whisper_recogniser(model: str = DEFAULT_MODEL, device: str = "cpu",
-                       log: Callable[[str], None] | None = None) -> Recogniser:
+                       log: Callable[[str], None] | None = None, window_s: float = 0.0) -> Recogniser:
     """A local faster-whisper recogniser with word timestamps (MIT; weights go to the Hugging Face cache).
+
+    With ``window_s`` > 0 the audio is transcribed in windows of at most that
+    length, cut at pauses (``speech_windows``), instead of as one file.
 
     CPU with int8 is the default: the small models run faster than real time
     there, need no CUDA libraries and leave the GPU to the TTS step. ``auto``
@@ -636,23 +714,32 @@ def whisper_recogniser(model: str = DEFAULT_MODEL, device: str = "cpu",
             raise
         to_cpu(exc)
 
-    def transcribe(audio: Path, lang: str) -> list[Word]:
+    vad = window_vad(window_s) if window_s > 0 else VAD_PARAMETERS
+
+    def transcribe(samples: Any, lang: str) -> list[Word]:
         segments, _ = state["asr"].transcribe(
-            decode_16k(audio), language=lang, word_timestamps=True, beam_size=5, vad_filter=True,
-            vad_parameters=VAD_PARAMETERS, condition_on_previous_text=False,
+            samples, language=lang, word_timestamps=True, beam_size=5, vad_filter=True,
+            vad_parameters=vad, condition_on_previous_text=False,
         )
         return [Word(float(w.start), float(w.end), str(w.word)) for seg in segments for w in (seg.words or [])]
 
     def recognise(audio: Path, lang: str) -> list[Word]:
         try:
+            act, samples = activity(audio), decode_16k(audio)
+
+            def listen() -> list[Word]:
+                if window_s > 0:
+                    return recognise_windows(transcribe, samples, speech_windows(act, window_s), lang)
+                return transcribe(samples, lang)
+
             try:
-                words = transcribe(audio, lang)
+                words = listen()
             except RuntimeError as exc:  # for example missing CUDA libraries, found only at the first encode
                 if not (auto and state["device"] == "cuda"):
                     raise
                 to_cpu(exc)
-                words = transcribe(audio, lang)
-            return snap_to_speech(words, activity(audio))
+                words = listen()
+            return snap_to_speech(words, act)
         except SubtitleError:
             raise
         except RuntimeError as exc:
