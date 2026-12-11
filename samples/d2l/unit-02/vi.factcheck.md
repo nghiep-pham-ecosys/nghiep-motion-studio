@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-03
-Narration: 4da2242174fe
+Narration: 3184b241b88c
 
 Source: the study notes notes.vi.md and the code and run outputs next to them.
 Check each claim against its source, then tick it. The builder found every number below in the file and
@@ -104,7 +104,7 @@ counts.
 - [ ] "Nó phát hiện 0.98 số người bệnh, và báo nhầm với tỉ lệ 0.03." (nh-l-bayes-14) - source: 0.98 at notes.vi.md:233, 0.03 at notes.vi.md:90
 - [ ] "Nếu cả hai lần đều dương tính, khả năng bị bệnh là 0.8307." (nh-l-bayes-15) - source: 0.8307 at notes.vi.md:234
 - [ ] "Một khoản đầu tư mất trắng với xác suất 0.5, gấp 2 với 0.4, và gấp 10 với 0.1." (k-v-ng-v-l-i-s-3-3) - source: 0.5 at notes.vi.md:236, 2 at notes.vi.md:236, 0.4 at notes.vi.md:237, 10 at notes.vi.md:52, 0.1 at notes.vi.md:54
-- [ ] "Lợi nhuận kỳ vọng là 1.8." (k-v-ng-v-l-i-s-3-4) - source: 1.8 at notes.vi.md:237
+- [ ] "Số tiền thu về kỳ vọng là 1.8 lần vốn." (k-v-ng-v-l-i-s-3-4) - source: 1.8 at notes.vi.md:237
 - [ ] "Nó in ra 8.36." (k-v-ng-v-l-i-s-3-6) - source: 8.36 at notes.vi.md:238
 - [ ] "Căn bậc hai của nó, độ lệch chuẩn, là 2.8914." (k-v-ng-v-l-i-s-3-7) - source: 2.8914 at notes.vi.md:238
 - [ ] "Tôi lặp lại mỗi thí nghiệm 1000 lần." (k-v-ng-v-l-i-s-3-10) - source: 1000 at notes.vi.md:242

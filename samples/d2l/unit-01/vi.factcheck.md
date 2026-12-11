@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-03
-Narration: 98282b602506
+Narration: 6c4adda4b80c
 
 Source: the study notes notes.vi.md and the code and run outputs next to them.
 Check each claim against its source, then tick it. The builder found every number below in the file and

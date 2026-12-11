@@ -259,5 +259,5 @@ Host: Keepdims keeps an axis, so a sum can broadcast back.
 Host: Star is elementwise, and the at sign is the matrix product.
 [points Next: unit 2 | 2.4 Calculus | 2.5 Automatic differentiation | 2.6 Probability and statistics | 2.7 Documentation]
 Host: Next time, unit 2: calculus, automatic differentiation and probability.
-Host: The notes and the code outputs are linked in the description.
+Host: The video script and its fact check are linked in the description.
 Host: Thanks for learning with me. See you in unit 2.
