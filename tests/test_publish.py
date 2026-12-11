@@ -34,9 +34,10 @@ CHAPTERS = [("intro", "Intro", 0.0, 40.0), ("why", "Why it matters", 40.0, 300.0
 class FakeGh:
     """Answers like gh does for releases and runs; keeps draft releases in memory."""
 
-    def __init__(self, releases=None, runs=None, result=None):
+    def __init__(self, releases=None, runs=None, result=None, artifacts=None):
         self.releases = releases if releases is not None else {}
         self.runs, self.result, self.cmds = runs or [], result, []
+        self.artifacts = artifacts  # {run id: {artifact name: {path in the artifact: JSON}}}; None: any run, result.json
 
     def __call__(self, cmd, **kw):
         self.cmds.append(cmd)
@@ -63,7 +64,16 @@ class FakeGh:
             return ok(json.dumps(self.runs))
         if args[:2] == ["run", "download"]:
             out = Path(args[args.index("--dir") + 1])
-            (out / "result.json").write_text(json.dumps(self.result))
+            out.mkdir(parents=True, exist_ok=True)
+            if self.artifacts is None:
+                files = {"result.json": self.result}
+            else:
+                files = self.artifacts.get(args[2], {}).get(args[args.index("--name") + 1])
+                if files is None:
+                    return subprocess.CompletedProcess(cmd, 1, "", "no artifact matches any of the names or patterns provided\n")
+            for rel, doc in files.items():
+                (out / rel).parent.mkdir(parents=True, exist_ok=True)
+                (out / rel).write_text(json.dumps(doc))
             return ok()
         raise AssertionError(f"unexpected gh call {cmd}")
 
@@ -323,6 +333,113 @@ class PublishTest(unittest.TestCase):
         none = FakeGh(runs=runs[2:], result=self.result_for(staged))
         with self.assertRaisesRegex(PublishError, "ended failure"):
             publish.finish(staged.record, gh=Gh(run=none), clean=False)
+
+    # --- finish: tag runs and queue runs (issue 91) ----------------------------------------------------------------
+
+    @staticmethod
+    def live_run(rid, kind, conclusion="success"):
+        return {"databaseId": rid, "displayTitle": f"youtube upload live {kind}", "status": "completed",
+                "conclusion": conclusion}
+
+    def downloads(self, fake):
+        return [(c[3], c[c.index("--name") + 1]) for c in fake.cmds if c[1:3] == ["run", "download"]]
+
+    def finish_with(self, runs, artifacts, run_id=None):
+        staged, _ = self.stage()
+        fake = self.last_fake = FakeGh(runs=runs, artifacts=artifacts)
+        done = publish.finish(staged.record, gh=Gh(run=fake), run_id=run_id, clean=False)
+        return done, fake
+
+    def test_finish_tag_run_only(self):
+        staged, _ = self.stage()
+        result = self.result_for(staged)
+        done, fake = self.finish_with([self.live_run(12, "yt-demo-en")],
+                                      {"12": {"youtube-upload-yt-demo-en": {"result.json": result}}})
+        self.assertEqual(done.files[0]["remote_id"], "VID00000001")
+        self.assertEqual(self.downloads(fake), [("12", "youtube-upload-yt-demo-en")])
+
+    def test_finish_queue_run_only(self):
+        staged, _ = self.stage()
+        other = {**self.result_for(staged), "tag": "yt-other-en", "job": "other"}
+        queue = {"yt-demo-en/result.json": self.result_for(staged), "yt-other-en/result.json": other}
+        done, fake = self.finish_with([self.live_run(20, "queue")], {"20": {"youtube-upload-queue": queue}})
+        self.assertEqual(done.files[0]["remote_id"], "VID00000001")
+        self.assertEqual(self.downloads(fake), [("20", "youtube-upload-queue")])
+
+    def test_finish_queue_run_red_but_the_batch_complete(self):
+        staged, _ = self.stage()
+        broken = {**self.result_for(staged), "tag": "yt-other-en", "job": "other", "complete": False}
+        queue = {"yt-demo-en/result.json": self.result_for(staged), "yt-other-en/result.json": broken}
+        runs = [self.live_run(31, "queue", "failure"), self.live_run(30, "yt-demo-en", "failure"),
+                {**self.live_run(32, "queue"), "status": "in_progress", "conclusion": ""}]
+        done, fake = self.finish_with(runs, {"31": {"youtube-upload-queue": queue}})
+        self.assertEqual(done.files[0]["remote_id"], "VID00000001")
+        self.assertEqual(self.downloads(fake), [("31", "youtube-upload-queue")])  # not the run still going, not 30
+
+    def test_finish_skips_queue_runs_without_the_batch_or_with_it_incomplete(self):
+        staged, _ = self.stage()
+        other = {**self.result_for(staged), "tag": "yt-other-en", "job": "other"}
+        runs = [self.live_run(43, "queue"), self.live_run(42, "queue", "failure"), self.live_run(41, "queue"),
+                self.live_run(40, "queue")]
+        artifacts = {"43": {"youtube-upload-queue": {"yt-other-en/result.json": other}},
+                     "42": {"youtube-upload-queue": {"yt-demo-en/result.json": self.result_for(staged, complete=False)}},
+                     "40": {"youtube-upload-queue": {"yt-demo-en/result.json": self.result_for(staged)}}}  # 41: none
+        done, fake = self.finish_with(runs, artifacts)
+        self.assertEqual(done.files[0]["remote_id"], "VID00000001")
+        self.assertEqual([rid for rid, _ in self.downloads(fake)], ["43", "42", "41", "40"])
+        with self.assertRaisesRegex(PublishError, r"no successful upload of yt-demo-en yet \(queue run 43 has no result "
+                                                  r"for yt-demo-en; queue run 42 left yt-demo-en incomplete; "
+                                                  r"queue run 41 has no youtube-upload-queue\)"):
+            self.finish_with(runs[:3], artifacts)
+
+    def test_finish_newer_tag_run_wins(self):
+        staged, _ = self.stage()
+        old = self.result_for(staged)
+        new = self.result_for(staged, items={k: {**v, "video_id": "NEWVID01"} for k, v in old["items"].items()})
+        runs = [self.live_run(50, "queue", "failure"), self.live_run(52, "yt-demo-en")]  # out of order on purpose
+        artifacts = {"50": {"youtube-upload-queue": {"yt-demo-en/result.json": old}},
+                     "52": {"youtube-upload-yt-demo-en": {"result.json": new}}}
+        done, fake = self.finish_with(runs, artifacts)
+        self.assertEqual(done.files[0]["remote_id"], "NEWVID01")
+        self.assertEqual(self.downloads(fake), [("52", "youtube-upload-yt-demo-en")])
+        runs = [self.live_run(53, "queue"), self.live_run(52, "yt-demo-en")]  # a newer queue run wins the same way
+        artifacts["53"] = {"youtube-upload-queue": {"yt-demo-en/result.json": old}}
+        done, fake = self.finish_with(runs, artifacts)
+        self.assertEqual(done.files[0]["remote_id"], "VID00000001")
+        self.assertEqual(self.downloads(fake), [("53", "youtube-upload-queue")])
+
+    def test_finish_opens_at_most_the_newest_queue_runs(self):
+        staged, _ = self.stage()
+        runs = [self.live_run(100 + n, "queue") for n in range(publish.MAX_QUEUE_RUNS + 5)]
+        with self.assertRaisesRegex(PublishError, "no successful upload"):
+            self.finish_with(runs, {})
+        self.assertEqual([rid for rid, _ in self.downloads(self.last_fake)],
+                         [str(100 + n) for n in range(publish.MAX_QUEUE_RUNS + 4, 4, -1)])  # the newest ones
+
+    def test_finish_run_option_reads_a_tag_run_or_a_queue_run(self):
+        staged, _ = self.stage()
+        result = self.result_for(staged)
+        artifacts = {"7": {"youtube-upload-yt-demo-en": {"result.json": result}},
+                     "8": {"youtube-upload-queue": {"yt-demo-en/result.json": result}},
+                     "9": {"youtube-upload-queue": {"yt-other-en/result.json": result}}}
+        done, fake = self.finish_with([], artifacts, run_id="7")
+        self.assertEqual(self.downloads(fake), [("7", "youtube-upload-yt-demo-en")])
+        self.assertFalse([c for c in fake.cmds if c[1:3] == ["run", "list"]])
+        done, fake = self.finish_with([], artifacts, run_id="8")
+        self.assertEqual(done.files[0]["remote_id"], "VID00000001")
+        self.assertEqual(self.downloads(fake), [("8", "youtube-upload-yt-demo-en"), ("8", "youtube-upload-queue")])
+        with self.assertRaisesRegex(PublishError, "queue run without a result for yt-demo-en"):
+            self.finish_with([], artifacts, run_id="9")
+        with self.assertRaisesRegex(PublishError, "neither youtube-upload-yt-demo-en"):
+            self.finish_with([], artifacts, run_id="10")
+
+    def test_cli_finish_with_run_reads_a_queue_run(self):
+        staged, _ = self.stage()
+        fake = FakeGh(artifacts={"8": {"youtube-upload-queue": {"yt-demo-en/result.json": self.result_for(staged)}}})
+        with mock.patch.object(publish, "Gh", lambda: Gh(binary="gh", run=fake)):
+            code, out, err = self.run_cli("finish-upload", str(staged.record), "--run", "8", "--no-clean")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("demo.en.mp4 -> VID00000001", out)
 
     def test_finish_refuses_a_result_that_does_not_match(self):
         staged, _ = self.stage()
