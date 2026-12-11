@@ -1,0 +1,12 @@
+# A copy of the lab-to-prod work ledger entry (content/work.yaml) that the post names, so the sample builds without
+# the lab-to-prod checkout. The ledger in lab-to-prod stays the source of truth. The post folder next to this file is
+# a copy of lab-to-prod content/2026-W51/2026-12-14-ai-eng-p8 at commit 5cb6200 (x.md and the post's own Short left out).
+entries:
+  - id: psl-runner-overflow
+    repo: process-sim-lab
+    ref: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/39
+    merged: 2026-12-04
+    what: >-
+      The runner returns a structured error instead of crashing or passing bad numbers: an integer
+      too large for a float is an input issue with its path, and a NaN or infinity anywhere in a
+      result becomes a model error rather than ok.
