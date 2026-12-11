@@ -158,7 +158,9 @@ class PublishTest(unittest.TestCase):
         self.assertEqual((item["title"], item["language"], item["publish_at"], item["kind"]),
                          ("RAG explained", "en", WHEN, "video"))
         self.assertIn("Chapters\n0:00 Intro\n0:40 Why it matters\n5:40 How it works", item["description"])
-        self.assertIn("Made with AI", item["description"])
+        # no AI paragraph in the text (decided 2026-12-11): the disclosure is YouTube's synthetic content setting
+        self.assertNotIn("made with ai", item["description"].lower())
+        self.assertIs(item["synthetic_media"], True)
         self.assertEqual(item["tags"], ["rag", "llm"])
         record = json.loads(staged.record.read_text())
         self.assertEqual((record["tag"], record["status"], staged.record.name), ("yt-demo-en", "staged", "demo.en.staged.json"))
@@ -232,7 +234,8 @@ class PublishTest(unittest.TestCase):
         self.assertEqual([i["title"] for i in items[1:]], ["Why it matters #Shorts", "RAG explained #Shorts"])
         self.assertEqual([i["publish_at"] for i in items[1:]], ["2026-12-02T19:00:00+07:00", "2026-12-03T19:00:00+07:00"])
         self.assertEqual(items[1]["path"], "shorts/demo-1.en.mp4")
-        self.assertTrue(all("Made with AI" in i["description"] for i in items))
+        self.assertFalse(any("made with ai" in i["description"].lower() for i in items))
+        self.assertTrue(all(i["synthetic_media"] is True for i in items))
         self.assertIn("demo-2.en.srt", fake.releases["yt-demo-en"]["assets"])
         self.assertEqual(len(staged.files), 6)
 

@@ -608,8 +608,10 @@ class LessonLookTests(unittest.TestCase):
         self.assertEqual(L.job_name(Path("a.lesson.md"), self.lesson), "en-2030-01-02-a")
         self.assertEqual(L.job_name(Path("a.lesson.md"), self.lesson, "illustrated"), "en-2030-01-02-a-chibi")
         self.assertTrue(L.is_illustrated(self.doc))
-        self.assertIn("made with AI", L.description_intro(self.lesson, True))
-        self.assertIn("original drawings", L.description_intro(self.lesson, False))
+        self.assertIn("two illustrated characters", L.description_intro(self.lesson, True))
+        self.assertIn("two animated characters", L.description_intro(self.lesson, False))
+        for illustrated in (True, False):
+            self.assertNotIn("made with ai", L.description_intro(self.lesson, illustrated).lower())
         with self.assertRaisesRegex(L.LessonError, "library"):
             L.build_scenes(self.lesson, look="illustrated")
         with self.assertRaisesRegex(L.LessonError, "unknown look"):

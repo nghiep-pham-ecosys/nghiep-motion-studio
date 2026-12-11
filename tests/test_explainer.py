@@ -477,24 +477,23 @@ class NarratedTests(unittest.TestCase):
                                                                                                 "| @nobody")),
                            self.base / "out2")
 
-    def test_description_has_the_credit_and_the_clone_disclosure(self) -> None:
+    def test_description_has_the_credit(self) -> None:
         src = E.load_source(self.unit / "notes.md")
         text = E.description_intro(src, "en", narrated=True)
         self.assertIn("Based on the Example Co handbook, CC BY-SA 4.0", text)
-        self.assertIn("clone of the presenter's own voice", text)
-        self.assertIn("giọng AI nhân bản", E.description_intro(src, "vi", narrated=True))
+        self.assertEqual(E.description_intro(src, "vi", narrated=True), text)  # the notes' own fields, any language
 
-    def test_a_narrated_description_has_one_ai_paragraph(self) -> None:
-        from motion_studio.publish import AI_NOTE, describe
+    def test_descriptions_have_no_ai_paragraph(self) -> None:
+        # decided 2026-12-11: the disclosure is YouTube's synthetic content setting (synthetic_media), not text
+        from motion_studio.publish import describe
 
         src = E.load_source(self.unit / "notes.md")
         for lang in ("en", "vi"):
-            desc = describe(E.description_intro(src, lang, narrated=True), [(0, "Welcome"), (60, "Part 2")])
-            ai = [p for p in desc.split("\n\n") if p.startswith(("Made with AI", "Có dùng AI"))]
-            self.assertEqual(len(ai), 1, lang)
-            self.assertIn("made with ai", ai[0].lower())
-            self.assertNotIn(AI_NOTE, desc)
-            self.assertIn(AI_NOTE, describe(E.description_intro(src, lang), None))  # two characters: the note stays
+            for narrated in (True, False):
+                desc = describe(E.description_intro(src, lang, narrated), [(0, "Welcome"), (60, "Part 2")])
+                self.assertIn("Chapters\n0:00 Welcome\n1:00 Part 2", desc)
+                for word in ("made with ai", "có dùng ai", "ai voice", "synthetic"):
+                    self.assertNotIn(word, desc.lower(), (lang, narrated))
 
     def test_narrated_talks_refuse_mixing_bare_lines_and_numbers_without_source(self) -> None:
         notes = self.unit / "notes.md"

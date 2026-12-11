@@ -811,10 +811,7 @@ def description_intro(lesson: Lesson, illustrated: bool = False) -> str:
     ]
     if lesson.source:
         lines.append(f"Material: the post \"{lesson.source}\".")
-    art = ("the characters and places are original anime stills made with AI (Animagine XL 3.1, a Stable Diffusion "
-           "XL model, on a local GPU)" if illustrated else "the characters are original drawings")
-    lines.append(f"{AI_LABEL}: both voices are synthetic (Kokoro {VOICES[HER]} and {VOICES[HIM]}); {art}. "
-                 "An audio-only version of this lesson is made for listening without a screen.")
+    lines.append("An audio-only version of this lesson is made for listening without a screen.")
     return "\n\n".join(lines)
 
 

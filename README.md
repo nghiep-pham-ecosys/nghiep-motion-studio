@@ -176,8 +176,8 @@ just finish-upload ~/.cache/nghiep-motion-studio/work/demo/demo.en.staged.json  
 ```
 
 `stage-upload` refuses a video whose quality gate did not pass. It puts the mp4, its SRT and the metadata (title,
-description with chapters, tags, the "made with AI" label) on a draft release, which is not public. This repository
-holds no YouTube token.
+description with chapters, tags, `synthetic_media: true` for YouTube's altered or synthetic content label) on a
+draft release, which is not public. This repository holds no YouTube token.
 
 Disk (renders stay off the local disk; see "Work dir and disk" in [docs/spec.md](docs/spec.md)):
 

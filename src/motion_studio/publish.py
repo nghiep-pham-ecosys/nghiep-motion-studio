@@ -6,7 +6,8 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
 ``stage`` (``motion-studio stage-upload``)
     Refuses unless the video's ``.gate.json`` passed, with the default limits and newer than the video. Builds the
     metadata (title, description with chapter timestamps from the timeline and the ``chapter`` fields, tags,
-    language, publish time, the "made with AI" label), then puts the mp4, its SRT and ``manifest.json`` (plus the
+    language, publish time, ``synthetic_media: true``; the description carries no "made with AI" paragraph, the
+    disclosure is YouTube's altered or synthetic content setting, decided 2026-12-11), then puts the mp4, its SRT and ``manifest.json`` (plus the
     Shorts, if asked) on a DRAFT release of lab-to-prod. Draft releases and their assets are visible only to people
     with push access. Writes ``<job>/<job>.<lang>.staged.json`` with the release tag and the manifest.
     Every item (the video and its Shorts) carries the same ``playlist`` block ``{title, description, privacy}``:
@@ -68,9 +69,6 @@ MAX_PLAYLIST_TITLE = 150  # characters (lab-to-prod checks the same limits)
 MAX_PLAYLIST_DESCRIPTION = 5000  # bytes
 PLAYLIST_PRIVACY = ("public", "unlisted", "private")
 REPO_VOICES = Path(__file__).resolve().parents[2] / "voices.json"  # the checkout's voices.json, when there is one
-AI_NOTE = ("Made with AI: the narration is a synthetic (text-to-speech) voice, the visuals are drawn by code or by "
-           "an AI image model, and the script was drafted with AI assistance and fact-checked by me.")
-AI_PARAGRAPHS = ("Made with AI", "Có dùng AI")  # a text that brings its own AI paragraph gets no second one
 
 
 class PublishError(RuntimeError):
@@ -202,8 +200,6 @@ def describe(text: str, marks: list[tuple[int, str]] | None, lang_title: str | N
         parts.append(f"From the video \"{lang_title}\".")
     if marks:
         parts.append("Chapters\n" + "\n".join(f"{timestamp(t)} {name}" for t, name in marks))
-    if not any(p.strip().startswith(AI_PARAGRAPHS) for p in text.split("\n\n")):
-        parts.append(AI_NOTE)
     return "\n\n".join(p for p in parts if p)
 
 

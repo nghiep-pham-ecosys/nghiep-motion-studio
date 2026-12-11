@@ -85,12 +85,6 @@ HOST_PRESET = {
     "guest": {"en": [{"engine": "kokoro", "voice": "am_michael"}], "vi": [{"engine": "vieneu", "voice": "Minh Đức"}]},
     "stand_in": {"en": {"engine": "kokoro", "voice": "bm_george"}, "vi": {"engine": "vieneu", "voice": "Hải Đăng"}},
 }
-DISCLOSURE = {
-    "en": "Made with AI: the narration is an AI-generated clone of the presenter's own voice (Chatterbox, MIT); the "
-          "cards are drawn by code from the run outputs.",
-    "vi": "Có dùng AI (made with AI): lời đọc là giọng AI nhân bản từ chính giọng của người trình bày (VieNeu-TTS, "
-          "Apache-2.0); các thẻ hình do code vẽ từ kết quả chạy thật.",
-}
 NOTES_FILES = ("*.txt", "*.py", "*.expected", "*.csv")
 MAX_CODE_LINES = 16
 PAUSE_CUE = "Answer aloud"
@@ -957,14 +951,15 @@ def draft_talk(source: Source) -> str:
 
 
 def description_intro(source: Source, lang: str = "en", narrated: bool = False) -> str:
+    """The top text of a description. It has no AI paragraph: the disclosure is YouTube's altered or synthetic
+    content setting (``synthetic_media: true`` in every manifest item, decided 2026-12-11)."""
     lines = []
     if source.kind == "notes":
         meta = source.meta
         lines.append(meta.get("summary") or source.title)
         lines += [meta[k] for k in ("credit", "link", "licence") if meta.get(k)]
     if narrated:
-        lines.append(DISCLOSURE[lang])
-        return "\n\n".join(lines)
+        return "\n\n".join(lines or [source.title])
     if source.kind == "post":
         lines.append(f"The project work behind the Lab to Prod post \"{source.title}\", explained by two characters, "
                      f"{NAMES[HER]} and {NAMES[HIM]}: the problem, the code that runs, the measured number and its limit.")
@@ -975,8 +970,6 @@ def description_intro(source: Source, lang: str = "en", narrated: bool = False) 
     else:
         lines.append(f"A study lesson explained by two characters, {NAMES[HER]} and {NAMES[HIM]}: {source.title}. "
                      "The concept, a worked example, the edge cases and a short quiz; answer aloud in the pauses.")
-    lines.append(f"{AI_LABEL}: both voices are synthetic (Kokoro {VOICES[HER]} and {VOICES[HIM]}); the characters "
-                 "are original anime stills made with AI (Animagine XL 3.1 on a local GPU); the cards are drawn by code.")
     return "\n\n".join(lines)
 
 
