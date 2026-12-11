@@ -600,6 +600,11 @@ and specialty videos; `src/motion_studio/explainer.py`.
   up to 2 % closer on loud syllables (the narration's loudness, smoothed). The frame is put together in yuv420p with
   each picture read once, which keeps a moving card about as cheap as the old still one. `static_stretches` measures
   the result: the longest run of scenes whose frame differs only in the subtitle and has no camera move.
+- **Shadows drawn once (issue 79).** A blur filter in the per-scene SVG cost librsvg 1.6-1.8 s per card (0.15 s
+  without it). The panel, inset and caption boxes sit at fixed places, so their drop shadows and the page background
+  are one PNG per theme, size and layout, cached beside the clips (`card-shadows/`); each scene's SVG is drawn on a
+  transparent canvas and laid over it once, before the loop. The `illustrated` bubble and board card get the same
+  shadow from a flat copy of their shapes blurred by ffmpeg (`gblur`), cached per shape (`illustrated-shadows/`).
 - **Numbers.** Every number in the voice or on a card must occur in the source; the build stops on one that does
   not (names such as `bm25`, `k1`, `EC2` are not numbers; dates count whole). The draft fact check lists each
   sentence with its numbers and the file and line each was found in (the source line that shares most words with

@@ -11,8 +11,11 @@ Layout (1920 x 1080 units): the panel on the left, the speaker's still (a square
 at the top right with the name chip under it, the caption across the bottom, the part chip at the top left and
 the "AI voice" / "Made with AI" chips at the top right, as in the ``illustrated`` kind.
 
-How the clip is made (ffmpeg only): the panel, chips and caption are one SVG, rasterised once; the still is
-cropped and laid over it; an ``image`` panel's picture is fitted into the panel. The clip lasts narration +
+How the clip is made (ffmpeg only): the panel, chips and caption are one SVG on a transparent canvas, rasterised
+once and laid over the shadow layer (the page background and the soft drop shadows of the panel, the inset frame and
+the caption box); the still is cropped and laid over it; an ``image`` panel's picture is fitted into the panel. The
+shadowed boxes sit at fixed places, so the shadow layer is drawn once per theme, size and layout and cached beside
+the clips (issue 79: a blur filter per scene cost about ten times the rest of the SVG). The clip lasts narration +
 0.5 s (the ``dialogue`` timing) and stretches its scene.
 
 The panel follows the spoken line (issue 73, rules in ``follow.py``): ``active`` highlights a point (later points
@@ -27,6 +30,7 @@ from __future__ import annotations
 import dataclasses
 import math
 import re
+import threading
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
@@ -55,6 +59,15 @@ MOVE_INSET = (16, 16)  # the moving content sits this far inside the panel's sid
 INSET_BREATH = 0.02  # the speaker's still is at most 2 % closer at the loudest syllables
 BREATH_SMOOTH_S = 0.25  # the loudness is averaged over this window
 BREATH_KNOTS_PER_S = 6  # the breath follows the loudness at this rate
+SHADOW_DIR = "card-shadows"  # beside the clips: one shadow layer per theme, size and layout
+# The drop shadow of feDropShadow (dy 6, blur 10, slate-900 at 18 %) without the shape itself: the per-scene SVG draws
+# the shapes, the cached layer only their shadows.
+_SHADOW_FILTER = ('<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">'
+                  '<feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dy="6" result="drop"/>'
+                  '<feFlood flood-color="#0f172a" flood-opacity="0.18"/><feComposite in2="drop" operator="in"/>'
+                  '</filter></defs>')
+_shadow_locks: dict[str, threading.Lock] = {}
+_shadow_locks_guard = threading.Lock()
 _KEYWORDS = frozenset(
     "def return for in if else elif import from as with while class not and or is None True False lambda yield try "
     "except raise pass continue break global nonlocal assert del async await".split())
@@ -368,20 +381,53 @@ def content_svg(visual: dict[str, Any], theme: Theme, width: int, height: int, v
             f'{_content(panel, theme)}</svg>')
 
 
+def shadow_boxes(visual: dict[str, Any]) -> list[tuple[float, float, float, float, float, float]]:
+    """``(x, y, w, h, corner radius, stroke width)`` of every box with a drop shadow: the panel, the inset frame and,
+    when the scene has one, the caption box."""
+    x, y, w, h = PANEL
+    ix, iy, side = INSET
+    boxes = [(x, y, w, h, 28, 3), (ix - 8, iy - 8, side + 16, side + 16, 26, 0)]
+    if visual.get("caption"):
+        boxes.append((*CAPTION, 28, 3))
+    return boxes
+
+
+def shadow_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> str:
+    """The page background and the drop shadows of the boxes, without the boxes (drawn once, see ``shadow_layer``)."""
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+             f'viewBox="0 0 {BASE_W} {BASE_H}">', _SHADOW_FILTER,
+             f'<rect width="{BASE_W}" height="{BASE_H}" fill="{theme.background}"/>']
+    for bx, by, bw, bh, rx, stroke in shadow_boxes(visual):
+        line = f' stroke="#000000" stroke-width="{stroke}"' if stroke else ""
+        parts.append(f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="{rx}" fill="#000000"{line} '
+                     f'filter="url(#shadow)"/>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def shadow_layer(visual: dict[str, Any], theme: Theme, width: int, height: int, cache: Path, work: Path) -> Path:
+    """The cached PNG of ``shadow_svg``: rasterised once per theme, size and layout (one thread draws it while the
+    others wait), shared by every card scene."""
+    svg = shadow_svg(visual, theme, width, height)
+    out = cache / f"shadow-{D._digest(svg)}.png"
+    with _shadow_locks_guard:
+        lock = _shadow_locks.setdefault(str(out), threading.Lock())
+    with lock:
+        return D._rasterise(svg, out, work)
+
+
 def frame_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> str:
-    """Background, panel, inset frame, name, source note, caption and chips of one card scene."""
+    """Panel, inset frame, name, source note, caption and chips of one card scene, on a transparent canvas (laid over
+    the shadow layer of ``shadow_svg``)."""
     panel = visual["panel"]
     kind = panel["type"]
     dark = kind == "output"
     x, y, w, h = PANEL
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-             f'viewBox="0 0 {BASE_W} {BASE_H}">',
-             '<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">'
-             '<feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.18"/></filter></defs>',
-             f'<rect width="{BASE_W}" height="{BASE_H}" fill="{theme.background}"/>']
+             f'viewBox="0 0 {BASE_W} {BASE_H}">']
     fill = theme.text if dark else theme.surface
     parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="28" fill="{fill}" stroke="{theme.border}" '
-                 f'stroke-width="3" filter="url(#shadow)"/>')
+                 f'stroke-width="3"/>')
     if panel.get("title"):
         size = min(TITLE_SIZE, (w - 2 * PANEL_PAD) / max(1e-6, D._width(((panel["title"], True),), 1.0)))
         parts.append(f'<text x="{x + PANEL_PAD}" y="{y + 58}" font-family="{theme.font}" font-size="{size:.1f}" '
@@ -391,7 +437,7 @@ def frame_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> 
     parts.append(_content(panel, theme))
     ix, iy, side = INSET
     parts.append(f'<rect x="{ix - 8}" y="{iy - 8}" width="{side + 16}" height="{side + 16}" rx="26" '
-                 f'fill="{theme.accent}" filter="url(#shadow)"/>')
+                 f'fill="{theme.accent}"/>')
     talk_y = iy + side + 30
     if visual.get("name"):
         svg, cw = D.chip_svg(0, 0, visual["name"], theme, theme.accent, "#ffffff")
@@ -413,7 +459,7 @@ def frame_svg(visual: dict[str, Any], theme: Theme, width: int, height: int) -> 
     if caption:
         cx, cy, cw, ch = CAPTION
         parts.append(f'<rect x="{cx}" y="{cy}" width="{cw}" height="{ch}" rx="28" fill="{theme.surface}" '
-                     f'stroke="{theme.border}" stroke-width="3" filter="url(#shadow)"/>')
+                     f'stroke="{theme.border}" stroke-width="3"/>')
         items = [("caption", caption["text"])] + ([("caption-sub", caption["sub"])] if caption.get("sub") else [])
         scale = 1.0
         while True:
@@ -509,8 +555,9 @@ def inset_filter(focus: tuple[float, float], side_px: int) -> str:
 class CardAdapter(Adapter):
     kind = KIND
     # 2: a lone * in points and captions is drawn (the multiplication operator); 3: the panel follows the line
-    # (active point, chart reveal, per-scene code highlight), the camera moves over the panel, the still breathes
-    version = "3"
+    # (active point, chart reveal, per-scene code highlight), the camera moves over the panel, the still breathes;
+    # 4: the drop shadows come from a cached layer (issue 79)
+    version = "4"
     paced = False  # narration + tail, like the dialogue kinds
     reads_run = True
 
@@ -538,7 +585,8 @@ class CardAdapter(Adapter):
         frames = max(1, math.ceil(length * fps - 1e-6))
         talk = visual.get("talk", "her")
         focus = tuple(visual.get("focus", (0.35 if talk == "her" else 0.65, 0.4)))
-        background = D._rasterise(frame_svg(visual, req.theme, w, h), work / "frame.png", work)
+        shadows = shadow_layer(visual, req.theme, w, h, work.parent / SHADOW_DIR, work)
+        frame = D._rasterise(frame_svg(visual, req.theme, w, h), work / "frame.png", work)
         sx, sy = w / BASE_W, h / BASE_H
         ix, iy, side = INSET
         side_px = max(2, round(side * sx))
@@ -548,19 +596,21 @@ class CardAdapter(Adapter):
             picture = (req.base_dir / panel["src"]).resolve()
             if not picture.is_file():
                 raise VisualError(f"scene {req.scene_id!r}: the panel picture {panel['src']} is missing")
-        # Every picture is read once and held with the loop filter; the frame is put together in yuv420p (the
-        # panel, the still and the picture are opaque), which keeps a moving card about as cheap as a still one.
+        # Every picture is read once and held with the loop filter; the frame is laid over its shadow layer once,
+        # before the loop, then put together in yuv420p (the panel, the still and the picture are opaque), which
+        # keeps a moving card about as cheap as a still one.
         hold = f"loop=loop=-1:size=1,fps={fps}"
-        cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(background), "-i", str(still)]
-        graph = [f"[0]format=yuv420p,{hold}[bg]"]
+        cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(shadows), "-i", str(frame),
+               "-i", str(still)]
+        graph = [f"[0][1]overlay=format=rgb,format=yuv420p,{hold}[bg]"]
         # the speaker's still, a little closer on the loud syllables
         knots = breath(D.envelope(Path(req.audio), fps), frames, fps) if req.audio is not None else [(0, 0.0)]
         if any(v for _, v in knots):
             z = f"1+{INSET_BREATH}*({breath_expr(knots)})"
-            graph.append(f"[1]{inset_filter(focus, 2 * side_px)},format=yuv420p,zoompan=z='{z}':x='(iw-iw/zoom)/2':"
+            graph.append(f"[2]{inset_filter(focus, 2 * side_px)},format=yuv420p,zoompan=z='{z}':x='(iw-iw/zoom)/2':"
                          f"y='(ih-ih/zoom)/2':d={frames}:s={side_px}x{side_px}:fps={fps}[in]")
         else:
-            graph.append(f"[1]{inset_filter(focus, side_px)},format=yuv420p,{hold}[in]")
+            graph.append(f"[2]{inset_filter(focus, side_px)},format=yuv420p,{hold}[in]")
         bx, by, bw, bh = panel_inner(panel)
         pw, ph = max(2, round((bw - 2 * PANEL_PAD) * sx)), max(2, round((bh - 30) * sy))
         ox, oy = round((bx + PANEL_PAD) * sx), round(by * sy)
@@ -572,21 +622,21 @@ class CardAdapter(Adapter):
             region = D._rasterise(content_svg(visual, req.theme, 2 * rw, 2 * rh, (vx, vy, vw, vh)),
                                   work / "content.png", work)
             cmd += ["-i", str(region)]
-            last = "2"
+            last = "3"
             if picture is not None:
                 k = 2 * rw / vw  # content pixels per frame unit
                 qw, qh = max(2, round((bw - 2 * PANEL_PAD) * k)), max(2, round((bh - 30) * k))
                 px, py = round((bx + PANEL_PAD - vx) * k), round((by - vy) * k)
                 cmd += ["-i", str(picture)]
-                graph += [f"[3]scale={qw}:{qh}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,"
+                graph += [f"[4]scale={qw}:{qh}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,"
                           f"format=rgba[pic]",
-                          f"[2][pic]overlay=x='{px}+({qw}-w)/2':y='{py}+({qh}-h)/2':format=auto[cp]"]
+                          f"[3][pic]overlay=x='{px}+({qw}-w)/2':y='{py}+({qh}-h)/2':format=auto[cp]"]
                 last = "cp"
             graph += [f"[{last}]setsar=1,format=yuv420p,{camera_zoompan(camera, frames, fps, rw, rh)}[mv]",
                       f"[bg][mv]overlay=x={round(mx * sx)}:y={round(my * sy)}:format=yuv420[b1]"]
         elif picture is not None:
             cmd += ["-i", str(picture)]
-            graph += [f"[2]scale={pw}:{ph}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,format=yuva420p,"
+            graph += [f"[3]scale={pw}:{ph}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,format=yuva420p,"
                       f"{hold}[pic]",
                       f"[bg][pic]overlay=x='{ox}+({pw}-w)/2':y='{oy}+({ph}-h)/2':format=yuv420[b1]"]
         else:
