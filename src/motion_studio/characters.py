@@ -26,6 +26,9 @@ from .cues import INTENTS, intent  # the intent of a spoken line: question, numb
 HOSTS = Path(__file__).resolve().parents[2] / "samples" / "characters" / "hosts"
 REGISTRY = HOSTS / "characters.json"
 POSES = HOSTS / "poses.json"
+POSE_SETS = HOSTS / "poses"  # one folder per character: the chosen stills and set.json
+SET_MANIFEST = "set.json"
+SET_TYPES = (".png", ".jpg", ".jpeg")
 
 ROLES = ("narrator", "opener", "kid")
 STYLES = ("anime-2d", "figure-3d")
@@ -334,3 +337,30 @@ def pick_poses(poses: Sequence[tuple[str, Iterable[str]]], texts: Sequence[str])
 def poses_of(plan: dict[str, Any], character: str) -> list[tuple[str, tuple[str, ...]]]:
     """``(pose, intents)`` of one character in the plan, in its order."""
     return [(p, tuple(plan["poses"][p]["intents"])) for p in plan["characters"][character]["poses"]]
+
+
+def pose_set_dir(character: str) -> Path:
+    if not ID.match(character):
+        raise CharacterError(f"{character!r} is not a character id")
+    return POSE_SETS / character
+
+
+def load_pose_set(folder: str | Path) -> list[tuple[str, tuple[str, ...], Path]]:
+    """``(pose, intents, picture)`` of a character's chosen stills, from ``set.json`` in ``folder``."""
+    folder = Path(folder)
+    doc = _read(folder / SET_MANIFEST)
+    if doc.get("version") != 1 or not doc.get("stills"):
+        raise CharacterError(f"{folder / SET_MANIFEST}: version 1 with a list of stills")
+    out = []
+    for e in doc["stills"]:
+        name, pose, intents = str(e.get("file", "")), e.get("pose", ""), tuple(e.get("intents") or ())
+        path = folder / name
+        if Path(name).name != name or path.suffix.lower() not in SET_TYPES or not path.is_file():
+            raise CharacterError(f"{folder.name}: no still {name!r} (a PNG or JPEG file in the set's folder)")
+        bad = [i for i in intents if i not in INTENTS]
+        if not pose or not intents or bad:
+            raise CharacterError(f"{folder.name}: still {name} needs a pose and known intents")
+        out.append((pose, intents, path))
+    if len({p for p, _, _ in out}) != len(out):
+        raise CharacterError(f"{folder.name}: a pose is listed twice")
+    return out

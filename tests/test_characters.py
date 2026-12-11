@@ -272,6 +272,40 @@ class PosePlanTest(unittest.TestCase):
                 self.assertIn("suggestive", j.negative)
 
 
+class PoseSetTest(unittest.TestCase):
+    def write(self, stills, files=None) -> tempfile.TemporaryDirectory:
+        tmp = tempfile.TemporaryDirectory()
+        d = Path(tmp.name)
+        (d / "set.json").write_text(json.dumps({"version": 1, "stills": stills}), encoding="utf-8")
+        for name in files if files is not None else [e["file"] for e in stills]:
+            (d / name).write_bytes(b"\xff\xd8\xff")
+        return tmp
+
+    def test_loads_the_poses_and_pictures(self):
+        tmp = self.write([{"pose": "explain", "intents": ["explain"], "file": "a.jpg"},
+                          {"pose": "wave-hello", "intents": ["greeting", "turn"], "file": "b.jpg"}])
+        with tmp:
+            got = C.load_pose_set(tmp.name)
+            self.assertEqual([(p, i, f.name) for p, i, f in got],
+                             [("explain", ("explain",), "a.jpg"), ("wave-hello", ("greeting", "turn"), "b.jpg")])
+
+    def test_refuses_a_missing_picture_an_unknown_intent_or_a_repeated_pose(self):
+        for stills, files, words in (
+                ([{"pose": "explain", "intents": ["explain"], "file": "a.jpg"}], [], "no still"),
+                ([{"pose": "explain", "intents": ["joke"], "file": "a.jpg"}], None, "known intents"),
+                ([{"pose": "explain", "intents": ["explain"], "file": "a.jpg"},
+                  {"pose": "explain", "intents": ["explain"], "file": "b.jpg"}], None, "twice")):
+            tmp = self.write(stills, files)
+            with tmp, self.assertRaises(C.CharacterError) as ctx:
+                C.load_pose_set(tmp.name)
+            self.assertIn(words, str(ctx.exception))
+
+    def test_a_set_is_named_by_a_character_id(self):
+        self.assertEqual(C.pose_set_dir("host"), C.POSE_SETS / "host")
+        with self.assertRaises(C.CharacterError):
+            C.pose_set_dir("../host")
+
+
 class PickPoseTest(unittest.TestCase):
     POSES = [("explain", ["explain"]), ("point-board", ["explain", "list"]), ("think", ["question", "contrast"]),
              ("count-fingers", ["number", "list"]), ("wave-hello", ["greeting"])]

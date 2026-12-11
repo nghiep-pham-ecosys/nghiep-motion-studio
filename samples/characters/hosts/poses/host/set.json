@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "character": "host",
+  "about": "Chosen pose stills (made with AI on a local GPU from the owner's own character); see samples/characters/hosts/poses.json for the prompts and seeds.",
+  "stills": [
+    {
+      "pose": "agree-nod",
+      "intents": [
+        "agree"
+      ],
+      "file": "host-agree-nod.jpg",
+      "seed": 10304,
+      "sha256": "d2bb5c6ba104985127d922c0460b95d217128ff059e3d85d95c2b4d0dbca0b4c"
+    },
+    {
+      "pose": "count-fingers",
+      "intents": [
+        "number",
+        "list"
+      ],
+      "file": "host-count-fingers.jpg",
+      "seed": 9306,
+      "sha256": "4ef6903a3d08c8136a6b773cd8c18c4e9675e2ad08f2a1f33c2ecae0d2baee34"
+    },
+    {
+      "pose": "explain",
+      "intents": [
+        "explain"
+      ],
+      "file": "host-explain.jpg",
+      "seed": 10300,
+      "sha256": "23cf57361d767d1ff577ccf6d65f60a9e3551c7e2ff7e1f284dceacf30c87104"
+    },
+    {
+      "pose": "laugh",
+      "intents": [
+        "agree",
+        "greeting"
+      ],
+      "file": "host-laugh.jpg",
+      "seed": 12305,
+      "sha256": "5e13fdc96df9e7863bddd3376a00f02876a988ec69023000f474dd76f1358c50"
+    },
+    {
+      "pose": "point-board",
+      "intents": [
+        "explain",
+        "list"
+      ],
+      "file": "host-point-board.jpg",
+      "seed": 8301,
+      "sha256": "17c37ab8fe4885606b80866c516d197ff66c273088fd21055a08e55edc4f28ae"
+    },
+    {
+      "pose": "question",
+      "intents": [
+        "question",
+        "turn"
+      ],
+      "file": "host-question.jpg",
+      "seed": 9308,
+      "sha256": "3c2d0628467af51e2ecbc8bc215b4a22c91be76fa9fbce948218dbaf69e1d025"
+    },
+    {
+      "pose": "surprised",
+      "intents": [
+        "contrast",
+        "number"
+      ],
+      "file": "host-surprised.jpg",
+      "seed": 12303,
+      "sha256": "39c65a5bb9057bc35a94a201f2e3a184ee715d1b54b8187ba9d31b044ba3ac39"
+    },
+    {
+      "pose": "think",
+      "intents": [
+        "question",
+        "contrast"
+      ],
+      "file": "host-think.jpg",
+      "seed": 10302,
+      "sha256": "6c4cc42439c33ed6495141d7f78d0c9da10f3b8dcb40c35b5593bd221492d5ae"
+    },
+    {
+      "pose": "thumbs-up",
+      "intents": [
+        "agree"
+      ],
+      "file": "host-thumbs-up.jpg",
+      "seed": 8309,
+      "sha256": "d1f219d3985e7e88402e24145c303d38070808c73762809d8df6300f9a0fab6b"
+    },
+    {
+      "pose": "wave-hello",
+      "intents": [
+        "greeting",
+        "turn"
+      ],
+      "file": "host-wave-hello.jpg",
+      "seed": 9307,
+      "sha256": "6e8b8a19df6d6f5acf74c180b520c4846b8cd5e58c80cea273880e6b239902bb"
+    }
+  ]
+}

@@ -24,11 +24,52 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .characters import POSES, REGISTRY, PoseJob, expand_poses, load_poses, load_registry
+from .characters import POSE_SETS, POSES, REGISTRY, SET_MANIFEST, PoseJob, expand_poses, load_poses, load_registry
 from .images import HOME
 from .images_worker import Painter, encode, free, log, model_dir, sha256
 
 MANIFEST = "poses.json"
+
+
+def still_entry(j: PoseJob, path: Path, seed: int, plan: dict[str, Any]) -> dict[str, Any]:
+    model = plan["models"][j.model]
+    ada = plan["ip_adapters"][j.ip_adapter["name"]]
+    return {"id": j.id, "character": j.character, "pose": j.pose, "intents": list(j.intents), "file": j.file(),
+            "seed": seed, "prompt": j.prompt, "negative": j.negative, "width": j.width, "height": j.height,
+            "reference": j.reference, "ip_adapter": j.ip_adapter, "model": f"{model['repo']}@{model['revision'][:12]}",
+            "adapter": f"{ada['repo']}@{ada['revision'][:12]}", "params_hash": j.params_hash,
+            "sha256": sha256(path)}
+
+
+def write_manifest(path: Path, entries: dict[str, Any]) -> None:
+    doc = {"version": 1, "about": "Pose stills of the character hosts, drawn by motion-studio poses_worker from "
+           "samples/characters/hosts/poses.json; made with AI on a local GPU.",
+           "stills": sorted(entries.values(), key=lambda e: e["id"])}
+    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def export_set(out: Path, entries: dict[str, Any], character: str, dest: Path, long_side: int = 1024) -> Path:
+    """The chosen stills of one character as JPEG (white background, under 2 MB each) and set.json, for the
+    narrated explainer's inset (``Narrator: NAME | @ID``)."""
+    from PIL import Image
+
+    mine = sorted((e for e in entries.values() if e["character"] == character), key=lambda e: e["id"])
+    if not mine:
+        raise SystemExit(f"FAIL no stills of {character} in {out}")
+    dest.mkdir(parents=True, exist_ok=True)
+    stills = []
+    for e in mine:
+        im = Image.open(out / e["file"]).convert("RGB")
+        im.thumbnail((long_side, long_side), Image.LANCZOS)
+        name = f"{e['id']}.jpg"
+        im.save(dest / name, format="JPEG", quality=88, optimize=True)
+        stills.append({"pose": e["pose"], "intents": e["intents"], "file": name, "seed": e["seed"],
+                       "sha256": sha256(dest / name)})
+    doc = {"version": 1, "character": character,
+           "about": "Chosen pose stills (made with AI on a local GPU from the owner's own character); see "
+                    "samples/characters/hosts/poses.json for the prompts and seeds.", "stills": stills}
+    (dest / SET_MANIFEST).write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return dest
 
 
 def adapter_dir(ada: dict[str, Any]) -> Path:
@@ -133,27 +174,46 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pose", action="append", default=[], help="draw only these poses (repeatable)")
     ap.add_argument("--candidates", type=int, default=0, help="draw this many seeds per still into candidates/")
     ap.add_argument("--force", action="store_true", help="redraw stills that already exist")
+    ap.add_argument("--export", nargs="?", const=str(POSE_SETS), default=None,
+                    help="write the stills of the --only characters as a pose set (JPEG + set.json) into this folder "
+                         "(default samples/characters/hosts/poses); no drawing")
     args = ap.parse_args(argv)
 
     registry = load_registry(args.registry)
     plan = load_poses(args.plan, registry)
     jobs = [j for j in expand_poses(plan, registry)
             if (not args.only or j.character in args.only) and (not args.pose or j.pose in args.pose)]
+    wanted = list(dict.fromkeys(j.character for j in jobs))
     out = Path(args.out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
     manifest_path = out / MANIFEST
     old = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
     entries = {e["id"]: e for e in old.get("stills", [])}
+    if args.export:
+        for name in args.only or sorted({e["character"] for e in entries.values()}):
+            log(f"pose set: {export_set(out, entries, name, Path(args.export) / name)}")
+        return 0
     if not args.candidates:
         jobs = [j for j in jobs if args.force or entries.get(j.id, {}).get("params_hash") != j.params_hash
                 or not (out / j.file()).is_file()]
+    if not args.candidates:  # a candidate with the chosen seed is the still: no need to draw it again
+        adopted = []
+        for j in jobs:
+            cand = out / "candidates" / f"{j.id}-s{j.seed}.png"
+            if cand.is_file():
+                path = out / j.file()
+                path.write_bytes(cand.read_bytes())
+                entries[j.id] = still_entry(j, path, j.seed, plan)
+                adopted.append(j.id)
+        if adopted:
+            write_manifest(manifest_path, entries)
+            log(f"{len(adopted)} still(s) taken from candidates/")
+        jobs = [j for j in jobs if j.id not in adopted]
     log(f"{len(jobs)} still(s) to draw into {out}")
-    if not jobs:
-        return 0
 
     import torch
 
-    if not torch.cuda.is_available():
+    if jobs and not torch.cuda.is_available():
         print("FAIL no CUDA GPU: the pose stills are drawn on the local GPU only", file=sys.stderr)
         return 1
     t0 = time.time()
@@ -189,21 +249,12 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     path = out / j.file()
                     save(image, path)
-                    entries[j.id] = {"id": j.id, "character": j.character, "pose": j.pose,
-                                     "intents": list(j.intents), "file": j.file(), "seed": seed,
-                                     "prompt": j.prompt, "negative": j.negative, "width": j.width,
-                                     "height": j.height, "reference": j.reference, "ip_adapter": j.ip_adapter,
-                                     "model": f"{model['repo']}@{model['revision'][:12]}",
-                                     "adapter": f"{ada['repo']}@{ada['revision'][:12]}",
-                                     "params_hash": j.params_hash, "sha256": sha256(path)}
-                    doc = {"version": 1, "about": "Pose stills of the character hosts, drawn by motion-studio "
-                           "poses_worker from samples/characters/hosts/poses.json; made with AI on a local GPU.",
-                           "stills": sorted(entries.values(), key=lambda e: e["id"])}
-                    manifest_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                    entries[j.id] = still_entry(j, path, seed, plan)
+                    write_manifest(manifest_path, entries)
                 log(f"{j.id} seed {j.seed}{f' x{args.candidates}' if args.candidates else ''}: {time.time() - t:.1f} s")
             del painter
             free()
-    for name in dict.fromkeys(j.character for j in jobs):
+    for name in wanted:
         mine = [j for j in jobs if j.character == name]
         if args.candidates:
             files = [(f"{j.pose} s{j.seed + 1000 * k}", ", ".join(j.intents),

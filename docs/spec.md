@@ -643,8 +643,9 @@ and specialty videos; `src/motion_studio/explainer.py`.
   every line is a `Host:` line with a panel. The scenes name no speaker, so the job's narrator reads them: the
   `host` preset casts the owner's clone (`clone-en` `clone-standard` for English, `clone` for Vietnamese, as in
   `voices.json`); without the reference clip the run stops (there is no guest line to fall back on). The inset shows
-  `STILL` with `NAME`; the chips are "AI voice" / "Made with AI" or "Giọng AI" / "Làm bằng AI". The description
-  starts with the notes' summary, credit, link and licence and the clone disclosure in the talk's language, and is
+  `STILL` with `NAME`. With `@ID` instead of a file, the inset shows the pose of the character's set that fits
+  each line (see "Character hosts"). The chips are "AI voice" / "Made with AI" or "Giọng AI" / "Làm bằng AI". The
+  description starts with the notes' summary, credit, link and licence and the clone disclosure in the talk's language, and is
   written as `<job>.<lang>.description.txt`. Example: the d2l series, `samples/d2l/`.
 
 **Pilots (2026-11-27).** `en-2026-11-27-ai-eng-p4-explainer` from the lab-to-prod post folder: 189 scenes (127
@@ -686,13 +687,32 @@ live in `samples/characters/hosts/` as clean copies, 1024 px on the long side, e
   The stills go to `~/.cache/nghiep-motion-studio/poses` with a manifest and a contact sheet per character.
   `--candidates N` draws more seeds to choose from by eye. This is the first adapter next to the library's model;
   the library itself does not change.
-- **What the first host trials showed (2026-12-11).**
+- **What the host trials showed (2026-12-11).**
   - A whole-image reference with the Plus adapter copies the scene: the wall text comes back as gibberish, along
     with the robots and the hand at the chin.
   - A tight crop with the Plus adapter copies the framing.
   - The Face adapter on the face of `host-casual` (the same person, with no hand near the face) at scale 0.55 keeps
-    the hair, eyes, stubble, earbuds and hoodie, and follows the posed prompt.
-  - The framing is still close. Some stills get an extra hand.
+    the hair, eyes, earbuds, hoodie and watch, and follows the posed prompt.
+  - "cowboy shot, from waist up" frames the stills waist up. "extra hands, extra arms, close-up" in the negative cut
+    most stray hands.
+  - Backgrounds come out pale blue rather than white, which suits the inset card.
+- **Choosing and using.**
+  - `just poses --only ID --candidates 3` draws 3 seeds per pose. The chosen seed goes under `seeds` in
+    `poses.json`.
+  - `just poses --only ID` then takes each chosen candidate as the still (no second drawing).
+  - `just poses --only ID --export` writes the character's set to `samples/characters/hosts/poses/ID/`: 1024 px
+    JPEGs and `set.json` (pose, intents, file, seed).
+  - A narrated talk shows the set with `Narrator: NAME | @ID`. Each line's still comes from
+    `pick_poses(set, captions)`, so the inset changes pose with the intent of the line. Only the stills used are
+    copied into the job.
+  - `Narrator: NAME | FILE` keeps one still.
+  - Host, first set (2026-12-11): 10 poses, 33 candidates (30, plus 3 re-rolled for laugh and surprised, whose
+    first seeds showed extra people). About 48 s per pose for 3 seeds. dxg stayed at -22 lines only. Approved by
+    Nghiep; the set is `samples/characters/hosts/poses/host/` (1.4 MB).
+  - Prompt lessons:
+    - "letter L" draws envelopes (the model reads "letter" as mail), so the letters are left out.
+    - "basketball jersey" brings jersey numbers and garbled words.
+    - Child characters need "midriff, navel" in their negative (`kid_negative`).
 
 ## Work dir and disk (issue 22)
 
