@@ -18,11 +18,17 @@ commands in order, stopping at the first step that fails:
 * ``visuals``: build the generated clips. It runs after the voice step
   because a clip is fitted to its scene, and a narrated scene lasts as long as
   its audio; built earlier, every clip would be built again by ``render``.
+  It builds 3 clips at a time (2 when less than 5 GB of memory is
+  available as it starts; ``--visual-jobs`` sets a number). The clips stay
+  libx264 whatever ``--encoder`` says: on short clips NVENC is slower (a
+  session costs 0.7-2.4 s to open) and writes files about twice as large.
 * ``render``: check the planned length against the gate's window first, then
   ``render`` (writes the mp4, the timeline, the lines and the SRT).
 * ``subtitles``: measure the drift of the SRT against faster-whisper (TTS
-  venv). It needs the rendered audio, so it follows ``render``.
-* ``gate`` and ``shorts``: the quality gate, then the Shorts.
+  venv) on ``--device`` (default ``auto``: the GPU when ctranslate2 sees
+  one, else the CPU). It needs the rendered audio, so it follows ``render``.
+* ``gate`` and ``shorts``: the quality gate (it reads the drift report of
+  ``subtitles``, so it loads no model), then the Shorts.
 
 The narrator is the owner's cloned voice. Its reference clip is named by an
 environment variable (never by a file in the repo). When it is unset the run
@@ -58,6 +64,10 @@ from .visuals import GENERATED_KINDS, missing_tools
 
 STEPS = ("script", "scenes", "voice", "visuals", "render", "subtitles", "gate", "shorts")
 SETUP_STEPS = ("script", "scenes")  # always run: they make the job folder that every later step reads
+VISUAL_JOBS = 3  # parallel clip builds of the visuals step (30 cards: 127 s at 1, 83 s at 2, 47.5 s at 3; 4 no faster)
+VISUAL_JOBS_LOW = 2  # when less than LOW_MEMORY_MB is available (3 card builds peaked at 2.4 GB RSS)
+LOW_MEMORY_MB = 5000
+DEVICES = ("auto", "cuda", "cpu")  # faster-whisper device of the subtitles step (auto: cuda when ctranslate2 sees a GPU)
 VOICES_NAME = "voices.json"
 NARRATOR, GUEST = "narrator", "guest"
 WORDS_PER_MINUTE = 150  # the spec's planning rate; a real voice is read again from its audio before render
@@ -432,6 +442,22 @@ def default_tts_python(environ: Mapping[str, str] | None = None) -> Path:
     return base / "bin" / "python"
 
 
+def available_mb(meminfo: Path = Path("/proc/meminfo")) -> int | None:
+    """MemAvailable in MB, or None where it cannot be read (not Linux)."""
+    try:
+        for line in meminfo.read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) // 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def auto_visual_jobs(avail_mb: int | None) -> int:
+    """Parallel clip builds for the memory available now: 3, or 2 below LOW_MEMORY_MB (or when unknown)."""
+    return VISUAL_JOBS if avail_mb is not None and avail_mb >= LOW_MEMORY_MB else VISUAL_JOBS_LOW
+
+
 def _src_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
@@ -451,6 +477,9 @@ class Pipeline:
         environ: Mapping[str, str] | None = None,
         jobs: int = 1,
         encoder: str | None = None,
+        visual_jobs: int | None = None,
+        device: str = "auto",
+        memory: Callable[[], int | None] | None = None,
         from_step: str = "script",
         until_step: str = "shorts",
         out: Callable[[str], None] = print,
@@ -472,6 +501,13 @@ class Pipeline:
         if encoder is not None and encoder not in ENCODERS:
             raise PipelineError(f"encoder {encoder!r} must be one of {', '.join(ENCODERS)}")
         self.encoder = encoder  # None: render and shorts read $MOTION_STUDIO_ENCODER, else libx264
+        if visual_jobs is not None and visual_jobs < 1:
+            raise PipelineError("visual jobs must be 1 or more")
+        self.visual_jobs = visual_jobs  # parallel clip builds; None: auto_visual_jobs() when the step starts
+        self.memory = memory or available_mb  # MB available now (tests pass a fake)
+        if device not in DEVICES:
+            raise PipelineError(f"device {device!r} must be one of {', '.join(DEVICES)}")
+        self.device = device  # faster-whisper device of the subtitles step; auto falls back to the CPU without a GPU
         self.from_step, self.until_step = from_step, until_step
         self.out, self.err = out, err
         self.requested_langs = list(langs) if langs else None
@@ -548,12 +584,13 @@ class Pipeline:
         if step == "voice":
             return self._module(self.tts_python, "narrate", str(scenes_file), "--lang", lang)
         if step == "visuals":
-            return self._module(self.python, "visuals", str(scenes_file), "--lang", lang)
+            return self._module(self.python, "visuals", str(scenes_file), "--lang", lang, "--jobs",
+                                str(self.visual_jobs or auto_visual_jobs(self.memory())))
         if step == "render":
             return self._module(self.python, "render", str(scenes_file), "--lang", lang, "--jobs", str(self.jobs),
                                 "--metadata", f"comment={cast.note()}", *self._encoder_args())
         if step == "subtitles":
-            return self._module(self.tts_python, "subtitles", video, "--check-drift")
+            return self._module(self.tts_python, "subtitles", video, "--check-drift", "--device", self.device)
         if step == "gate":
             cmd = self._module(self.python, "gate", video, "--scenes", str(scenes_file))
             if (self.topic.min_s, self.topic.max_s) != (MIN_DURATION_S, MAX_DURATION_S):

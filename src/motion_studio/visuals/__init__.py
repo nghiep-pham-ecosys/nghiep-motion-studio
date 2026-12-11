@@ -8,6 +8,8 @@ any other clip.
 Paced kinds (``diagram``, ``code``) fit their motion inside the scene's
 planned length. The others (``manim``, ``terminal``) have their own length;
 a scene is stretched so such a clip is never cut.
+
+Clips stay libx264 even when render uses h264_nvenc: per short clip an NVENC session costs more than the encode.
 """
 
 from __future__ import annotations

@@ -56,6 +56,23 @@ def _add_encoder(parser: argparse.ArgumentParser, what: str = "every video encod
                              f"${ENCODER_ENV}, else libx264")
 
 
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
+
+
+def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
+    """The options every pipeline command (video, lesson, explainer) shares besides --jobs and --encoder."""
+    parser.add_argument("--visual-jobs", type=_positive,
+                        help="parallel clip builds in the visuals step (default: 3, or 2 when less than 5 GB of "
+                             "memory is available when the step starts)")
+    parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto",
+                        help="faster-whisper device of the subtitles drift check: auto (default; cuda when "
+                             "ctranslate2 sees a GPU, and the CPU when there is none or CUDA fails), cuda or cpu")
+
+
 def _tag(text: str) -> tuple[str, str]:
     key, sep, value = text.partition("=")
     if not sep:
@@ -587,7 +604,8 @@ def _cmd_video(args: argparse.Namespace) -> int:
         topic = load_topic(args.topic)
         pipe = Pipeline(topic, langs=args.lang, stand_in=args.stand_in,
                         tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
-                        jobs=args.jobs, encoder=args.encoder, from_step=args.from_step or STEPS[0],
+                        jobs=args.jobs, encoder=args.encoder, visual_jobs=args.visual_jobs, device=args.device,
+                        from_step=args.from_step or STEPS[0],
                         until_step=args.until or STEPS[-1])
         report = pipe.run(dry_run=args.dry_run)
     except (PipelineError, WorkDirError, OSError) as exc:
@@ -618,7 +636,8 @@ def _cmd_lesson(args: argparse.Namespace) -> int:
         if args.build_only:
             return 0
         pipe = Pipeline(load_topic(src.topic), tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
-                        jobs=args.jobs, encoder=args.encoder, from_step=args.from_step or STEPS[0],
+                        jobs=args.jobs, encoder=args.encoder, visual_jobs=args.visual_jobs, device=args.device,
+                        from_step=args.from_step or STEPS[0],
                         until_step=args.until or STEPS[-1])
         report = pipe.run(dry_run=args.dry_run)
         if args.dry_run or not report.ok:
@@ -666,7 +685,8 @@ def _cmd_explainer(args: argparse.Namespace) -> int:
         if args.build_only:
             return 0
         pipe = Pipeline(load_topic(src.topic), tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
-                        jobs=args.jobs, encoder=args.encoder, from_step=args.from_step or STEPS[0],
+                        jobs=args.jobs, encoder=args.encoder, visual_jobs=args.visual_jobs, device=args.device,
+                        from_step=args.from_step or STEPS[0],
                         until_step=args.until or STEPS[-1])
         report = pipe.run(dry_run=args.dry_run)
         if args.dry_run or not report.ok:
@@ -754,6 +774,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "(default: $MOTION_STUDIO_TTS_VENV/bin/python, else ~/.cache/nghiep-motion-studio/tts-venv)")
     vd.add_argument("--dry-run", action="store_true", help="check the topic and the casting, print the steps; run nothing")
     _add_encoder(vd, "the render and Shorts steps")
+    _add_pipeline_options(vd)
     vd.set_defaults(func=_cmd_video)
 
     ls = sub.add_parser("lesson", help="one English lesson file -> one 20-30 min video played by two animated "
@@ -776,6 +797,7 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--tts-python", help="python of the TTS venv (default: as for video)")
     ls.add_argument("--dry-run", action="store_true", help="write the source, print the steps; run nothing")
     _add_encoder(ls, "the render and Shorts steps")
+    _add_pipeline_options(ls)
     ls.set_defaults(func=_cmd_lesson)
 
     ex = sub.add_parser("explainer", help="one lab-to-prod post folder (or one study lesson .md, or study notes) and a "
@@ -799,6 +821,7 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("--tts-python", help="python of the TTS venv (default: as for video)")
     ex.add_argument("--dry-run", action="store_true", help="write the source, print the steps; run nothing")
     _add_encoder(ex, "the render and Shorts steps")
+    _add_pipeline_options(ex)
     ex.set_defaults(func=_cmd_explainer)
 
     il = sub.add_parser("images-library", help="draw the illustrated lesson library (style D chibi anime figures and "
