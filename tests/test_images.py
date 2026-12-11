@@ -19,12 +19,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+from motion_studio import cues  # noqa: E402
 from motion_studio import images as I  # noqa: E402
 from motion_studio import lesson as L  # noqa: E402
 from motion_studio.render import count_video_frames, ffmpeg_available  # noqa: E402
 from motion_studio.schema import from_dict, validate  # noqa: E402
 from motion_studio.theme import LIGHT  # noqa: E402
 from motion_studio.visuals import ADAPTERS, GENERATED_KINDS, BuildRequest  # noqa: E402
+from motion_studio.visuals.base import VisualError  # noqa: E402
 from motion_studio.visuals import dialogue as D  # noqa: E402
 from motion_studio.visuals import illustrated as V  # noqa: E402
 from test_dialogue import tone_burst  # noqa: E402
@@ -229,14 +231,47 @@ class LibraryAndPickTests(unittest.TestCase):
         with self.assertRaisesRegex(I.ImagesError, "does not show him"):
             I.focus_for(self.lib.shots["D-cafe-her-1"], "him")
 
-    def test_a_part_opens_on_the_two_shot_then_shots_take_turns(self) -> None:
+    def test_a_part_opens_on_a_two_shot_and_every_still_comes_before_a_repeat(self) -> None:
         lib = fake_library(Path(self.tmp.name) / "lib-only-d", a_places=())
-        lines = [("p1", "cafe", "him")] * 6 + [("p2", "cafe", "her")] + [("p2", "cafe", "him")]
-        got = I.pick_shots(lines, lib)
-        self.assertEqual(got[:6], ["D-cafe-both-him", "D-cafe-him-1", "D-cafe-both-him", "D-cafe-him-2",
-                                   "D-cafe-both-him-2", "D-cafe-him-1"])
-        self.assertEqual(got[6], "D-cafe-both-her")  # a new part opens on its two-shot
-        self.assertEqual(got[7], "D-cafe-him-1")
+        lines = [("p1", "cafe", "him")] * 12 + [("p2", "cafe", "her")] + [("p2", "cafe", "him")]
+        got = I.pick_shots(lines, lib, seed="en-2030-01-02-a-chibi")
+        self.assertTrue(I.is_two_shot(lib.shots[got[0]]))  # the scene is set
+        mine = {f"D-cafe-{n}" for n in D_SHOTS if "him" in n or n.startswith("both")}  # 6 stills show him
+        self.assertEqual(set(got[:6]), mine)  # a shuffled bag: each still once per round
+        self.assertEqual(set(got[6:12]), mine)
+        self.assertTrue(I.is_two_shot(lib.shots[got[12]]))  # a new part opens on a two-shot
+        self.assertEqual(got, I.pick_shots(lines, lib, seed="en-2030-01-02-a-chibi"))  # the same on every run
+
+    def test_the_job_seed_changes_the_order(self) -> None:
+        lines = [(f"p{k}", PLACES[k % 5], "her" if (j * 7 + k) % 3 else "him") for k in range(10) for j in range(30)]
+        runs = {seed: I.pick_shots(lines, self.lib, seed=seed) for seed in ("job-a", "job-b", "job-c")}
+        for a, b in (("job-a", "job-b"), ("job-a", "job-c"), ("job-b", "job-c")):
+            same = sum(x == y for x, y in zip(runs[a], runs[b])) / len(lines)
+            self.assertLess(same, 0.25, (a, b))  # the fixed rotation gave 100 %
+            grams = {tuple(runs[b][i:i + 10]) for i in range(len(lines) - 9)}
+            overlap = sum(tuple(runs[a][i:i + 10]) in grams for i in range(len(lines) - 9))
+            self.assertLess(overlap / (len(lines) - 9), 0.05, (a, b))
+
+    def test_a_seed_mixes_in_other_parts_near_the_share(self) -> None:
+        sizes = (6, 40, 20, 30, 20, 25, 4, 80, 30, 25)
+        lines = [(f"p{k}", PLACES[k % 5], "her" if j % 2 else "him") for k, n in enumerate(sizes) for j in range(n)]
+        splits = set()
+        for seed in ("a", "b", "c", "d", "e", "f"):
+            styles = I.pick_styles(lines, self.lib, seed)
+            self.assertAlmostEqual(styles.count("A") / len(styles), 0.25, delta=0.05 + I.STYLE_SLACK)
+            self.assertEqual(styles, I.pick_styles(lines, self.lib, seed))
+            splits.add(tuple(styles))
+        self.assertGreater(len(splits), 1)
+
+    def test_a_reaction_line_shows_both_characters(self) -> None:
+        lines = [("p", "classroom", "her" if k % 3 else "him") for k in range(60)]
+        flags = [k % 4 == 1 for k in range(60)]
+        got = I.pick_shots(lines, self.lib, seed="s", reactions=flags)
+        for k, sid in enumerate(got):
+            if flags[k]:
+                self.assertTrue(I.is_two_shot(self.lib.shots[sid]), (k, sid))
+        with self.assertRaisesRegex(I.ImagesError, "reaction flags"):
+            I.pick_shots(lines, self.lib, reactions=[True])
 
     def test_never_the_same_still_twice_in_a_row(self) -> None:
         lines = [("p", "classroom", "her" if k % 3 else "him") for k in range(60)]
@@ -370,8 +405,25 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(V.zoom_amount(600), V.ZOOM_MAX)
         z = V.zoompan((0.3, 0.4), 90, 30, 1920, 1080)
         self.assertIn("d=90", z)
-        self.assertIn("0.3000*iw", z)
+        self.assertIn("(0.3000)*iw", z)
         self.assertIn("s=1920x1080", z)
+        self.assertIn("z='1+0.0660*(1-pow(1-on/89", z)  # ease-out push-in, the default
+
+    def test_each_camera_move(self) -> None:
+        def zexpr(move: str, aim=None) -> str:
+            return re.search(r"z='([^']*)'", V.zoompan((0.3, 0.4), 90, 30, 1920, 1080, move, aim)).group(1)
+
+        self.assertEqual(zexpr("pull-out"), "1+0.0660*(1-(1-pow(1-on/89\\,2)))")  # close first, wide at the end
+        pan = V.zoompan((0.3, 0.4), 90, 30, 1920, 1080, "pan", (0.7, 0.45))
+        self.assertIn(f"z='{1 + V.PAN_ZOOM:.4f}'", pan)
+        self.assertIn("0.3000+0.4000*", pan)  # from the speaker to the listener
+        self.assertIn("0.4000+0.0500*", pan)
+        self.assertEqual(V.zoompan((0.3, 0.4), 90, 30, 1920, 1080, "pan"), V.zoompan((0.3, 0.4), 90, 30, 1920, 1080))
+        punch = zexpr("punch-in")
+        self.assertIn("clip((on-31)/10", punch)  # holds 35 % of 90 frames, then 0.35 s at 30 fps
+        self.assertTrue(punch.startswith(f"1+{V.PUNCH_AMOUNT:.4f}*"))
+        with self.assertRaisesRegex(VisualError, "unknown camera move"):
+            V.zoompan((0.3, 0.4), 90, 30, 1920, 1080, "spin")
 
     def test_schema(self) -> None:
         doc = {"version": 1, "title": {"en": "Acme"}, "languages": ["en"],
@@ -446,6 +498,19 @@ class ClipTests(unittest.TestCase):
         svg = V.overlay_svg(v, LIGHT, 320, 180, png)
         self.assertLess(svg.index("data:image/png;base64,"), svg.index("<polygon"))  # under the bubble
 
+    def test_every_camera_move_builds_a_clip(self) -> None:
+        adapter = V.IllustratedAdapter()
+        keys = set()
+        for move in V.MOVES:
+            v = self.visual(move=move, **({"aim": [0.7, 0.45]} if move == "pan" else {}))
+            work = self.base / f"w-{move}"
+            work.mkdir()
+            out = self.base / f"{move}.mp4"
+            adapter.build(self.request(v), out, work)
+            self.assertEqual(count_video_frames(out), math.ceil(D.clip_seconds(v, 1.0, 1.0) * 10 - 1e-6), move)
+            keys.add(adapter.cache_key(self.request(v)))
+        self.assertEqual(len(keys), len(V.MOVES))  # the move is part of the cache key
+
     def test_cache_key_follows_the_still(self) -> None:
         adapter = V.IllustratedAdapter()
         before = adapter.cache_key(self.request(self.visual()))
@@ -496,6 +561,34 @@ class LessonLookTests(unittest.TestCase):
         self.assertGreater(styles.count("A"), 0)
         self.assertGreater(styles.count("D"), styles.count("A"))
 
+    def test_moves_follow_the_line(self) -> None:
+        scenes = self.doc["scenes"]
+        moves = [s["visual"]["move"] for s in scenes]
+        self.assertEqual(set(moves), set(V.MOVES))
+        self.assertLessEqual(max(moves.count(m) for m in V.MOVES) / len(moves), 0.5)
+        for k, s in enumerate(scenes):
+            v = s["visual"]
+            if "chapter" in s:
+                self.assertEqual(v["move"], "pull-out", s["id"])  # a part opens wide
+            elif v["move"] == "pan":
+                entry = self.lib.shots[Path(v["image"]).stem]
+                self.assertTrue(I.is_two_shot(entry))
+                self.assertEqual(v["aim"], I.focus_for(entry, "him" if v["talk"] == "her" else "her"))
+            else:
+                self.assertNotIn("aim", v)
+            if cues.intent(s["narration"]["en"]) in ("question", "turn"):
+                self.assertTrue(I.is_two_shot(self.lib.shots[Path(v["image"]).stem]), s["id"])  # the listener too
+        repeat = next(s for s in scenes if "repeat the answer after" in s["narration"]["en"])
+        self.assertEqual((repeat["visual"]["move"], repeat["visual"]["talk"]), ("pan", "her"))  # Lan hands over
+
+    def test_the_job_name_seeds_the_stills(self) -> None:
+        a = L.build_scenes(self.lesson, look="illustrated", library=self.lib, seed="en-2030-01-02-a-chibi")
+        b = L.build_scenes(self.lesson, look="illustrated", library=self.lib, seed="en-2030-01-03-b-chibi")
+        images = lambda d: [s["visual"]["image"] for s in d["scenes"]]  # noqa: E731
+        self.assertNotEqual(images(a), images(b))
+        self.assertEqual(images(a), images(L.build_scenes(self.lesson, look="illustrated", library=self.lib,
+                                                          seed="en-2030-01-02-a-chibi")))
+
     def test_write_source_copies_only_the_stills_used(self) -> None:
         folder = self.base / "lessons"
         folder.mkdir()
@@ -508,6 +601,8 @@ class LessonLookTests(unittest.TestCase):
         self.assertFalse((src.folder / "characters").exists())
         from_dict(doc, src.folder)  # schema + files
         self.assertEqual(json.loads(src.topic.read_text(encoding="utf-8"))["job"], "en-2030-01-02-acme-chibi")
+        seeded = L.build_scenes(self.lesson, look="illustrated", library=self.lib, seed="en-2030-01-02-acme-chibi")
+        self.assertEqual(doc["scenes"], seeded["scenes"])  # the job name is the seed
 
     def test_look_names_and_description(self) -> None:
         self.assertEqual(L.job_name(Path("a.lesson.md"), self.lesson), "en-2030-01-02-a")

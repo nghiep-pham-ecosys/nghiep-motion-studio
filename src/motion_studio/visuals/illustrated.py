@@ -1,4 +1,4 @@
-"""The ``illustrated`` visual: one still of the lesson library, a slow camera move to the speaker, a big speech bubble.
+"""The ``illustrated`` visual: one still of the lesson library, a slow camera move, a big speech bubble.
 
 The scene gives the still (``image``, from the library that
 ``motion-studio images-library`` draws), the point the camera moves to
@@ -13,9 +13,13 @@ never hides the listener of a two-shot), and a pause with a cue and a countdown 
 
 How the clip is made (ffmpeg only):
 
-1. The still is scaled to twice the output size and ``zoompan`` pushes in
-   slowly (ease-out) and towards ``focus``, kept inside the picture, so the
-   half-pixel steps do not judder.
+1. The still is scaled to twice the output size (so the half-pixel steps do
+   not judder) and ``zoompan`` moves the camera, kept inside the picture, as
+   ``move`` says (issue 74): ``push-in`` (the default: slowly closer to
+   ``focus``, ease-out), ``pull-out`` (the same backwards), ``pan`` (from the
+   speaker at ``focus`` to the listener at ``aim``, on a two-shot) or
+   ``punch-in`` (holds, then a short move closer). The builders pick the move
+   from the line (``cues.camera_moves``).
 2. The bubble, the board and the labels are one transparent SVG per scene,
    rasterised once and laid over the move. Their soft drop shadow is not an
    SVG filter (librsvg took most of a second per scene for it, issue 79): the
@@ -39,6 +43,7 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
+from ..cues import MOVES, PAN, PULL_OUT, PUSH_IN
 from ..theme import Theme
 from . import dialogue as D
 from .base import Adapter, BuildRequest, VisualError, run_tool, which
@@ -60,6 +65,8 @@ CUE_W, CUE_H = 360, 96
 ZOOM_MAX = 0.12  # at most 12 % closer
 ZOOM_PER_S = 0.012
 ZOOM_MIN = 0.03
+PAN_ZOOM = 0.16  # a pan runs this much closer, so the window has room to travel
+PUNCH_AMOUNT, PUNCH_HOLD, PUNCH_RAMP_S = 0.10, 0.35, 0.35  # 10 % closer, after 35 % of the clip, in 0.35 s
 PARAGRAPH_CHARS = 160  # a board of plain text longer than this is the paragraph the bubble already shows
 # The drop shadow under the board card and the bubble (frame units): offset down, blur, colour and opacity.
 SHADOW_DY, SHADOW_BLUR, SHADOW_RGB, SHADOW_OPACITY = 6, 10, (0x0F, 0x17, 0x2A), 0.28
@@ -82,14 +89,52 @@ def zoom_amount(seconds: float) -> float:
     return min(ZOOM_MAX, ZOOM_MIN + ZOOM_PER_S * max(0.0, seconds))
 
 
-def zoompan(focus: tuple[float, float], frames: int, fps: int, w: int, h: int) -> str:
-    """zoompan over a 2w x 2h input: ease-out push-in towards ``focus``, the window kept inside the picture."""
+def _ease_out(t: str) -> str:
+    return f"(1-pow(1-{t}\\,2))"
+
+
+def _smooth(t: str) -> str:
+    """smoothstep of ``t`` (0..1): slow start, slow end."""
+    return f"({t})*({t})*(3-2*({t}))"
+
+
+def _window(centre: str, size: str) -> str:
+    """The top-left of a zoomed window centred on ``centre`` (a share of ``size``), kept inside the picture."""
+    return f"max(0\\,min({size}-{size}/zoom\\,({centre})*{size}-{size}/zoom/2))"
+
+
+def zoompan(focus: tuple[float, float], frames: int, fps: int, w: int, h: int, move: str = PUSH_IN,
+            aim: tuple[float, float] | None = None) -> str:
+    """zoompan over a 2w x 2h input for one of ``MOVES``, the window kept inside the picture.
+
+    ``push-in``: ease-out closer to ``focus``; ``pull-out``: the same backwards (starts close on ``focus``);
+    ``pan``: a little closer, from ``focus`` (the speaker) to ``aim`` (the listener), slow at both ends (a push-in
+    without ``aim``); ``punch-in``: holds wide for ``PUNCH_HOLD`` of the clip, then moves ``PUNCH_AMOUNT`` closer to
+    ``focus`` in ``PUNCH_RAMP_S`` and holds there.
+    """
+    if move not in MOVES:
+        raise VisualError(f"unknown camera move {move!r}: use {', '.join(MOVES)}")
+    if move == PAN and aim is None:
+        move = PUSH_IN
     last = max(frames - 1, 1)
     amount = zoom_amount(frames / fps)
     fx, fy = (min(1.0, max(0.0, float(v))) for v in focus)
-    z = f"1+{amount:.4f}*(1-pow(1-on/{last}\\,2))"
-    x = f"max(0\\,min(iw-iw/zoom\\,{fx:.4f}*iw-iw/zoom/2))"
-    y = f"max(0\\,min(ih-ih/zoom\\,{fy:.4f}*ih-ih/zoom/2))"
+    t = f"on/{last}"
+    cx, cy = f"{fx:.4f}", f"{fy:.4f}"
+    if move == PUSH_IN:
+        z = f"1+{amount:.4f}*{_ease_out(t)}"
+    elif move == PULL_OUT:
+        z = f"1+{amount:.4f}*(1-{_ease_out(t)})"
+    elif move == PAN:
+        ax, ay = (min(1.0, max(0.0, float(v))) for v in aim)  # type: ignore[union-attr]
+        z = f"{1 + PAN_ZOOM:.4f}"
+        cx = f"{fx:.4f}+{ax - fx:.4f}*{_smooth(t)}"
+        cy = f"{fy:.4f}+{ay - fy:.4f}*{_smooth(t)}"
+    else:  # punch-in
+        hold = max(0, round(frames * PUNCH_HOLD))
+        ramp = max(1, round(PUNCH_RAMP_S * fps))
+        z = f"1+{PUNCH_AMOUNT:.4f}*{_smooth(f'clip((on-{hold})/{ramp}\\,0\\,1)')}"
+    x, y = _window(cx, "iw"), _window(cy, "ih")
     return f"zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={fps}"
 
 
@@ -325,8 +370,8 @@ def speech_seconds(path: Path, fps: int) -> float:
 class IllustratedAdapter(Adapter):
     kind = KIND
     # 2: the board card sits in the bottom corner; 3: a long card title shrinks; 4: small AI chips; 5: the drop
-    # shadow is blurred once by ffmpeg instead of an SVG filter per scene (issue 79)
-    version = "5"
+    # shadow is blurred once by ffmpeg instead of an SVG filter per scene (issue 79); 6: camera moves (issue 74)
+    version = "6"
     paced = False  # narration + tail + pause
     reads_run = True
 
@@ -346,6 +391,8 @@ class IllustratedAdapter(Adapter):
             raise VisualError(f"scene {req.scene_id!r}: the still {visual['image']} is missing")
         talk = visual.get("talk", "her")
         focus = tuple(visual.get("focus", (0.35 if talk == "her" else 0.65, 0.4)))
+        move = visual.get("move", PUSH_IN)
+        aim = tuple(visual["aim"]) if visual.get("aim") else None
         speech_s = speech_seconds(Path(req.audio), fps) if req.audio is not None else 0.0
         length = D.clip_seconds(visual, speech_s, req.target_s)
         frames = max(1, math.ceil(length * fps - 1e-6))
@@ -355,7 +402,7 @@ class IllustratedAdapter(Adapter):
         cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(image),
                "-loop", "1", "-framerate", str(fps), "-i", str(overlay)]
         graph = [f"[0]scale={2 * w}:{2 * h}:force_original_aspect_ratio=increase:flags=lanczos,"
-                 f"crop={2 * w}:{2 * h},setsar=1,{zoompan(focus, frames, fps, w, h)},format=rgba[kb]",
+                 f"crop={2 * w}:{2 * h},setsar=1,{zoompan(focus, frames, fps, w, h, move, aim)},format=rgba[kb]",
                  "[1]format=rgba[ov]", "[kb][ov]overlay=0:0:format=auto[v0]"]
         last = "v0"
         cue = (visual.get("pause") or {}).get("cue")
