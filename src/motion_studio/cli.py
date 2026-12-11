@@ -1015,7 +1015,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "result and clean the job once every video is uploaded")
     fu.add_argument("staged", help="the <job>.<lang>.staged.json written by stage-upload")
     fu.add_argument("--result", help="a result.json already downloaded (default: the workflow run's artifact, via gh)")
-    fu.add_argument("--run", help="the workflow run id (default: the newest successful live run for the tag)")
+    fu.add_argument("--run", help="the workflow run id, a tag run or a queue run (default: the newest live run "
+                    "with the result: a green tag run, or a queue run where the batch is complete)")
     fu.add_argument("--no-clean", action="store_true", help="write the upload record only")
     fu.add_argument("--copy-to", metavar="REMOTE:PATH", help=f"copy the master mp4s with rclone before the cleanup "
                     f"(default: ${workdir.CLOUD_COPY_ENV}; off when unset)")

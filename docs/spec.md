@@ -926,11 +926,18 @@ token. Three steps:
    logs the quota of every call, keeps `result.json` (video ids) on the draft
    so a re-run skips what is up, saves it as the artifact
    `youtube-upload-<tag>` and deletes the draft only when every item is up.
+   The daily scheduled run (or a dispatch without a tag) drains the queue of
+   staged drafts: its title is `youtube upload live queue` and its artifact
+   `youtube-upload-queue` holds `<tag>/result.json` for every batch.
    Details: lab-to-prod `publish/README.md`.
 3. **Finish** (`motion-studio finish-upload <job>/<job>.<lang>.staged.json`,
-   or `just finish-upload`). It reads `result.json` from the artifact of the
-   newest successful live run for the tag (`gh run list`, `gh run
-   download`; or `--run ID`, or `--result FILE`), checks that it is
+   or `just finish-upload`). It reads `result.json` from the newest live run
+   that has it (`gh run list`, `gh run download`): a green tag run
+   (`youtube upload live <tag>`, artifact `youtube-upload-<tag>`), or a
+   queue run of any conclusion whose `youtube-upload-queue` holds a complete
+   `<tag>/result.json` (another batch can turn a queue run red). At most the
+   30 newest queue runs are opened. `--run ID` reads that run, a tag run or a
+   queue run; `--result FILE` reads a file. It checks that the result is
    complete and matches the staged items, and writes `<job>/upload.json` in
    the format of "Work dir and disk", with `platform`, `url`, `publish_at`,
    `captions` and `release` on each file. An earlier record of the job is

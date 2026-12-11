@@ -15,7 +15,9 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
     creates it, then adds the video.
 
 ``finish`` (``motion-studio finish-upload``)
-    Reads ``result.json`` of the workflow run (its artifact ``youtube-upload-<tag>``, or a file), writes
+    Reads ``result.json`` of the batch from the newest live workflow run that has it (a green tag run's artifact
+    ``youtube-upload-<tag>``, or ``<tag>/result.json`` in a queue run's ``youtube-upload-queue`` when complete, even
+    if another batch turned that run red), or from ``--run`` or a file; writes
     ``<job>/upload.json`` in the format of "Work dir and disk" (merged with an earlier record of the job), then runs
     ``clean --after-upload`` once every finished video of the job is uploaded.
 
@@ -45,6 +47,10 @@ REPO_ENV = "MOTION_STUDIO_RELEASE_REPO"
 GH_ENV = "MOTION_STUDIO_GH"
 DEFAULT_REPO = "nghiep-pham-ecosys/lab-to-prod"
 WORKFLOW = "youtube-upload.yml"
+LIVE_TITLE = "youtube upload live"  # run titles: "<LIVE_TITLE> <tag>" for one batch, "<LIVE_TITLE> queue" for the queue
+QUEUE = "queue"
+ARTIFACT = "youtube-upload"  # artifacts: "youtube-upload-<tag>" (result.json), "youtube-upload-queue" (<tag>/result.json)
+MAX_QUEUE_RUNS = 30  # queue runs to look into, newest first: one a day, artifacts are kept 30 days
 MANIFEST = "manifest.json"
 RESULT = "result.json"
 VERSION = 1
@@ -473,25 +479,85 @@ def read_staged(path: Path) -> dict[str, Any]:
     return data
 
 
+def _download(gh: Gh, repo: str, run_id: str, artifact: str, into: Path) -> str | None:
+    """Download one artifact of a run into ``into``; the error text when gh cannot (for example no such artifact)."""
+    into.mkdir(parents=True, exist_ok=True)
+    proc = gh(["run", "download", str(run_id), "--repo", repo, "--name", artifact, "--dir", str(into)], check=False)
+    if proc.returncode == 0:
+        return None
+    lines = (proc.stderr or "").strip().splitlines()
+    return lines[-1] if lines else f"exit {proc.returncode}"
+
+
 def fetch_result(gh: Gh, repo: str, tag: str, run_id: str | None = None) -> dict[str, Any]:
-    """``result.json`` from the artifact of the newest successful live run of the workflow for ``tag``."""
-    if run_id is None:
+    """``result.json`` of ``tag`` from the newest live run of the workflow that has it.
+
+    A tag run (``youtube upload live <tag>``) counts when it ended green; its artifact ``youtube-upload-<tag>`` holds
+    ``result.json``. A queue run (``youtube upload live queue``) counts whatever its conclusion, because another
+    batch can turn it red: its artifact ``youtube-upload-queue`` holds ``<tag>/result.json`` for every batch, and the
+    one of ``tag`` is taken only when it is there and ``complete``. Runs are tried newest first, so a newer tag run
+    wins over an older queue run and the other way round. ``run_id`` names the run: its tag artifact, else the queue
+    artifact's ``<tag>/result.json``.
+    """
+    if not NAME_RE.fullmatch(tag):
+        raise PublishError(f"bad tag {tag!r}")
+    with tempfile.TemporaryDirectory(prefix="motion-studio-result-") as tmp:
+        if run_id is not None:
+            return _result_of_run(gh, repo, tag, str(run_id), Path(tmp))
         proc = gh(["run", "list", "--repo", repo, "--workflow", WORKFLOW, "--limit", "100",
                    "--json", "databaseId,displayTitle,status,conclusion"])
         try:
             runs = json.loads(proc.stdout)
         except ValueError as exc:
             raise PublishError("gh run list gave no JSON") from exc
-        title = f"youtube upload live {tag}"
-        done = [r for r in runs if r.get("displayTitle") == title and r.get("status") == "completed"]
-        ok = [r for r in done if r.get("conclusion") == "success"]
-        if not ok:
-            state = f"the newest run ended {done[0].get('conclusion')}" if done else "no finished live run"
-            raise PublishError(f"no successful upload of {tag} yet ({state}); run the workflow with live=true")
-        run_id = str(ok[0]["databaseId"])
-    with tempfile.TemporaryDirectory(prefix="motion-studio-result-") as tmp:
-        gh(["run", "download", str(run_id), "--repo", repo, "--name", f"youtube-upload-{tag}", "--dir", tmp])
-        return read_json(Path(tmp) / RESULT)
+        if not isinstance(runs, list):
+            raise PublishError("gh run list gave no list of runs")
+        title, queue = f"{LIVE_TITLE} {tag}", f"{LIVE_TITLE} {QUEUE}"
+        done = [r for r in runs if isinstance(r, dict) and r.get("status") == "completed"
+                and r.get("displayTitle") in (title, queue) and str(r.get("databaseId", "")).isdigit()]
+        done.sort(key=lambda r: int(r["databaseId"]), reverse=True)  # newest first
+        notes: list[str] = []
+        queue_tried = 0
+        for run in done:
+            rid = str(run["databaseId"])
+            if run["displayTitle"] == title:
+                if run.get("conclusion") != "success":
+                    notes.append(f"tag run {rid} ended {run.get('conclusion')}")
+                    continue
+                error = _download(gh, repo, rid, f"{ARTIFACT}-{tag}", Path(tmp) / rid)
+                if error is not None:
+                    raise PublishError(f"run {rid} uploaded {tag} but its artifact cannot be read: {error}")
+                return read_json(Path(tmp) / rid / RESULT)
+            if queue_tried >= MAX_QUEUE_RUNS:
+                continue
+            queue_tried += 1
+            if _download(gh, repo, rid, f"{ARTIFACT}-{QUEUE}", Path(tmp) / rid) is not None:
+                notes.append(f"queue run {rid} has no {ARTIFACT}-{QUEUE}")
+                continue
+            path = Path(tmp) / rid / tag / RESULT
+            if not path.is_file():
+                notes.append(f"queue run {rid} has no result for {tag}")
+                continue
+            result = read_json(path)
+            if result.get("complete") is True:
+                return result
+            notes.append(f"queue run {rid} left {tag} incomplete")
+        state = "; ".join(notes[:4]) if notes else "no finished live run"
+        raise PublishError(f"no successful upload of {tag} yet ({state}); run the workflow with live=true")
+
+
+def _result_of_run(gh: Gh, repo: str, tag: str, run_id: str, tmp: Path) -> dict[str, Any]:
+    """``--run``: the run's ``youtube-upload-<tag>``, else ``<tag>/result.json`` of its ``youtube-upload-queue``."""
+    own = _download(gh, repo, run_id, f"{ARTIFACT}-{tag}", tmp / "tag")
+    if own is None:
+        return read_json(tmp / "tag" / RESULT)
+    queued = _download(gh, repo, run_id, f"{ARTIFACT}-{QUEUE}", tmp / QUEUE)
+    if queued is not None:
+        raise PublishError(f"run {run_id} has neither {ARTIFACT}-{tag} ({own}) nor {ARTIFACT}-{QUEUE} ({queued})")
+    path = tmp / QUEUE / tag / RESULT
+    if not path.is_file():
+        raise PublishError(f"run {run_id} is a queue run without a result for {tag}")
+    return read_json(path)
 
 
 def read_json(path: Path) -> dict[str, Any]:
