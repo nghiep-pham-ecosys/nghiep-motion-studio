@@ -1,5 +1,7 @@
 """Tests for the quality gate: one passing and one failing input per rule, plus the CLI exit codes.
 
+The variety rules (issue 75) run on synthetic scenes with Acme stills; they need no media.
+
 Media is synthetic: ffmpeg lavfi colour and sine sources, written to a temp folder and removed after each test.
 """
 
@@ -23,13 +25,24 @@ from motion_studio.gate import (  # noqa: E402
     FACTCHECK_NAME,
     HASH_CHARS,
     Limits,
+    GateReport,
+    Check,
     check_black,
     check_drift,
     check_duration,
     check_factcheck,
     check_loudness,
+    check_moves,
+    check_static,
+    check_stills,
+    legacy_reason,
     narration_hash,
+    previous_jobs,
     run_gate,
+    same_index,
+    scene_durations,
+    still_overlap,
+    stills,
 )
 from motion_studio.render import ffmpeg_available  # noqa: E402
 from motion_studio.subtitles import DriftReport  # noqa: E402
@@ -215,6 +228,205 @@ class DriftFileTest(unittest.TestCase):
         self.assertIn("older", result.summary)
 
 
+# --- variety (issue 75) ----------------------------------------------------------------------------------------------
+
+MOVES4 = ["push-in", "pull-out", "pan", "punch-in"]
+
+
+def still(sid: str, image: str, move: str | None = "push-in") -> dict:
+    visual = {"kind": "illustrated", "image": f"library/{image}", "talk": "her"}
+    if move is not None:
+        visual["move"] = move
+    return {"id": sid, "duration_s": 4, "visual": visual}
+
+
+def card(sid: str, panel: str = "P", camera: dict | None = None, seconds: float = 4) -> dict:
+    visual = {"kind": "card", "image": "media/host.png", "talk": "him", "panel": {"type": "points", "title": panel,
+                                                                                    "items": ["Acme"]},
+              "caption": {"text": sid}}
+    if camera is not None:
+        visual["camera"] = camera
+    return {"id": sid, "duration_s": seconds, "visual": visual}
+
+
+def moving(move: str = "in") -> dict:
+    return {"move": move, "amount": 0.03, "from": 0.0, "to": 1.0}
+
+
+HELD = {"move": "in", "amount": 0.0, "from": 0.0, "to": 0.0}  # a camera field whose camera does not run
+
+
+def lesson(images: list[str], moves: list[str | None] | None = None) -> dict:
+    moves = moves if moves is not None else [MOVES4[k % 4] for k in range(len(images))]
+    return {"scenes": [still(f"s{k}", img, m) for k, (img, m) in enumerate(zip(images, moves))]}
+
+
+def order(n: int, seed: int) -> list[str]:
+    """``n`` stills drawn from 12 in an order that depends on ``seed`` (a different seed: a different order)."""
+    import random
+
+    rng = random.Random(seed)
+    return [f"acme-{rng.randrange(12)}.jpg" for _ in range(n)]
+
+
+class VarietyTest(unittest.TestCase):
+    STRICT = Limits()
+
+    def test_legacy_reason_names_the_missing_fields(self):
+        self.assertEqual(legacy_reason(lesson(order(12, 1))), "")
+        self.assertIn("12 illustrated scene(s) without `move`", legacy_reason(lesson(order(12, 1), [None] * 12)))
+        self.assertIn("2 card scene(s) without `camera`", legacy_reason({"scenes": [card("a"), card("b")]}))
+        self.assertEqual(legacy_reason({"scenes": [card("a", camera=moving())]}), "")
+
+    def test_scene_durations_from_the_timeline_else_the_scene(self):
+        tmp = Path(tempfile.mkdtemp(prefix="gate-test-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        doc = {"scenes": [card("a"), card("b", seconds=2)]}
+        timeline = tmp / "x.en.timeline.json"
+        self.assertEqual(scene_durations(doc, timeline), [4.0, 2.0])  # no timeline: the scenes' own lengths
+        doc["scenes"][1]["audio"] = {"en": "audio/b.en.wav"}  # a narrated scene's duration_s is only a floor
+        with self.assertRaises(gate.GateError):
+            scene_durations(doc, timeline)
+        rows = [{"id": "a", "duration_s": 6.5}, {"id": "b", "duration_s": 3.25}]
+        timeline.write_text(json.dumps({"duration_s": 9.75, "scenes": rows}), encoding="utf-8")
+        self.assertEqual(scene_durations(doc, timeline), [6.5, 3.25])
+        timeline.write_text(json.dumps({"duration_s": 9.75, "scenes": rows[:1]}), encoding="utf-8")
+        with self.assertRaises(gate.GateError):  # a scene the render did not place
+            scene_durations(doc, timeline)
+
+    def test_static_stretch_fails_held_cards_and_passes_moving_ones(self):
+        held = {"scenes": [card(f"c{k}", camera=HELD) for k in range(5)]}  # 20 s on one frame
+        result = check_static(held, [4.0] * 5, self.STRICT)
+        self.assertFalse(result.ok)
+        self.assertIn("longest 20.0 s (c0 .. c4, card)", result.summary)
+        self.assertEqual(result.details["longest_s"], 20.0)
+        moved = {"scenes": [card(f"c{k}", camera=moving()) for k in range(5)]}
+        result = check_static(moved, [4.0] * 5, self.STRICT)
+        self.assertTrue(result.ok and not result.warn, result.summary)
+        self.assertEqual(result.details["longest_s"], 0.0)
+        short = {"scenes": [card(f"c{k}", camera=HELD) for k in range(3)]}  # 12 s: under the limit
+        self.assertTrue(check_static(short, [4.0] * 3, self.STRICT).ok)
+
+    def test_static_stretch_only_warns_on_old_cards_and_title_cards(self):
+        old = {"scenes": [card(f"c{k}") for k in range(5)]}
+        result = check_static(old, [4.0] * 5, self.STRICT)
+        self.assertTrue(result.ok and result.warn, result.summary)
+        self.assertIn("warning only: built before the camera fields", result.summary)
+        self.assertIn("WARN static-stretch", result.line())
+        self.assertFalse(check_static(old, [4.0] * 5, Limits(variety="fail")).ok)
+        title = {"scenes": [{"id": "t", "duration_s": 30, "visual": {"kind": "title", "text": {"en": "Acme"}}}]}
+        result = check_static(title, [30.0], self.STRICT)
+        self.assertTrue(result.ok and result.warn, result.summary)
+        self.assertIn("title card", result.summary)
+
+    def test_camera_moves_counts_kinds_and_the_most_common_share(self):
+        varied = lesson(order(20, 1))
+        result = check_moves(varied, self.STRICT)
+        self.assertTrue(result.ok and not result.warn, result.summary)
+        self.assertEqual((result.details["distinct"], result.details["share"]), (4, 0.25))
+        same = lesson(order(20, 1), ["push-in"] * 20)
+        result = check_moves(same, self.STRICT)
+        self.assertFalse(result.ok)
+        self.assertIn("1 kind(s) of camera move, at least 3 wanted", result.summary)
+        self.assertIn("push-in on 100% of 20 scenes, over 45%", result.summary)
+        lopsided = lesson(order(20, 1), ["pan"] * 10 + MOVES4 * 2 + ["push-in", "pull-out"])
+        result = check_moves(lopsided, self.STRICT)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.details["most_common"], "pan")
+
+    def test_camera_moves_names_card_moves_and_held_cards(self):
+        cards = {"scenes": [card(f"c{k}", panel=str(k), camera=moving(m)) for k, m in
+                            enumerate(["in", "right", "out", "left"] * 3)]}
+        result = check_moves(cards, self.STRICT)
+        self.assertTrue(result.ok, result.summary)
+        self.assertEqual(set(result.details["counts"]), {"push-in", "pan-right", "pull-out", "pan-left"})
+        held = {"scenes": [card(f"c{k}", camera=HELD) for k in range(12)]}
+        result = check_moves(held, self.STRICT)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.details["counts"], {"none": 12})
+
+    def test_camera_moves_warns_on_old_scenes_and_skips_short_ones(self):
+        old = lesson(order(20, 1), [None] * 20)  # before issue 74: every still pushed in
+        result = check_moves(old, self.STRICT)
+        self.assertTrue(result.ok and result.warn, result.summary)
+        self.assertEqual(result.details["counts"], {"push-in": 20})
+        self.assertFalse(check_moves(old, Limits(variety="fail")).ok)
+        forced = check_moves(lesson(order(20, 1), ["pan"] * 20), Limits(variety="warn"))
+        self.assertTrue(forced.ok and forced.warn)
+        self.assertIn("--variety warn", forced.summary)
+        few = check_moves(lesson(order(5, 1), ["pan"] * 5), self.STRICT)
+        self.assertTrue(few.ok and not few.warn)
+        self.assertIn("does not apply", few.summary)
+
+    def test_overlap_and_same_index(self):
+        a = [f"acme-{k}.jpg" for k in range(20)]
+        self.assertEqual(still_overlap(a, [a]), 1.0)
+        self.assertEqual(still_overlap(a, [a[5:]]), 6 / 11)  # windows 5..15 of the 11 windows of a
+        self.assertEqual(still_overlap(a, [list(reversed(a))]), 0.0)
+        self.assertEqual(still_overlap(a[:9], [a]), 0.0)  # shorter than one window
+        self.assertEqual(same_index(a, a[:10] + ["x.jpg"] * 10), 0.5)
+        self.assertEqual(same_index(a, a[:4]), 0.2)
+        self.assertEqual(stills({"scenes": [still("a", "acme-1.jpg"), card("b")]}), ["acme-1.jpg"])
+
+    def test_still_repeats_fails_a_repeated_order_and_passes_a_new_one(self):
+        earlier = [("job-a", order(60, 1)), ("job-b", order(60, 2))]
+        repeat = check_stills(lesson(order(60, 1)), earlier, self.STRICT)
+        self.assertFalse(repeat.ok)
+        self.assertIn("100% of the 10-still runs seen in the last 2 job(s), over 20%", repeat.summary)
+        self.assertIn("100% of the stills at the same index as job-a, over 25%", repeat.summary)
+        fresh = check_stills(lesson(order(60, 3)), earlier, self.STRICT)
+        self.assertTrue(fresh.ok and not fresh.warn, fresh.summary)
+        self.assertEqual(fresh.details["compared"], ["job-a", "job-b"])
+        self.assertLess(fresh.details["overlap"], 0.2)
+        old = check_stills(lesson(order(60, 1), [None] * 60), earlier, self.STRICT)
+        self.assertTrue(old.ok and old.warn, old.summary)
+
+    def test_still_repeats_does_not_apply_without_stills_or_earlier_jobs(self):
+        self.assertIn("does not apply", check_stills({"scenes": [card("a", camera=moving())]}, [], self.STRICT).summary)
+        alone = check_stills(lesson(order(30, 1)), [], self.STRICT)
+        self.assertTrue(alone.ok)
+        self.assertIn("no earlier job", alone.summary)
+
+    def test_previous_jobs_are_the_newest_older_jobs_with_stills(self):
+        root = Path(tempfile.mkdtemp(prefix="gate-work-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+
+        def job(name: str, doc: dict, mtime: float) -> Path:
+            folder = root / name
+            folder.mkdir()
+            (folder / ".motion-studio-job").touch()
+            path = write_scenes(folder, doc)
+            os.utime(path, (mtime, mtime))
+            return folder
+
+        for k in range(7):
+            job(f"acme-{k}", lesson(order(20, k)), 1000 + k)
+        job("acme-cards", {"scenes": [card("a", camera=moving())]}, 1007)  # no stills: not compared
+        job("acme-later", lesson(order(20, 9)), 3000)  # built after this job: not compared
+        broken = job("acme-broken", lesson(order(20, 8)), 1008)
+        (broken / "scenes.json").write_text("{", encoding="utf-8")
+        os.utime(broken / "scenes.json", (1008, 1008))
+        this = job("acme-now", lesson(order(20, 10)), 2000)
+        found = previous_jobs(this / "acme-now.en.mp4", this / "scenes.json")
+        self.assertEqual([name for name, _ in found], ["acme-6", "acme-5", "acme-4", "acme-3", "acme-2"])
+        self.assertEqual(found[0][1], order(20, 6))
+        loose = root / "loose"
+        loose.mkdir()
+        self.assertEqual(previous_jobs(loose / "x.en.mp4", write_scenes(loose)), [])  # not in a job folder
+
+    def test_report_counts_a_warning_as_a_pass(self):
+        report = GateReport("x.en.mp4", "en", Limits(), [Check("duration", True, "ok"),
+                                                         Check("camera-moves", True, "few", warn=True)])
+        self.assertTrue(report.ok)
+        self.assertIn("GATE PASS WARN (camera-moves)", report.summary())
+        self.assertTrue(json.loads(report.json())["checks"][1]["warn"])
+        self.assertEqual(json.loads(report.json())["limits"]["variety"], "auto")
+
+    def test_unknown_variety_mode_fails_the_check(self):
+        with self.assertRaises(ValueError):
+            check_moves(lesson(order(20, 1)), Limits(variety="maybe"))
+
+
 # --- rules on synthetic media ----------------------------------------------------------------------------------------
 
 
@@ -275,7 +487,8 @@ class MediaTest(unittest.TestCase):
         report = run_gate(video, scenes, "en", SHORT)
         self.assertTrue(report.ok, report.summary())
         self.assertEqual([c.name for c in report.checks],
-                         ["duration", "loudness", "black-frames", "subtitle-drift", "fact-check"])
+                         ["duration", "loudness", "black-frames", "subtitle-drift", "static-stretch", "camera-moves",
+                          "still-repeats", "fact-check"])
         self.assertTrue(json.loads(report.json())["ok"])
 
     def run_cli(self, *argv: str) -> tuple[int, str]:
@@ -300,7 +513,7 @@ class MediaTest(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertEqual({c["name"]: c["ok"] for c in report["checks"]},
                          {"duration": True, "loudness": False, "black-frames": False, "subtitle-drift": True,
-                          "fact-check": True})
+                          "static-stretch": True, "camera-moves": True, "still-repeats": True, "fact-check": True})
 
     def test_cli_check_drift_measures_first(self):
         from motion_studio.subtitles import Word
@@ -320,6 +533,22 @@ class MediaTest(unittest.TestCase):
         code, text = self.run_cli(str(video), "--scenes", str(scenes))
         self.assertEqual(code, 1)
         self.assertIn("FAIL duration", text)
+
+    def test_cli_variety_warn_is_recorded_in_the_limits(self):
+        video, scenes = self.good_video()
+        write_scenes(self.tmp, lesson(order(20, 1), ["pan"] * 20) | {k: SCENES[k] for k in ("version", "title",
+                                                                                           "languages", "output")})
+        (self.tmp / FACTCHECK_NAME).write_text(factcheck_text(json.loads(scenes.read_text(encoding="utf-8"))),
+                                               encoding="utf-8")
+        code, text = self.run_cli(str(video), "--scenes", str(scenes), "--min-s", "1", "--max-s", "10")
+        self.assertEqual(code, 1, text)
+        self.assertIn("FAIL camera-moves", text)
+        code, text = self.run_cli(str(video), "--scenes", str(scenes), "--min-s", "1", "--max-s", "10",
+                                  "--variety", "warn")
+        self.assertEqual(code, 0, text)
+        self.assertIn("WARN camera-moves", text)
+        self.assertEqual(json.loads(video.with_suffix(".gate.json").read_text(encoding="utf-8"))["limits"]["variety"],
+                         "warn")
 
     def test_cli_usage_errors(self):
         video, scenes = self.good_video()

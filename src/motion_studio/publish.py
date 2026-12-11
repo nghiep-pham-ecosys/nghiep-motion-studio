@@ -50,7 +50,8 @@ RESULT = "result.json"
 VERSION = 1
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,64}")
-GATE_CHECKS = ("duration", "loudness", "black-frames", "subtitle-drift", "fact-check")
+GATE_CHECKS = ("duration", "loudness", "black-frames", "subtitle-drift", "static-stretch", "camera-moves",
+               "still-repeats", "fact-check")
 MAX_ASSET_BYTES = 2 * 2**30  # GitHub release assets: under 2 GiB each
 MAX_TITLE = 100  # characters
 MAX_DESCRIPTION = 5000  # bytes

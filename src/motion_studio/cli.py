@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .encoder import ENCODER_ENV, ENCODERS, default_encoder
-from .gate import MAX_DURATION_S as GATE_MAX_S, MIN_DURATION_S as GATE_MIN_S
+from .gate import MAX_DURATION_S as GATE_MAX_S, MIN_DURATION_S as GATE_MIN_S, VARIETY_MODES
 from .render import RenderError, RenderOptions, plan, render, with_generated_visuals
 from .schema import Scenes, ScenesError, load, load_schema
 from .subtitles import DEFAULT_MODEL as DEFAULT_WHISPER_MODEL, DRIFT_SETUPS
@@ -465,7 +465,7 @@ def _cmd_gate(args: argparse.Namespace) -> int:
     if not lang:
         print(f"FAIL cannot tell the language from {video.name}; pass --lang", file=sys.stderr)
         return 2
-    limits = Limits(min_duration_s=args.min_s, max_duration_s=args.max_s)
+    limits = Limits(min_duration_s=args.min_s, max_duration_s=args.max_s, variety=args.variety)
     if limits.min_duration_s > limits.max_duration_s:
         print("FAIL --min-s is larger than --max-s", file=sys.stderr)
         return 2
@@ -942,7 +942,7 @@ def build_parser() -> argparse.ArgumentParser:
     st.set_defaults(func=_cmd_subtitles)
 
     gt = sub.add_parser("gate", help="quality gate for a rendered video: duration, loudness, black frames, "
-                        "subtitle drift, fact check; exit 1 when any check fails (writes .gate.json)")
+                        "subtitle drift, variety, fact check; exit 1 when any check fails (writes .gate.json)")
     gt.add_argument("video", help="a rendered <name>.<lang>.mp4 (its .timeline.json, .srt and .drift.json are read)")
     gt.add_argument("--scenes", required=True, help="the scenes.json it was rendered from (factcheck.md sits next to it)")
     gt.add_argument("--lang", help="language (default: from the file name)")
@@ -956,6 +956,10 @@ def build_parser() -> argparse.ArgumentParser:
                     "(default: per language)")
     gt.add_argument("--device", default="cpu", help="cpu (default), cuda or auto")
     gt.add_argument("--report", help="where to write the JSON report (default: <name>.<lang>.gate.json)")
+    gt.add_argument("--variety", choices=VARIETY_MODES, default="auto",
+                    help="static-stretch, camera-moves and still-repeats: auto (default) fails a scenes.json with the "
+                    "camera fields and only warns an older one; warn never fails (a test render; stage-upload then "
+                    "needs --allow-gate-limits); fail fails both")
     gt.set_defaults(func=_cmd_gate)
 
     sh = sub.add_parser("shorts", help="cut 45-60 s vertical Shorts (9:16, large subtitles) from a rendered video, "

@@ -42,7 +42,7 @@ Vietnamese videos come from the same file and differ only in voice and text.
 | 3 | Voice | narration per language -> WAV per scene, written into `audio`, plus per-line timing | EN: Kokoro-82M or a Chatterbox clone of the author's own voice; VI: VieNeu-TTS v3 Turbo presets or a clone of the author's own voice; a voice per scene or speaker (all local; licences in `docs/voices.md`) | **built** (`motion-studio narrate`, `just voices`) |
 | 4 | Assembly | `scenes.json` + visuals + audio -> 1080p MP4 per language | ffmpeg (title cards, fit and Ken Burns on images, clips, frame-exact audio, two-pass `loudnorm` on the final mix) | **built** (`motion-studio render`) |
 | 5 | Subtitles | MP4 audio + narration -> SRT per language | narration timing, local speech-to-text alignment | **built** (`render`, `motion-studio subtitles`) |
-| 6 | Quality gate | MP4 + sidecars + `factcheck.md` -> pass/fail and `.gate.json` | ffprobe and ffmpeg (`loudnorm` analysis, `blackdetect`), the drift report: duration, loudness, black frames, subtitle drift, fact check | **built** (`motion-studio gate`, `just gate`) |
+| 6 | Quality gate | MP4 + sidecars + `factcheck.md` -> pass/fail and `.gate.json` | ffprobe and ffmpeg (`loudnorm` analysis, `blackdetect`), the drift report, the scenes and the last jobs: duration, loudness, black frames, subtitle drift, variety, fact check | **built** (`motion-studio gate`, `just gate`) |
 | 7 | Extras | MP4 + `scenes.json` -> thumbnail, description, chapters, Shorts | ffmpeg + templates | Shorts **built** (`motion-studio shorts`, `just shorts`); description and chapters **built** (`stage-upload`); the thumbnail planned |
 | 8 | Upload | gated MP4 + SRT (+ Shorts) -> private, scheduled YouTube videos, `upload.json` | a draft GitHub release + the `youtube-upload` workflow in lab-to-prod (YouTube Data API, free quota) | **built** (`motion-studio stage-upload`, `finish-upload`) |
 
@@ -1086,10 +1086,10 @@ under 1 min for English with `base`.
 
 A broken render must never reach YouTube. `motion-studio gate
 <name>.<lang>.mp4 --scenes scenes.json` (or `just gate <video> <scenes>`)
-runs five checks and exits 1 if any fails. It writes
-`<name>.<lang>.gate.json` (every check with `ok`, a summary and the
-measured values, plus the limits used) and prints one `PASS`/`FAIL` line per
-check. The gate fails closed: a check that cannot run (a missing file, an
+runs eight checks and exits 1 if any fails. It writes
+`<name>.<lang>.gate.json` (every check with `ok`, `warn`, a summary and the
+measured values, plus the limits used) and prints one `PASS`/`WARN`/`FAIL`
+line per check; a `WARN` check passes. The gate fails closed: a check that cannot run (a missing file, an
 ffmpeg error, an unreadable report) fails. Only a video with a passing
 `.gate.json` goes on to Nghiep's review.
 
@@ -1099,7 +1099,26 @@ ffmpeg error, an unreadable report) fails. Only a video with a passing
 | `loudness` | integrated loudness is -14 LUFS +/- 1 LU and the true peak is at most -1.0 dBTP (ffmpeg `loudnorm` analysis, which measures per EBU R128 / ITU-R BS.1770) | YouTube's playback normalisation turns videos louder than about -14 LUFS down (a third-party measurement; YouTube does not publish the number) and does not turn quieter ones up, so a quieter video sounds weak next to others. +/- 1 LU is the usual delivery tolerance; -1 dBTP leaves room for the lossy re-encode, which raises peaks. Silence fails |
 | `black-frames` | ffmpeg `blackdetect` finds no run of 0.1 s or more where 98 % of the pixels have luma below 5 % of the range (`d=0.1:pix_th=0.05:pic_th=0.98`) | no scene is meant to be black; three frames is the shortest flash a viewer notices. The ffmpeg default `pix_th=0.10` (luma 38 in limited range) flags the dark theme background (slate-900, luma 36) as black on a title card; 0.05 (luma 27) does not, and pure black (16) still fails |
 | `subtitle-drift` | `<name>.<lang>.srt` exists, and `<name>.<lang>.drift.json` exists, is newer than the video and the SRT, and passes the drift limits in "Subtitles": median, mean absolute and first-to-second-half change at most 200 ms, 90th percentile at most 350 ms, at least half the cues matched | the limits are re-applied from the code, never read from the report, so an edited report cannot loosen them. The report comes from `just drift <video>` (faster-whisper in the TTS venv) or from `gate --check-drift` where faster-whisper is installed |
+| `static-stretch` | no run of consecutive scenes with the same frame (apart from the subtitle) and no move lasts more than 15 s; scene lengths come from `.timeline.json`. Moving: an illustrated still, a card whose `camera` runs, a clip (video, dialogue, Manim, diagram, code, terminal) and an image with a `motion` (`follow.static_stretches`) | a sentence is 3-8 s, so 15 s is two or three sentences on a frozen frame. With issue 73 every card moves (0 s); before it the card explainers held one frame for 9-41 s (the 2026-12-11 eval explainer: 19.2 s). A long run of title cards or plain images only warns: no builder moves those kinds yet |
+| `camera-moves` | the card and illustrated scenes use at least 3 kinds of move, and the most common covers at most 45 % of them. Card moves count as `push-in`, `pull-out`, `pan-left`, `pan-right` (`none` when the camera does not run); a still without `move` counts as `push-in`. Fewer than 10 such scenes: does not apply | after issues 73 and 74 every lesson and explainer sample uses 4 kinds (6 in an explainer with cards and stills), and the most common move covers 30-35 % (lessons 30-33 %, card-only explainers 26-35 %, mixed explainers 24-34 %). Before them it was 0 or 1 kind on 53-100 % of the scenes |
+| `still-repeats` | against the last 5 jobs in the work dir (other job folders whose `scenes.json` is older and shows at least 10 illustrated stills): at most 20 % of the job's runs of 10 consecutive stills appeared in one of them, and at most 25 % of its stills sit at the same index as in any one of them. Fewer than 10 stills, or no earlier job: does not apply | with the seeded still order of issue 74, the lesson and explainer samples built in date order reach at most 2 % overlap and 18 % same index (7 of the 38 stills of the shortest explainer; lessons at most 14 %). The lessons built before it repeated 41-72 % of their 10-still runs and up to 31 % of their indexes |
 | `fact-check` | `factcheck.md` next to `scenes.json` has a `Reviewed-by:` line, a `Date: YYYY-MM-DD` line, a `Narration:` line with the first 12 hex characters of the narration hash, at least 3 checked claims (`- [x] ...`), each with a source (an `http(s)://` link or `source:`), and no unchecked claim (`- [ ] ...`) | factual claims are reviewed by a person before publishing (see "Quality checks per step"). The narration hash (sha256 over every scene's id and narration in every language) makes the file stale when the script changes, but not when `narrate` writes audio paths. A 10-minute explainer makes more than three factual claims, so fewer means the review was skipped. The gate prints the expected hash when it does not match |
+
+**Variety and older jobs.** `static-stretch`, `camera-moves` and
+`still-repeats` fail only a scenes.json built with the camera fields: every
+illustrated still has `move` (issue 74) and every card has `camera` (issue
+73). An older scenes.json gets `WARN` with the reason, so a job built before
+those issues can still be gated, and its report still passes. `--variety
+warn` turns the three into warnings for any job (a test render) and
+`--variety fail` fails older jobs too; the mode is part of the report's
+limits, so `stage-upload` refuses a `--variety warn` report without
+`--allow-gate-limits`. Measured on the work dir (2026-12-11): the
+2026-12-12 standup lesson re-rendered after issue 74 passes (0.0 s, 4 kinds,
+pull-out 31 %, overlap 0.0 %, same index max 13.4 %), the eval explainer
+re-rendered after issue 73 passes (0.0 s, 4 kinds, push-in 31 %, no
+stills); the same lesson before issue 74 warns on `camera-moves` and
+`still-repeats` (push-in on 100 %, 71 % of its 10-still runs seen before),
+and the first d2l unit warns on `static-stretch` (31.9 s) and `camera-moves`.
 
 One `factcheck.md` covers every language of a video, since the narration of
 all languages is reviewed together. Example:

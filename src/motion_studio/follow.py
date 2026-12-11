@@ -269,10 +269,17 @@ def follow_cards(scenes: list[dict[str, Any]], lang: str) -> None:
 # --- measuring ------------------------------------------------------------------------------------------------------
 
 
+MOVING_KINDS = frozenset({"illustrated", "dialogue", "video", "manim", "diagram", "code", "terminal"})
+
+
 def moves(visual: dict[str, Any]) -> bool:
-    """True when the scene's camera moves: an illustrated still, or a card with a camera that runs."""
-    if visual.get("kind") == "illustrated":
+    """True when the scene's picture moves: an illustrated still (its camera always runs), a clip (a video, a
+    dialogue or a generated Manim or terminal clip), an image with a ``motion``, or a card with a camera that runs."""
+    kind = visual.get("kind")
+    if kind in MOVING_KINDS:
         return True
+    if kind == "image":
+        return visual.get("motion", "none") != "none"
     cam = visual.get("camera")
     return bool(cam and cam.get("amount", 0) > 0 and (cam.get("move") in ("left", "right")
                                                        or cam.get("to", 0) != cam.get("from", 0)))
