@@ -90,7 +90,9 @@ Checked on **2026-11-25** against the primary sources.
 - Watermark: every line carries Resemble AI's Perth watermark (imperceptible, made to survive MP3 compression and
   editing). It stays in place; it helps the disclosure below.
 - Disclosure: videos that use the English clone have YouTube's altered or synthetic content setting on
-  (`synthetic_media: true`); the description has no AI paragraph (decided 2026-12-11). The card's only use term
+  (`synthetic_media: true`); the description has no AI paragraph (decided 2026-12-11). Its "Credits" line names
+  the model: "Voice model: Chatterbox (MIT), cloned from my own voice." (`stage-upload` writes it from the voices
+  that read the scenes; Kokoro is "Kokoro-82M (Apache-2.0)", VieNeu "VieNeu-TTS (Apache-2.0)"). The card's only use term
   is "Don't use this model to do bad things": clone only your own voice.
 - Status: the README marks Chatterbox as retired research (no updates or support). The pinned versions keep working;
   nothing is fetched at run time once the weights are cached.

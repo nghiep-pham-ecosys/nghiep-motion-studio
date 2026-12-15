@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .gate import narration_hash
-from . import cues
+from . import cues, ytcopy
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
 from .narrate import split_lines
 
@@ -148,6 +148,8 @@ class Lesson:
     essay_notes: list[tuple[str, str]]
     follow_up_answer: str = ""  # optional English hint answer (``→ answer: "..."``)
     translations: dict[str, str] = field(default_factory=dict)  # English sentence -> Vietnamese line
+    copy: dict[str, Any] = field(default_factory=dict)  # the YouTube copy fields of the header (ytcopy)
+    shorts: dict[str, dict[str, str]] = field(default_factory=dict)  # part key -> its Short (``Short words: ...``)
 
     def script_text(self) -> list[str]:
         """The script's paragraphs as plain text with ``**bold**`` kept and the pause marks removed."""
@@ -260,6 +262,7 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
     date, title = m.group(1), m.group(2).strip()
     source = _quoted(title) if "post" in title.lower() else ""
     sec = _sections(text)
+    copy, shorts = lesson_copy(lines)
     missing = [k for k in "abcde" if k not in sec]
     if missing:
         raise LessonError(f"missing section(s) {', '.join(f'(' + k + ')' for k in missing)}")
@@ -346,7 +349,27 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
                   question=question, frame=frame, answer=answer, follow_up=follow_up, hint=hint,
                   speaking_notes=speaking_notes, part1=part1, cue_card=cue_card, part2=part2, part3=part3,
                   phrases=phrases, prompt=prompt, essay=essay, essay_notes=essay_notes,
-                  follow_up_answer=follow_up_answer, translations=dict(translations or {}))
+                  follow_up_answer=follow_up_answer, translations=dict(translations or {}), copy=copy, shorts=shorts)
+
+
+def lesson_copy(lines: list[str]) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+    """The copy fields and the Shorts of the header (the lines before ``### (a)``)."""
+    head = []
+    for line in lines:
+        if re.match(r"^###\s*\(", line):
+            break
+        head.append(line)
+    try:
+        reader = ytcopy.read_header(head, "lesson header")
+        copy = reader.block()
+    except ytcopy.CopyError as exc:
+        raise LessonError(str(exc)) from exc
+    keys = [key for key, _, _ in PARTS]
+    bad = [str(k) for k in reader.shorts if k not in keys]
+    if bad:
+        raise LessonError(f"Short {', '.join(bad)}: name the part the Short starts in ('Short words: title | line | "
+                          f"Vietnamese line'), one of {', '.join(keys)}")
+    return copy, {str(k): v for k, v in reader.shorts.items()}
 
 
 def read_translations(path: Path) -> dict[str, str]:
@@ -783,7 +806,7 @@ def write_source(lesson_path: Path, out: Path, characters: Path | None = None, s
             shutil.copy2(characters / name, out / "characters" / name)
         doc = build_scenes(lesson, look=look)
     job = job_name(lesson_path, lesson, look)
-    _write_json(out / "scenes.json", doc)
+    _write_json(out / "scenes.json", with_copy(doc, lesson, lesson_path))
     _write_json(out / "topic.json", topic_file(job, lesson, shorts))
     _write_json(out / "voices.json", voices_config())
     reviewed = lesson_path.with_name(lesson_path.name.replace(".lesson.md", "") + ".factcheck.md")
@@ -797,6 +820,20 @@ def write_source(lesson_path: Path, out: Path, characters: Path | None = None, s
 
 def _write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def with_copy(doc: dict[str, Any], lesson: Lesson, lesson_path: Path | None = None) -> dict[str, Any]:
+    """The scenes doc with the ``youtube`` block (the header fields and the samples folder link) after its title and
+    the Short fields on the scene that starts each part named by a ``Short <part>:`` line."""
+    from .explainer import short_scene_fields, ytcopy_doc
+
+    link = ytcopy.samples_link(lesson_path, "Lesson notes and fact check") if lesson_path else None
+    copy = ytcopy.with_defaults(lesson.copy, links=[link] if link else [])
+    chapter_of = {key: name for key, name, _ in PARTS}
+    for key, short in lesson.shorts.items():
+        scene = next(s for s in doc["scenes"] if (s.get("chapter") or {}).get("en") == chapter_of[key])
+        scene.update(short_scene_fields(short, "en"))
+    return ytcopy_doc(doc, copy)
 
 
 # --- after the render: description, audio file, bilingual subtitles -------------------------------------------------
@@ -826,9 +863,10 @@ def is_illustrated(doc: dict[str, Any]) -> bool:
 
 
 def description(lesson: Lesson, doc: dict[str, Any], timeline: dict[str, Any]) -> str:
-    from .publish import describe
+    """A preview of the description stage-upload builds (the channel template) from the ``youtube`` block."""
+    from .publish import video_description
 
-    return describe(description_intro(lesson, is_illustrated(doc)), chapter_marks(doc, timeline))
+    return video_description(doc, "en", chapter_marks(doc, timeline))
 
 
 def ffmetadata(title: str, marks: list[tuple[int, str]], duration_s: float, comment: str) -> str:

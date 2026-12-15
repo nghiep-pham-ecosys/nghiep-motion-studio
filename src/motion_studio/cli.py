@@ -569,13 +569,17 @@ def _cmd_stage_upload(args: argparse.Namespace) -> int:
     try:
         text = Path(args.description_file).read_text(encoding="utf-8") if args.description_file else None
         tags = [t for t in (args.tags or "").split(",") if t.strip()]
+        notes: list[str] = []
         common = dict(text=text, tags=tags, shorts=args.shorts, shorts_every_days=args.shorts_every_days,
                       allow_gate_limits=args.allow_gate_limits, playlist=args.playlist,
-                      topic=Path(args.topic) if args.topic else None)
+                      topic=Path(args.topic) if args.topic else None,
+                      allow_thin_description=args.allow_thin_description, video_id=args.video_id, notes=notes)
         if args.dry_run:
             tag, manifest, files = build(Path(args.video), Path(args.scenes), args.publish_at, **common)
             print(json.dumps(manifest, indent=2, ensure_ascii=False))
             print(_playlist_line(manifest))
+            for note in notes:
+                print(f"NOTE {note}")
             print(f"OK   dry run: {len(files)} file(s) would go to the draft release {tag}; nothing staged")
             return 0
         staged = stage(Path(args.video), Path(args.scenes), args.publish_at, repo=args.repo, **common)
@@ -585,6 +589,8 @@ def _cmd_stage_upload(args: argparse.Namespace) -> int:
     for item in staged.manifest["items"]:
         print(f"OK   {item['key']}: {item['title']!r}, private until {item['publish_at']}")
     print(_playlist_line(staged.manifest))
+    for note in notes:
+        print(f"NOTE {note}")
     print(f"OK   staged {len(staged.files)} file(s) and manifest.json on the draft release {staged.tag} "
           f"of {staged.repo} (not public)")
     print(f"     record: {staged.record}")
@@ -671,8 +677,7 @@ def _cmd_lesson(args: argparse.Namespace) -> int:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1
     print(f"OK   audio only: {extras.audio}")
-    print(f"OK   description (chapters): {extras.description}")
-    print(f"     top text for stage-upload --description-file: {extras.intro}")
+    print(f"OK   description preview (stage-upload builds it again from scenes.json): {extras.description}")
     if extras.bilingual:
         print(f"OK   subtitles with the Vietnamese lines: {extras.bilingual}")
     return 0
@@ -719,8 +724,7 @@ def _cmd_explainer(args: argparse.Namespace) -> int:
     except (ExplainerError, ImagesError, PipelineError, WorkDirError, OSError, ValueError, KeyError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1
-    print(f"OK   description (chapters): {desc}")
-    print(f"     top text for stage-upload --description-file: {intro}")
+    print(f"OK   description preview (stage-upload builds it again from scenes.json): {desc}")
     return 0
 
 
@@ -997,7 +1001,8 @@ def build_parser() -> argparse.ArgumentParser:
     su.add_argument("--scenes", required=True, help="the scenes.json it was rendered from (title and chapters)")
     su.add_argument("--publish-at", required=True,
                     help="when YouTube makes it public, ISO 8601 with offset, e.g. 2026-12-01T19:00:00+07:00")
-    su.add_argument("--description-file", help="text for the top of the description (chapters and the AI label follow)")
+    su.add_argument("--description-file", help="text that replaces the built long description (the chapters follow "
+                    "it); default: the template layout from the youtube block of scenes.json and the topic file")
     su.add_argument("--tags", help="comma-separated tags")
     su.add_argument("--shorts", action="store_true", help="also stage the Shorts cut from this video")
     su.add_argument("--shorts-every-days", type=float, default=1.0,
@@ -1008,6 +1013,11 @@ def build_parser() -> argparse.ArgumentParser:
     su.add_argument("--playlist", metavar="TITLE", help="YouTube playlist for the video and its Shorts (found by title "
                     "or created; default: the topic file's preset, else the language's preset in voices.json)")
     su.add_argument("--topic", help="the video's topic file: its playlist preset and voices config")
+    su.add_argument("--allow-thin-description", action="store_true",
+                    help="stage even when the built description lacks the hook, the Vietnamese block or the "
+                         "Links/Sources block, or a Short lacks its title or Vietnamese line")
+    su.add_argument("--video-id", help="the long video's YouTube id for the Shorts' 'Full video' line (default: "
+                    "<job>/upload.json when the video went up first, else the title only)")
     su.add_argument("--dry-run", action="store_true", help="check and print the manifest; call nothing")
     su.set_defaults(func=_cmd_stage_upload)
 

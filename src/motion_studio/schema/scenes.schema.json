@@ -9,6 +9,7 @@
   "properties": {
     "version": {"const": 1},
     "title": {"$ref": "#/$defs/localized"},
+    "youtube": {"$ref": "#/$defs/youtube"},
     "languages": {
       "description": "Languages this video is made in. Every localized field must cover each of them.",
       "type": "array",
@@ -78,6 +79,21 @@
       "pattern": "^#[0-9a-fA-F]{6}(?![\\s\\S])"
     },
     "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*(?![\\s\\S])", "maxLength": 64},
+    "youtube": {
+      "description": "The YouTube copy of the video (docs/youtube-description-template.md); stage-upload builds the description from it. The lesson and explainer builders fill it from the Hook:, Bullets:, SummaryVI:, Links:, Sources: and Credits: lines of the lesson or talk file.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hook": {"description": "1-2 sentences, first person, with a specific number or a common mistake.", "$ref": "#/$defs/copy_text"},
+        "bullets": {"description": "3-5 lines, each one thing the video shows.", "type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/copy_text"}},
+        "summary_vi": {"description": "2-4 Vietnamese sentences: the 'Tiếng Việt' block.", "$ref": "#/$defs/copy_text"},
+        "links": {"description": "'Label: URL' lines of public pages: the blog note, the merged work, the samples folder.", "type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/copy_link"}},
+        "sources": {"description": "'Label: URL' lines of the papers, docs or slides the video relies on.", "type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/copy_link"}},
+        "credits": {"description": "Credit lines, e.g. a licence the content inherits; a 'Voice model' line is added from the cast when none is given.", "type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/copy_text"}}
+      }
+    },
+    "copy_text": {"type": "string", "minLength": 1, "maxLength": 1200, "pattern": "\\S"},
+    "copy_link": {"type": "string", "minLength": 1, "maxLength": 400, "pattern": "https?://\\S"},
     "voice_ref": {
       "description": "A TTS engine and one of its voices, for example {\"engine\": \"kokoro\", \"voice\": \"af_heart\"} or {\"engine\": \"clone-en\", \"voice\": \"clone\"}.",
       "type": "object",
@@ -109,6 +125,18 @@
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "chapter": {"$ref": "#/$defs/localized"},
+        "short_title": {
+          "description": "Title of a Short that starts at this scene (usually the start of a chapter), without ' #Shorts': what the clip shows, never just 'Intro' or 'Recap'.",
+          "$ref": "#/$defs/localized"
+        },
+        "short_line": {
+          "description": "The one sentence on top of that Short's description (default: the clip's first subtitle).",
+          "$ref": "#/$defs/localized"
+        },
+        "short_vi": {
+          "description": "The 'Tiếng Việt:' line of that Short's description.",
+          "type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S"
+        },
         "narration": {"$ref": "#/$defs/localized"},
         "speaker": {"description": "Who reads this scene: a key of /speakers. Overrides voice_mix.", "$ref": "#/$defs/id"},
         "voice": {"description": "This scene's own voice per language. Overrides speaker and voice_mix.", "$ref": "#/$defs/voice_by_lang"},

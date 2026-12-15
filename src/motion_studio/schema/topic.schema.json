@@ -66,6 +66,19 @@
       "pattern": "^[a-z0-9][a-z0-9-]*(?![\\s\\S])",
       "maxLength": 64
     },
+    "youtube": {
+      "description": "The YouTube copy of the video, as the youtube block of scenes.json (same fields). stage-upload --topic uses this block's fields over those of the scenes file.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hook": {"$ref": "#/$defs/copy_text"},
+        "bullets": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/copy_text"}},
+        "summary_vi": {"$ref": "#/$defs/copy_text"},
+        "links": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/copy_link"}},
+        "sources": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/copy_link"}},
+        "credits": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/copy_text"}}
+      }
+    },
     "gate": {
       "description": "Length window of the gate in seconds (default 600-1200). A changed window is for samples and tests: stage-upload refuses its gate report.",
       "type": "object",
@@ -78,6 +91,8 @@
   },
   "$defs": {
     "lang": {"type": "string", "pattern": "^[a-z]{2}(?![\\s\\S])"},
-    "path": {"type": "string", "minLength": 1, "pattern": "^(?![/\\\\])(?![A-Za-z]:)"}
+    "path": {"type": "string", "minLength": 1, "pattern": "^(?![/\\\\])(?![A-Za-z]:)"},
+    "copy_text": {"type": "string", "minLength": 1, "maxLength": 1200, "pattern": "\\S"},
+    "copy_link": {"type": "string", "minLength": 1, "maxLength": 400, "pattern": "https?://\\S"}
   }
 }

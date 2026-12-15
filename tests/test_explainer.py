@@ -399,6 +399,82 @@ Host: Then 3 rows of 4.
 """
 
 
+COPY_TALK = """Title: Example Co search, explained
+Hook: The plain index ranked the right page 12th of 40 at Example Co.
+  Adding the title moved it to rank 2.
+Bullets:
+- Why the page ranked 12th
+- The two-line fix
+SummaryVI: Chỉ mục thường xếp trang đúng ở hạng 12 trên 40.
+Sources:
+- Toy search notes (Acme): https://acme.example/search
+
+## The problem {cafe}
+Short: Why the right page ranked 12th of 40 | The index never saw the words. | Vì sao trang đúng xếp hạng 12?
+Lan: The plain index ranked the right page 12th of 40.
+Minh: That is far from the top.
+
+## The code {desk}
+Lan: It puts the title in front of the text.
+"""
+
+
+class CopyTests(Fixture):
+    """The YouTube copy fields of a talk become the youtube block and the Short fields of scenes.json."""
+
+    def test_talk_header_fields_and_a_section_short(self) -> None:
+        talk = E.parse_talk(COPY_TALK)
+        self.assertEqual(talk.copy["hook"], "The plain index ranked the right page 12th of 40 at Example Co. "
+                                            "Adding the title moved it to rank 2.")
+        self.assertEqual(talk.copy["bullets"], ["Why the page ranked 12th", "The two-line fix"])
+        self.assertEqual(talk.title, "Example Co search, explained")
+        doc = E.build_scenes(self.source, talk, self.lib).doc
+        first = doc["scenes"][0]
+        self.assertEqual(first["short_title"], {"en": "Why the right page ranked 12th of 40"})
+        self.assertEqual((first["short_line"], first["short_vi"]),
+                         ({"en": "The index never saw the words."}, "Vì sao trang đúng xếp hạng 12?"))
+        self.assertFalse(any("short_title" in s for s in doc["scenes"][1:]))
+        self.assertEqual(narration_hash(doc), narration_hash(self.build(COPY_TALK.replace("Short:", "<!-- x -->"))
+                                                             .doc))  # the copy never changes the narration
+
+    def test_write_source_puts_the_block_after_the_title_with_the_known_links(self) -> None:
+        talk = self.base / "example.talk.md"
+        talk.write_text(COPY_TALK, encoding="utf-8")
+        written = E.write_source(self.folder, talk, self.base / "out", library=self.lib.folder)
+        doc = json.loads(written.scenes.read_text(encoding="utf-8"))
+        self.assertEqual(list(doc)[:3], ["version", "title", "youtube"])
+        copy = doc["youtube"]
+        self.assertEqual(copy["links"], ["Blog note: https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/"
+                                         "2026-11-30-example/", "The merged work: https://example.com/example/pull/7"])
+        self.assertEqual(copy["sources"], ["Toy search notes (Acme): https://acme.example/search"])
+        validate(doc)
+
+    def test_bad_copy_lines_are_refused(self) -> None:
+        with self.assertRaisesRegex(E.ExplainerError, "inside its section"):
+            E.parse_talk("Short: a title\n## A\nLan: Hi.\n")
+        with self.assertRaisesRegex(E.ExplainerError, "no URL"):
+            E.parse_talk("Links:\n- the blog\n## A\nLan: Hi.\n")
+        with self.assertRaisesRegex(E.ExplainerError, "talk line 2"):
+            E.parse_talk("## A\nShort: a | b | c | d\nLan: Hi.\n")
+
+    def test_a_study_lesson_gives_its_header_fields_and_sources(self) -> None:
+        lesson = LESSON.replace("# Lesson 2026-11-30: Example queues\n",
+                                "# Lesson 2026-11-30: Example queues\n\nSummaryVI: Hàng đợi giữ việc tới 14 ngày.\n"
+                                "Readings: Acme, \"Queues in practice\", https://acme.example/queues\n")
+        path = self.base / "samples" / "specialty-2030-01-01" / "queues.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(lesson, encoding="utf-8")
+        talk = path.with_name("queues.talk.md")
+        talk.write_text("Hook: A queue holds work for up to 14 days.\n\n## Concept\nLan: A queue holds work for up "
+                        "to 14 days.\n", encoding="utf-8")
+        copy = E.video_copy(E.load_source(path), E.load_talk(talk), talk)
+        self.assertEqual(copy["hook"], "A queue holds work for up to 14 days.")
+        self.assertEqual(copy["summary_vi"], "Hàng đợi giữ việc tới 14 ngày.")
+        self.assertEqual(copy["sources"], ['Acme, "Queues in practice": https://acme.example/queues'])
+        self.assertEqual(copy["links"], ["Lesson notes and fact check: https://github.com/nghiep-pham-ecosys/"
+                                         "nghiep-motion-studio/tree/main/samples/specialty-2030-01-01"])
+
+
 class NarratedTests(unittest.TestCase):
     """Study notes and a talk read by the owner's clone, in English or Vietnamese."""
 

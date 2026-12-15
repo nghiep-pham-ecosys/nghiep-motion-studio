@@ -19,7 +19,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from motion_studio import cli, publish, workdir  # noqa: E402
+from motion_studio import cli, publish, workdir, ytcopy  # noqa: E402
 from motion_studio.gate import Limits  # noqa: E402
 from motion_studio.publish import GATE_CHECKS, Gh, PublishError  # noqa: E402
 
@@ -78,11 +78,33 @@ class FakeGh:
         raise AssertionError(f"unexpected gh call {cmd}")
 
 
-def scenes_doc():
-    return {"version": 1, "title": {"en": "RAG explained"}, "languages": ["en"],
-            "scenes": [{"id": sid, "chapter": {"en": name}, "narration": {"en": f"About {name}."},
-                        "duration_s": dur, "visual": {"kind": "title", "text": {"en": name}}}
-                       for sid, name, _, dur in CHAPTERS]}
+COPY = {"hook": "BM25 ranked the right chunk 14th of 28 at Example Co. A title fixed it.",
+        "bullets": ["Why BM25 missed the chunk", "The two-line fix", "The limits"],
+        "summary_vi": "Ghi chú về RAG: BM25 xếp đoạn đúng ở hạng 14 trên 28.",
+        "links": ["Blog note: https://example.com/notes/rag/"],
+        "sources": ["BM25 (Acme docs): https://acme.example/bm25"]}
+SHORTS = {"why": ("Why BM25 missed the right chunk", "BM25 put the right chunk 14th.", "Vì sao BM25 bỏ sót đoạn đúng."),
+          "how": ("The two-line fix: put the title first", None, "Sửa hai dòng: đặt tiêu đề lên đầu.")}
+
+
+def scenes_doc(copy=True):
+    doc = {"version": 1, "title": {"en": "RAG explained"}, "languages": ["en"],
+           "speakers": {"her": {"en": {"engine": "kokoro", "voice": "af_heart"}},
+                        "him": {"en": {"engine": "kokoro", "voice": "am_michael"}}},
+           "scenes": [{"id": sid, "chapter": {"en": name}, "speaker": "her" if n % 2 == 0 else "him",
+                       "narration": {"en": f"About {name}."},
+                       "duration_s": dur, "visual": {"kind": "title", "text": {"en": name}}}
+                      for n, (sid, name, _, dur) in enumerate(CHAPTERS)]}
+    if copy:
+        doc["youtube"] = dict(COPY)
+        for scene in doc["scenes"]:
+            if scene["id"] in SHORTS:
+                title, line, vi = SHORTS[scene["id"]]
+                scene["short_title"] = {"en": title}
+                if line:
+                    scene["short_line"] = {"en": line}
+                scene["short_vi"] = vi
+    return doc
 
 
 def timeline_doc():
@@ -128,12 +150,13 @@ class PublishTest(unittest.TestCase):
         folder = self.job / "shorts"
         folder.mkdir()
         clips = []
-        for n, chapter in enumerate(["Why it matters", None], 1):
+        for n, (chapter, start) in enumerate([("Why it matters", 40.0), ("How it works", 340.0)], 1):
             (folder / f"demo-{n}.en.mp4").write_bytes(b"\x00" * 1024)
-            (folder / f"demo-{n}.en.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nHi\n")
+            (folder / f"demo-{n}.en.srt").write_text(f"1\n00:00:00,000 --> 00:00:02,000\nFirst cue of clip {n}.\n")
             t = self.video.stat().st_mtime + 5
             os.utime(folder / f"demo-{n}.en.mp4", (t, t))
-            clips.append({"path": f"shorts/demo-{n}.en.mp4", "chapter": chapter, "loudness_ok": loudness_ok})
+            clips.append({"path": f"shorts/demo-{n}.en.mp4", "chapter": chapter, "start_s": start,
+                          "loudness_ok": loudness_ok})
         (folder / "demo.en.shorts.json").write_text(json.dumps({"wanted": 2, "found": 2, "clips": clips}))
 
     def stage(self, fake=None, **kw):
@@ -231,7 +254,8 @@ class PublishTest(unittest.TestCase):
         staged, fake = self.stage(shorts=True)
         items = fake.releases["yt-demo-en"]["manifest"]["items"]
         self.assertEqual([i["key"] for i in items], ["demo.en", "demo-1.en", "demo-2.en"])
-        self.assertEqual([i["title"] for i in items[1:]], ["Why it matters #Shorts", "RAG explained #Shorts"])
+        self.assertEqual([i["title"] for i in items[1:]], ["Why BM25 missed the right chunk #Shorts",
+                                                           "The two-line fix: put the title first #Shorts"])
         self.assertEqual([i["publish_at"] for i in items[1:]], ["2026-12-02T19:00:00+07:00", "2026-12-03T19:00:00+07:00"])
         self.assertEqual(items[1]["path"], "shorts/demo-1.en.mp4")
         self.assertFalse(any("made with ai" in i["description"].lower() for i in items))
@@ -278,6 +302,134 @@ class PublishTest(unittest.TestCase):
             publish.check_text("t", "<b>", [], "v")
         with self.assertRaisesRegex(PublishError, "tags"):
             publish.check_text("t", "d", ["x" * 501], "v")
+
+    # --- the channel template (docs/youtube-description-template.md) ------------------------------------------------
+
+    def items(self, **kw):
+        _, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW, **kw)
+        return manifest["items"]
+
+    def test_the_long_description_follows_the_template(self):
+        desc = self.items()[0]["description"]
+        heads = ["In this video", "Tiếng Việt", "Chapters", "Links", "Sources", "Credits", f"Playlist: {EN_PLAYLIST}"]
+        where = [desc.index(h) for h in heads]
+        self.assertEqual(where, sorted(where), desc)
+        self.assertTrue(desc.startswith(COPY["hook"] + "\n\nIn this video\n- Why BM25 missed the chunk\n"))
+        self.assertIn("Tiếng Việt\nGhi chú về RAG", desc)
+        self.assertIn("Links\n- Blog note: https://example.com/notes/rag/", desc)
+        self.assertIn("Sources\n- BM25 (Acme docs): https://acme.example/bm25", desc)
+        # the voice credit comes from the voices that read the scenes: one engine, two voices
+        self.assertIn("Credits\n- Voice model: Kokoro-82M (Apache-2.0) for both characters.", desc)
+        for word in ("made with ai", "có dùng ai"):
+            self.assertNotIn(word, desc.lower())
+
+    def test_a_thin_description_is_refused_unless_allowed(self):
+        doc = scenes_doc()
+        del doc["youtube"]["hook"], doc["youtube"]["summary_vi"], doc["youtube"]["links"], doc["youtube"]["sources"]
+        self.scenes.write_text(json.dumps(doc))
+        fake = FakeGh()
+        with self.assertRaises(PublishError) as caught:
+            self.stage(fake)
+        for part in ("the hook (Hook:)", "the Vietnamese block (SummaryVI:)", "the Links or Sources block",
+                     "--allow-thin-description"):
+            self.assertIn(part, str(caught.exception))
+        self.assertEqual(fake.cmds, [], "a thin description stops before any gh call")
+        notes = []
+        desc = self.items(allow_thin_description=True, notes=notes)[0]["description"]
+        self.assertTrue(desc.startswith("RAG explained\n\nIn this video"))  # the title stands in for the hook
+        self.assertTrue(any("thin description accepted" in n and "the hook" in n for n in notes), notes)
+        # Sources alone are enough for the links part
+        doc["youtube"].update(hook="A hook.", summary_vi="Một câu.", sources=["Docs: https://acme.example/d"])
+        self.scenes.write_text(json.dumps(doc))
+        self.assertIn("Sources\n- Docs: https://acme.example/d", self.items()[0]["description"])
+
+    def test_missing_bullets_fall_back_to_the_chapters_with_a_note(self):
+        doc = scenes_doc()
+        del doc["youtube"]["bullets"]
+        self.scenes.write_text(json.dumps(doc))
+        notes = []
+        desc = self.items(notes=notes)[0]["description"]
+        self.assertIn("In this video\n- Intro\n- Why it matters\n- How it works\n", desc)
+        self.assertTrue(any("no Bullets" in n for n in notes), notes)
+
+    def test_the_description_file_wins_without_the_thin_check(self):
+        self.scenes.write_text(json.dumps(scenes_doc(copy=False)))
+        desc = self.items(text="My own words.\n")[0]["description"]
+        self.assertEqual(desc, "My own words.\n\nChapters\n0:00 Intro\n0:40 Why it matters\n5:40 How it works")
+
+    def test_the_topic_files_block_wins_field_by_field(self):
+        topic = self.write_topic(youtube={"hook": "The topic file's hook.", "credits": ["Based on Acme notes, CC BY 4.0."]})
+        desc = self.items(topic=topic)[0]["description"]
+        self.assertTrue(desc.startswith("The topic file's hook.\n\n"))
+        self.assertIn("Tiếng Việt\nGhi chú về RAG", desc)  # the scenes file's field stays
+        self.assertIn("Credits\n- Based on Acme notes, CC BY 4.0.\n- Voice model: Kokoro-82M", desc)
+        bad = self.write_topic(name="bad.topic.json", youtube={"links": ["no url here"]})
+        with self.assertRaisesRegex(PublishError, "links/0"):  # the topic schema: every link line has a URL
+            self.items(topic=bad)
+
+    def test_limits_still_hold_for_the_built_description(self):
+        doc = scenes_doc()
+        doc["youtube"]["bullets"] = ["x" * 1000] * 6  # each field fits the schema, the whole text does not
+        self.scenes.write_text(json.dumps(doc))
+        with self.assertRaisesRegex(PublishError, "at most 5000 bytes"):
+            self.items()
+        doc["youtube"]["hook"] = "A <b> hook."
+        self.scenes.write_text(json.dumps(doc))
+        with self.assertRaisesRegex(PublishError, "without < or >"):
+            self.items()
+
+    def test_shorts_get_the_short_layout_and_their_own_titles(self):
+        self.make_shorts()
+        items = self.items(shorts=True)
+        one, two = items[1]["description"].split("\n"), items[2]["description"].split("\n")
+        self.assertEqual(one, ["BM25 put the right chunk 14th.", "Full video: RAG explained",
+                               f"Playlist: {EN_PLAYLIST}", "Tiếng Việt: Vì sao BM25 bỏ sót đoạn đúng."])
+        self.assertEqual(two[0], "First cue of clip 2.")  # no short_line: the clip's first subtitle
+        self.assertFalse(any(i["title"] in ("Intro #Shorts", "Recap #Shorts") for i in items))
+        with_id = self.items(shorts=True, video_id="abcDEF12345")
+        self.assertEqual(with_id[1]["description"].split("\n")[1], "Full video: RAG explained https://youtu.be/abcDEF12345")
+        with self.assertRaisesRegex(PublishError, "not a YouTube video id"):
+            self.items(shorts=True, video_id="bad id")
+
+    def test_the_full_video_id_comes_from_the_upload_record(self):
+        self.make_shorts()
+        record = {"version": workdir.UPLOAD_RECORD_VERSION, "status": "uploaded", "job": "demo",
+                  "files": [{"path": "demo.en.mp4", "remote_id": "LONGvid0001", "platform": "youtube"}]}
+        (self.job / workdir.UPLOAD_RECORD).write_text(json.dumps(record))
+        self.assertIn("https://youtu.be/LONGvid0001", self.items(shorts=True)[1]["description"])
+
+    def test_a_short_without_its_title_or_vietnamese_line_is_refused_unless_allowed(self):
+        doc = scenes_doc()
+        del doc["scenes"][2]["short_title"], doc["scenes"][1]["short_vi"]
+        self.scenes.write_text(json.dumps(doc))
+        self.make_shorts()
+        with self.assertRaises(PublishError) as caught:
+            self.items(shorts=True)
+        message = str(caught.exception)
+        self.assertIn("Short shorts/demo-1.en.mp4: a Vietnamese line", message)
+        self.assertIn("Short shorts/demo-2.en.mp4: a title", message)
+        items = self.items(shorts=True, allow_thin_description=True)
+        self.assertEqual(items[2]["title"], "How it works #Shorts")  # the chapter name stands in
+        self.assertNotIn("Tiếng Việt", items[1]["description"])
+
+    def test_a_clip_inside_a_chapter_takes_the_chapters_short(self):
+        doc = scenes_doc()
+        clip = {"start_s": 120.0, "chapter": "Why it matters"}
+        self.assertEqual(ytcopy.short_fields(doc, timeline_doc(), "en", clip)["title"], "Why BM25 missed the right chunk")
+        self.assertEqual(ytcopy.short_fields(doc, None, "en", clip)["title"], "Why BM25 missed the right chunk")
+        self.assertEqual(ytcopy.short_fields(doc, timeline_doc(), "en", {"start_s": 0.0}), {})
+
+    def test_cli_thin_description_flag(self):
+        self.scenes.write_text(json.dumps(scenes_doc(copy=False)))
+        args = ["stage-upload", str(self.video), "--scenes", str(self.scenes), "--publish-at",
+                "2099-12-01T19:00:00+07:00", "--dry-run"]
+        with mock.patch.object(publish.Gh, "__call__", side_effect=AssertionError("no gh call in a dry run")):
+            code, _, err = self.run_cli(*args)
+            self.assertEqual(code, 1)
+            self.assertIn("the description lacks", err)
+            code, out, _ = self.run_cli(*args, "--allow-thin-description")
+        self.assertEqual(code, 0, out)
+        self.assertIn("NOTE thin description accepted", out)
 
     # --- finish -----------------------------------------------------------------------------------------------------
 

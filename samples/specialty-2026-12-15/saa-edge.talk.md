@@ -4,6 +4,26 @@ Title: AWS edge security explained: WAF, Shield, Firewall Manager and CloudFront
 Job: en-2026-12-15-saa-edge-explainer
 Lang: en
 Narrator: Nghiep | @host
+Hook: A web ACL cannot sit in front of a Network Load Balancer, and that one fact answers many SAA-C03 questions
+  about stopping web attacks. These are my study notes on protecting the edge of an AWS application.
+Bullets:
+- AWS WAF: where a web ACL can attach, rules, and rate-based rules (60, 120, 300 or 600 s windows)
+- Shield Standard and Shield Advanced: what the paid tier adds, and the 2026 change to layer 7 mitigation
+- Firewall Manager: one policy for every account in an organization
+- CloudFront access control: OAC, a secret origin header, signed URLs and signed cookies, geo restrictions
+- A worked example and the exam traps
+SummaryVI: Ghi chú ôn SAA-C03 bài 8 của tôi: bảo vệ biên với AWS WAF, Shield, Firewall Manager và kiểm soát truy cập
+  CloudFront. Web ACL không gắn được vào NLB; GuardDuty chỉ phát hiện, WAF mới chặn. Cuối video có ví dụ và các bẫy
+  hay gặp trong đề.
+Links:
+- Lesson notes and fact check: https://github.com/nghiep-pham-ecosys/nghiep-motion-studio/tree/main/samples/specialty-2026-12-15
+- Previous lesson, hybrid connectivity: https://www.youtube.com/watch?v=yXbRzi3DmeE
+Sources:
+- How AWS WAF works: https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works.html
+- Rate-based rule settings: https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-high-level-settings.html
+- Shield Advanced overview: https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-summary.html
+- Restricting access to an S3 origin (OAC): https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html
+- SAA-C03 exam guide: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html
 
 ## Intro
 [points Today | AWS WAF | Shield Standard and Shield Advanced | Firewall Manager | Access control in CloudFront | A worked example, the traps and a quiz]
@@ -22,6 +42,7 @@ Host: And how do you make sure nobody walks around that service?
 Host: Lesson 7 was about private paths into AWS. Today is about the public door.
 
 ## AWS WAF
+Short: AWS WAF: where a web ACL can attach | A web ACL protects CloudFront or an ALB, never an NLB. | AWS WAF: web ACL gắn vào đâu?
 [flow One request | user -> CloudFront or ALB -> AWS WAF checks the rules -> allow, block, count or challenge]
 Host: Let's start with AWS WAF, the web application firewall.
 Host: It inspects web requests, so it works at layer 7.
@@ -57,6 +78,7 @@ Host: Over the limit, the rule blocks, or asks for a CAPTCHA.
 Host: It acts near the limit, not exactly at it. It is not a precise counter.
 
 ## Shield
+Short: Shield Standard or Shield Advanced? | Shield Standard is always on; Advanced adds a response team and credits. | Shield Standard hay Shield Advanced?
 [points A DDoS attack | Many systems flood one target | Layer 3: fill the network | Layer 4: for example, a TCP SYN flood | Layer 7: a flood of web requests]
 Host: Next, Shield. It protects against DDoS attacks.
 Host: In a DDoS attack, many compromised systems flood one target.
@@ -113,6 +135,7 @@ Host: Network Firewall filters the traffic in and out of a VPC.
 Host: Firewall Manager only manages the policies.
 
 ## CloudFront access control
+Short: Close the back door behind CloudFront | OAC for an S3 origin, a secret header for an ALB origin. | Đóng cửa sau phía sau CloudFront.
 [points Nobody walks around the edge | S3 origin: origin access control, OAC | ALB origin: a secret header | Plus the CloudFront prefix list | Or an internal ALB with VPC origins]
 Host: You have a WAF on CloudFront. Can someone walk around it?
 Host: Yes, if they can reach the origin directly.
@@ -155,6 +178,7 @@ Host: And management wants expert help during an attack.
 Host: That is Shield Advanced, with the resources added before the attack.
 
 ## The traps
+Short: Five SAA-C03 traps about edge security | WAF on an NLB, Shield Standard, GuardDuty and two more. | Năm bẫy SAA-C03 về bảo vệ biên.
 [points Exam traps | WAF on a Network Load Balancer: not possible | "DDoS" alone: Shield Standard is already on | GuardDuty detects; WAF blocks | OAC is for S3, not for an ALB | WAF on CloudFront, but an open ALB: a back door]
 Host: Now the traps.
 Host: WAF on a Network Load Balancer? Not possible.
