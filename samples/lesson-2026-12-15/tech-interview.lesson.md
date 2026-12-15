@@ -1,5 +1,9 @@
 # Lesson 2026-12-15: technical interview (DevOps): one template, and every tool pinned
 
+Short words: 10 English words for DevOps interviews | Ten words for talking about repo templates and pinned tools: template, render, pin and more, each with an example sentence. | 10 từ tiếng Anh về template repo và ghim phiên bản công cụ, mỗi từ có câu ví dụ.
+Short answer: How to answer: securing CI dependencies | A model interview answer: pin every action by commit SHA and check every download against two checksums. | Câu trả lời mẫu khi phỏng vấn: ghim action theo commit SHA và kiểm mọi bản tải bằng hai checksum.
+Short recap: Recap: 10 DevOps words to say out loud | Say the ten words once more: template, render, pin, checksum, allowlist, trust policy and more. | Ôn lại 10 từ: template, render, pin, checksum, allowlist, trust policy…
+
 ### (a) Anki — 10 từ
 
 | Từ / cụm | Nghĩa | Câu mẫu |
