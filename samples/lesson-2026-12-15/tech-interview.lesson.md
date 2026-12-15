@@ -23,7 +23,7 @@
 >
 > The first idea / is to pin **everything**. // Every GitHub action / is pinned by its **full** commit SHA. // Every tool archive / must match a **pinned** checksum. // The versions live in **four** files, / and a test **fails** / if they drift **apart**. //
 >
-> Being strict / caught me out **once**. // One tool puts a **star** / before the file name / in its checksum file. // My script looked for **two spaces**, / so the install **failed** / in **every** CI job. // Now the script / compares the **fields**, / and a new test / runs it **offline**. //
+> Being strict / has a **cost**. // Checksum files / come in **two** formats: / two **spaces**, / or a **star** / before the file name. // My **first** script / looked only for **two spaces**. // Now it compares the **fields**, / and a new test / runs it **offline** / with **both** formats. //
 >
 > The second idea / is **secrets**. // One scan reads the working folder, / but skips / the **virtual environment**. // The other scan / reads the full **history**, / without that exception. // So a secret / committed there by **force** / still **fails** the check. //
 >
@@ -45,7 +45,7 @@ Câu hỏi: *"How do you secure the dependencies of a CI pipeline?"* Khung trả
 >
 > **Approach:** Actions are pinned by full commit SHA, not by a tag that can move. Tools come from release archives. Each archive must match a checksum that I pinned. That checksum must also be in the release's own checksum file. And a test fails if the same tool has two different versions in my files.
 >
-> **Example:** This strict check once blocked my own pipeline. One tool writes its checksum lines with a star before the file name. My script searched for two spaces, so the install failed in every CI job. The fix compares the fields instead. A new offline test accepts both formats, and it rejects a missing pin.
+> **Example:** Being strict has a cost. Checksum files come in two formats: two spaces, or a star before the file name. My first script looked only for two spaces. Now it compares the fields instead. A new offline test accepts both formats, and it rejects a missing pin.
 >
 > **Trade-off:** Updates are manual. One version bump can touch four files and a checksum. So I bump versions together, in one pull request.
 

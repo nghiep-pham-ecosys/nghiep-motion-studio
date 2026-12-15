@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-15
-Narration: d45ac46fb875
+Narration: d1fdd90cce1b
 
 DRAFT for Nghiep's review (written by the lane on 2026-12-15 for the Thursday 17/12 lesson): nothing below is ticked,
 so the gate's fact check fails until a person checks each claim, ticks it and writes their name after `Reviewed-by:`.
@@ -25,13 +25,18 @@ Corrected from the study book (section 17/12, EN morning), please read these fir
   `.copier-answers.yml` on 2026-12-15). Check it again before the video goes public on 17/12.
 - "Every new repository starts from one template" became "I built one template for every new repository", because no
   repository has been created from it yet.
-- "That pinning gave me my first bug" became "Being strict caught me out once": 995aef0 is an earlier fix.
+- "That pinning gave me my first bug" became "Being strict has a cost": 995aef0 is an earlier fix.
+- Fixed on 2026-12-15 after a re-check: the story "uv puts a star in its checksum file, so the install failed in every
+  CI job" is not supported. The per-archive `.sha256` file the script fetched for uv uses two spaces, and no CI run ever
+  failed. The script (b) and the model answer now say only what the code shows: checksum files come in two formats
+  (two spaces, or a star before the file name), the first script looked only for two spaces, and now it compares the
+  fields, with a new offline test for both formats. The script is 207 words (the builder's word count).
 
 Changed from the study book: the section has the words (a), the script (b), five interview questions (c) and a quiz
 (d). The lesson format needs one model answer, IELTS Speaking and IELTS Writing Task 2, so:
 
-- The script (b) was cut from about 260 to about 210 words: the Copier name and version, the fake curl, the synthetic
-  archives and the version tags of the update test were dropped; "uv" became "one tool".
+- The script (b) was cut from about 260 to about 210 words (207 after the fix above): the Copier name and version, the
+  fake curl, the synthetic archives and the version tags of the update test were dropped; "uv" became "one tool".
 - The model answer is question 2 of (c), shortened so each sentence fits one subtitle cue. The follow-up is the book's
   "Why pin actions by SHA and not by version tag?" with its answer. Questions 1, 3, 4 (AWS) and 5 (AI) are not in the
   video; the words "temporary credentials" and "a trust policy" in (a) come from question 4.
@@ -50,7 +55,7 @@ Source names below: "README", "copier.yml" and "tests/..." are files of
 https://github.com/nghiep-pham-ecosys/tmpl-project at fe7607c.
 
 - [ ] a template: a model or file that others are made from ("khuôn mẫu") - source: https://en.wiktionary.org/wiki/template ("A generic model or pattern from which other objects are based or derived"; "(computing) A file or document serving as a basis for others")
-- [ ] to render: here, to create the files of a new repository from the template ("sinh ra"); example "Copier renders the template into a new folder." - source: README ("Render the latest release tag ... into the folder") and https://en.wiktionary.org/wiki/render (the computing sense: to transform a model into its output)
+- [ ] to render: here, to create the files of a new repository from the template ("sinh ra"); example "Copier renders the template into a new folder." - source: README ("Render the latest release tag ... into the folder") and https://en.wiktionary.org/wiki/render (computer graphics: "To transform (a model) into a display on the screen or other media"); the template sense is from the README
 - [ ] to pin (a version): to fix a dependency to one exact version ("ghim phiên bản"); example "Every action is pinned by its full commit SHA." - source: https://docs.github.com/en/actions/reference/security/secure-use ("Pin actions to a full-length commit SHA") and README ("CI uses only GitHub-owned actions pinned by SHA")
 - [ ] a checksum: a number computed from a file and used to check it for errors ("mã kiểm tổng"); example "Each archive must match its pinned checksum." - source: https://en.wiktionary.org/wiki/checksum ("A number, derived by applying a suitable algorithm to some data, used to check whether errors have occurred in transmission, storage or data entry") and README ("checks each one against a pinned sha256")
 - [ ] to drift apart: to move slowly away from each other ("lệch dần nhau"), used here for versions that stop matching - source: https://en.wiktionary.org/wiki/drift_apart (the idiom is about people: "To lose contact, to lose one's friendship or closeness"; the example uses it for versions) and tests/test_repo.py ("action pins, tool pins and the Copier version stay in step")
@@ -68,8 +73,8 @@ https://github.com/nghiep-pham-ecosys/tmpl-project at fe7607c.
 - [ ] Every GitHub action is pinned by its full commit SHA - source: tests/test_repo.py, test_actions_are_github_owned_and_sha_pinned (40 hex characters) and README
 - [ ] Every tool archive must match a pinned checksum, and that checksum must also be in the release's own checksum file - source: README ("checks each one against a pinned sha256 and the release checksum file") and scripts/install-tools ("The pinned hash must appear in the release checksum file and match the download")
 - [ ] The versions live in four files, and a test fails if they differ - source: README ("tool versions the same in .mise.toml, template/.mise.toml, scripts/install-tools and the generated CI") and tests/test_repo.py; gitleaks and actionlint are in all four, just is in three and uv in two
-- [ ] One tool (uv) writes a star before the file name in its checksum file; the script looked for two spaces, so the install failed in every CI job - source: commit fe7607c ("uv publishes \"<sha> *<file>\" lines, so the two-space grep made the uv install fail in every CI job")
-- [ ] Now the script compares the fields, and a new test runs it offline; the test accepts both formats and rejects a missing pin - source: commit fe7607c ("Compare the fields with awk instead, and run the script offline in a new test with a fake curl") and tests/test_install_tools.py
+- [ ] "Being strict has a cost": checksum files come in two formats, two spaces or a star before the file name; the first script looked only for two spaces - source: the script before fe7607c (`git show fe7607c^:scripts/install-tools`, line 78: `grep -qx "${sha}  ${archive}"`), scripts/install-tools (`listed()`, lines 38-41: the awk test that accepts "<sha>  <file>" and "<sha> *<file>") and tests/test_install_tools.py (test_accepts_binary_and_text_mode_checksum_lines, test_accepts_text_mode_uv_line, test_rejects_a_pin_missing_from_the_checksum_file); the commit message of fe7607c is not used as a source
+- [ ] Now the script compares the fields, and a new test runs it offline with both formats; the model answer adds that the test rejects a missing pin - source: scripts/install-tools (`listed()`, lines 38-41: the awk test that accepts "<sha>  <file>" and "<sha> *<file>") and tests/test_install_tools.py (test_accepts_binary_and_text_mode_checksum_lines, test_accepts_text_mode_uv_line, test_rejects_a_pin_missing_from_the_checksum_file)
 - [ ] One scan reads the working folder but skips the virtual environment; the other reads the full history without that exception, so a secret committed there by force still fails the check - source: template/.gitleaks-worktree.toml (skips `.venv/`) and tests/test_render.py, test_worktree_scan_skips_only_ignored_paths and test_force_committed_secret_fails_history_scan (`.venv/lib/leak.txt` is in both)
 - [ ] The update test: a repository with a local edit, a changed template, then the update; the change arrives, the local edit stays, no conflicts - source: README and tests/test_update.py
 - [ ] The limit: no real repository uses the template yet, and the update path is proven only in tests - source: `gh api` (org repositories, code search for .copier-answers.yml: none) and the workspace folders, checked 2026-12-15; tests/test_update.py uses scratch copies
