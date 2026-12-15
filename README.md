@@ -98,7 +98,10 @@ Without installing: `PYTHONPATH=src python3 -m motion_studio ...`, or `just ci`
 and `just sample`.
 
 `render` normalises each video's audio to -14 LUFS and -2 dBTP true peak
-with a two-pass ffmpeg `loudnorm`, the targets the quality gate checks. A
+with a two-pass ffmpeg `loudnorm`, the targets the quality gate checks. It
+limits isolated clicks before `loudnorm`, encodes AAC without noise
+substitution, and measures the encoded file. If its true peak is still too
+close to the gate's -1 dBTP limit, it normalises again with a lower target. A
 silent render (no narration) is left as it is and reported with a `WARN`
 line; `--no-loudnorm` skips the step for drafts (see "Loudness" in
 [docs/spec.md](docs/spec.md)).

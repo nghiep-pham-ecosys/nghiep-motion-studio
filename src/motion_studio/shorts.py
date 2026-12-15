@@ -41,7 +41,8 @@ from typing import Any
 from .encoder import NVENC, check as check_encoder, nvenc_preset, video_args
 from .gate import LUFS_TOLERANCE, measure_loudness
 from .render import (
-    MAX_TRUE_PEAK_DBTP, SAMPLE_RATE, TARGET_LUFS, RenderError, RenderOptions, _run, count_video_frames, normalize_mix,
+    MAX_TRUE_PEAK_DBTP, SAMPLE_RATE, TARGET_LUFS, RenderError, RenderOptions, _run, aac_args, count_video_frames,
+    normalize_mix,
 )
 from .subtitles import PORTRAIT_CHARS, Activity, Cue, activity, cues_from_lines, parse_srt, to_srt, video_size, wrap
 from .theme import Theme, ass_colour, get_theme
@@ -474,7 +475,7 @@ def encode_cmd(video: Path, w: Window, lay: Layout, theme: Theme, header: bool, 
         "-map", "[v]", "-map", "1:a:0", "-frames:v", str(frames), "-r", str(w.fps),
         *video_args(opts.encoder, opts.preset, opts.crf, opts.ffmpeg), "-pix_fmt", "yuv420p",
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-        "-c:a", "aac", "-b:a", opts.audio_bitrate, "-ar", str(SAMPLE_RATE), "-ac", "2",
+        *aac_args(opts.audio_bitrate),
         "-movflags", "+faststart", "-f", "mp4", str(out),
     ]
 

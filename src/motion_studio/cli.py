@@ -187,6 +187,17 @@ def _print_loudness(output: Path, loudness: dict) -> None:
     if status == "normalised":
         print(f"OK   {output.name} loudness: {loudness['input_i']} -> {loudness['output_i']} LUFS, true peak "
               f"{loudness['output_tp']} dBTP ({loudness['mode']}; target {loudness['target_lufs']:g} LUFS)")
+        if loudness.get("declick_ceiling_dbfs") is not None:
+            print(f"NOTE {output.name} clicks limited above {loudness['declick_ceiling_dbfs']} dBFS before loudnorm "
+                  f"({loudness.get('declick_windows', '?')} window(s) of 50 ms)")
+        if "encoded_tp" in loudness:
+            passes = loudness.get("peak_passes", 0)
+            fix = (f", after {passes} correction pass(es) with loudnorm TP={loudness['target_true_peak_dbtp']:g}"
+                   if passes else "")
+            ok = loudness.get("encoded_ok", False)
+            note = "" if ok else "; outside the render limits (<= -1 dBTP, -14 +/- 0.5 LUFS): check the gate"
+            print(f"{'OK  ' if ok else 'WARN'} {output.name} encoded audio: {loudness['encoded_i']} LUFS, true peak "
+                  f"{loudness['encoded_tp']} dBTP{fix}{note}", file=sys.stdout if ok else sys.stderr)
     elif status == "silent":
         print(f"WARN {output.name} loudness not normalised: the audio is silent (no narration for this language); "
               "the gate's loudness check will fail", file=sys.stderr)
