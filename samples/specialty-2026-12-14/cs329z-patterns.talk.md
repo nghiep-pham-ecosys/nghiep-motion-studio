@@ -6,6 +6,7 @@ Lang: en
 Narrator: Nghiep | @host
 
 ## Intro
+Short: Two readings behind agent design patterns | Part 2 of my notes on agent patterns: two readings, and three questions on patterns, context and tools. | Phần 2 ghi chú về mẫu thiết kế agent: hai bài đọc và ba câu hỏi về mẫu, ngữ cảnh và công cụ.
 [points Today | Start with less | When each workflow fits | When an agent fits | The context toolbox | Tools as an interface | A worked design, the traps and a quiz]
 Host: Hello, and welcome to Study notes explained.
 Host: The voice you hear is my own voice, cloned by a local AI model.
@@ -206,6 +207,7 @@ Host: For example, require a full ticket ID, so a wrong guess is harder to make.
 Host: Step eight: measure. Success is a resolved request.
 
 ## The traps
+Short: Six traps when you build an AI agent | Six common traps: frameworks, subagents, summaries, memory, tests and tool schemas. | Sáu cái bẫy hay gặp khi xây agent: framework, subagent, tóm tắt, bộ nhớ, test và schema công cụ.
 [points Traps: six false beliefs | A framework will make it better | Split everything into subagents | Summaries are free | Memory always helps | Tests prove the code fits | A valid schema means a good tool]
 Host: Now the traps.
 Host: A framework will make my agent better? It can hide the prompts. Know the code under it.
