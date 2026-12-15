@@ -200,18 +200,43 @@ meets the `loudness` check of the quality gate without a manual step:
 
 1. The scene WAVs are joined into one mix (48 kHz stereo, the planned sample
    count).
-2. Pass 1 measures the mix with ffmpeg
+2. Clicks are limited first (issue 103). The mix's sample peak is read per
+   50 ms window; the reference is the peak at rank max(5, 0.1 % of the
+   windows). If the loudest window is more than 3 dB above the reference,
+   `alimiter` at 192 kHz (attack 0.1 ms, release 20 ms, delay compensated,
+   no auto level) holds everything at reference + 3 dB. Only the few
+   loudest windows can change; the loudness report records how many were
+   above the ceiling (`declick_windows`). Without such an outlier the filter
+   is not added.
+3. Pass 1 measures the mix with ffmpeg
    `loudnorm=I=-14:TP=-2:LRA=11:print_format=json`.
-3. Pass 2 applies the measured `input_i`, `input_tp`, `input_lra`,
+4. Pass 2 applies the measured `input_i`, `input_tp`, `input_lra`,
    `input_thresh` and `target_offset` (`measured_I`, `measured_TP`,
    `measured_LRA`, `measured_thresh`, `offset`) with `linear=true`, resamples
    back to 48 kHz and pads or trims to the exact sample count, so audio and
-   video still end together. The mix is then encoded once to AAC.
+   video still end together.
+5. The mix is encoded once to AAC with perceptual noise substitution off
+   (`-aac_pns 0`, also for Shorts). PNS replaces high bands with random
+   noise per channel, so on a mono narration it puts bursts between L and
+   R. It was one cause of a quiet lesson (-26.4 LUFS in, -2.0 dBTP out of
+   loudnorm) measuring +0.9 dBTP after the encode, with a 12 kHz burst in
+   one channel. Turning PNS off removes the bursts (synthetic burst test: L
+   minus R peak -17.9 dB with PNS, -46.6 dB without), but it is not the whole
+   fix: the same lesson re-rendered with PNS off and step 2 measured
+   -1.47 dBTP, and `loudnorm`'s dynamic mode can leave peaks above its
+   target (step 6).
+6. Safety net: the encoded file is measured as the gate measures it. If its
+   true peak is above -1.2 dBTP (the limit minus 0.2 dB), steps 3-5 run
+   again with loudnorm's TP target lowered by the excess over -1.5 dBTP;
+   loudnorm keeps the integrated loudness on -14 LUFS. At most 2 passes. A
+   file still above -1 dBTP or outside -14 +/- 0.5 LUFS is reported with a
+   `WARN` line and left for the gate to refuse. The render never limits the
+   finished mix without restoring its loudness.
 
 | Target | Value | Why |
 |--------|-------|-----|
 | integrated | -14 LUFS | the gate's target (see "Quality gate") |
-| true peak | -2 dBTP | the gate allows at most -1 dBTP on the finished AAC file; the encode raises peaks, so `loudnorm` aims 1 dB lower |
+| true peak | -2 dBTP | the gate allows at most -1 dBTP on the finished AAC file; the encode raises peaks, so `loudnorm` aims 1 dB lower. Measured rises from the loudnorm report to the encoded file: the 2026-12-15 lesson -2.0 to -1.47 dBTP; the synthetic burst test -2.0 to +0.14 dBTP, and after one step 6 pass (TP target -3.64) -3.64 to -1.49 dBTP. Step 6 covers rises larger than the 1 dB headroom |
 | loudness range | 11 LU | `linear=true` applies one gain when the mix's range is at most this and the gain keeps the true peak under the target; otherwise `loudnorm` falls back to its dynamic mode (a gentle compressor and true-peak limiter), which still lands on -14 LUFS |
 
 The targets live in one place, `render.py` (`TARGET_LUFS`,
@@ -219,7 +244,9 @@ The targets live in one place, `render.py` (`TARGET_LUFS`,
 cannot drift apart. The gate's tolerance (+/- 1 LU) stays in `gate.py`.
 
 What happened is printed after each render (input and output loudness, true
-peak, `linear` or `dynamic`) and stored under `loudness` in
+peak, `linear` or `dynamic`, a `NOTE` when clicks were limited, then the
+encoded file's loudness and true peak and any correction passes) and stored
+under `loudness` in
 `<name>.<lang>.timeline.json`. A mix with no sound (no narration in this
 language, so pass 1 reads `-inf` or at most -70 LUFS, the BS.1770 absolute
 gate) is not normalised: the render still succeeds, joins the silence

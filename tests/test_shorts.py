@@ -23,6 +23,7 @@ from motion_studio.gate import LUFS_TOLERANCE  # noqa: E402
 from motion_studio.render import MAX_TRUE_PEAK_DBTP, TARGET_LUFS, count_video_frames, ffmpeg_available  # noqa: E402
 from motion_studio.shorts import (  # noqa: E402
     Mark,
+    Window,
     ShortOptions,
     ShortsError,
     ass_text,
@@ -30,6 +31,7 @@ from motion_studio.shorts import (  # noqa: E402
     candidates,
     chapter_starts,
     clip_lines,
+    encode_cmd,
     layout,
     make_shorts,
     pick,
@@ -38,6 +40,7 @@ from motion_studio.shorts import (  # noqa: E402
     silence_around,
 )
 from motion_studio.subtitles import Activity, parse_srt  # noqa: E402
+from motion_studio.theme import get_theme  # noqa: E402
 
 SCENE_S = 20  # every synthetic scene: five 3.3 s lines, 0.7 s apart, then a pause before the next scene
 FPS = 30
@@ -194,6 +197,12 @@ class PickTest(unittest.TestCase):
         two_rows = lay.subtitle_y + 2 * 1.3 * lay.subtitle_size
         self.assertLess(two_rows, 0.75 * 1920)  # clear of the title and buttons at the bottom
         self.assertGreaterEqual(lay.subtitle_size, 60)  # large
+
+    def test_encode_turns_off_aac_noise_substitution(self):
+        w = Window(start_frame=30, end_frame=1530, fps=30, start_kind="scene", end_kind="scene")
+        cmd = encode_cmd(Path("v.mp4"), w, layout(1080, 1920, 1920, 1080), get_theme("light"), False, Path("o.mp4"),
+                         ShortOptions())
+        self.assertEqual(cmd[cmd.index("-aac_pns") + 1], "0", "issue 103: PNS adds bursts between L and R")
 
     def test_options_are_checked(self):
         for bad in ({"count": 0}, {"min_s": 70}, {"width": 1920, "height": 1080}, {"theme": "neon"}):

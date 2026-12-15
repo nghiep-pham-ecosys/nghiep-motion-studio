@@ -1,10 +1,12 @@
 import io
 import json
+import math
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -21,14 +23,19 @@ from motion_studio.render import (  # noqa: E402
     RenderError,
     RenderOptions,
     ffmpeg_available,
+    aac_args,
+    declick_filter,
+    fit_encoded_peak,
     loudnorm_report,
     measure_mix_cmd,
     mux_cmd,
     normalize_mix_cmd,
+    outlier_ceiling,
     plan,
     render,
     scene_audio_cmd,
     scene_video_job,
+    window_peaks,
 )
 from motion_studio.schema import from_dict, load  # noqa: E402
 
@@ -225,6 +232,118 @@ class LoudnessCommandTest(unittest.TestCase):
                      "offset=0.12", "linear=true", "aresample=48000", "apad=whole_len=48000", "atrim=end_sample=48000"):
             self.assertIn(part, af)
         self.assertEqual(second[-1], "mix.wav")
+
+    def test_true_peak_target_and_declick_reach_both_passes(self):
+        opts = RenderOptions()
+        first = measure_mix_cmd("audio.ffconcat", opts, -3.5, declick_filter(-8.0))
+        af = first[first.index("-af") + 1]
+        self.assertTrue(af.startswith("aresample=192000,alimiter=limit=0.398107:attack=0.1:release=20:level=disabled:"
+                                      "latency=1,loudnorm=I=-14:TP=-3.5:"), af)
+        measured = loudnorm_report(LOUDNORM_STDERR % ("-31.07", "-29.5"))
+        measured.update(input_thresh=-41.3, target_offset=0.12)
+        second = normalize_mix_cmd("audio.ffconcat", measured, 48000, "mix.wav", opts, -3.5, declick_filter(-8.0))
+        af = second[second.index("-af") + 1]
+        self.assertIn("alimiter=limit=0.398107", af)
+        self.assertIn("loudnorm=I=-14:TP=-3.5:", af)
+        self.assertEqual(declick_filter(None), "")
+        self.assertIn("limit=0.062500", declick_filter(-40.0), "alimiter's lowest limit")
+
+    def test_every_aac_encode_turns_off_noise_substitution(self):
+        args = aac_args("192k")
+        self.assertEqual(args[args.index("-aac_pns") + 1], "0")
+        cmd = mux_cmd(load(SAMPLE), "en", Path("out.mp4"), RenderOptions())
+        self.assertEqual(cmd[cmd.index("-aac_pns") + 1], "0")
+
+
+class PrintLoudnessTest(unittest.TestCase):
+    def test_declick_passes_and_a_file_outside_the_limits_are_reported(self):
+        loudness = {"status": "normalised", "mode": "dynamic", "target_lufs": -14.0, "target_true_peak_dbtp": -3.64,
+                    "input_i": -27.3, "output_i": -14.1, "output_tp": -3.64, "declick_ceiling_dbfs": -13.56,
+                    "declick_windows": 1, "encoded_ok": False, "peak_passes": 2, "encoded_i": -14.7,
+                    "encoded_tp": -0.8}
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            cli._print_loudness(Path("x.en.mp4"), loudness)
+        self.assertIn("NOTE x.en.mp4 clicks limited above -13.56 dBFS before loudnorm (1 window(s) of 50 ms)",
+                      out.getvalue())
+        self.assertIn("WARN x.en.mp4 encoded audio: -14.7 LUFS, true peak -0.8 dBTP, after 2 correction pass(es) with "
+                      "loudnorm TP=-3.64; outside the render limits", err.getvalue())
+        loudness.update(encoded_ok=True, peak_passes=0, encoded_i=-14.2, encoded_tp=-1.5)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cli._print_loudness(Path("x.en.mp4"), loudness)
+        self.assertIn("OK   x.en.mp4 encoded audio: -14.2 LUFS, true peak -1.5 dBTP\n", out.getvalue())
+
+
+class OutlierTest(unittest.TestCase):
+    def test_an_isolated_click_is_an_outlier_and_speech_peaks_are_not(self):
+        speech = [0.2, 0.25, 0.3, 0.28, 0.22, 0.3, 0.26, 0.0, 0.0] * 20
+        self.assertIsNone(outlier_ceiling(speech), "ordinary peaks are left alone")
+        ceiling = outlier_ceiling(speech + [0.95])
+        self.assertAlmostEqual(ceiling, 20 * math.log10(0.3) + 3.0, places=6)
+        self.assertLess(ceiling, 20 * math.log10(0.95))
+        self.assertIsNone(outlier_ceiling([0.0] * 100 + [0.9]), "too few loud windows to tell")
+
+    def test_window_peaks_read_every_file_in_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for n, values in enumerate(([0, 1000, -3000, 0], [16384, 0])):
+                path = Path(tmp) / f"{n}.wav"
+                with wave.open(str(path), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(40)  # 2 samples per 50 ms window
+                    w.writeframes(b"".join(v.to_bytes(2, "little", signed=True) for v in values))
+                paths.append(path)
+            self.assertEqual(window_peaks(paths), [1000 / 32768, 3000 / 32768, 0.5])
+
+
+class FitEncodedPeakTest(unittest.TestCase):
+    """The safety net, with ffmpeg replaced by a model: the encoded peak follows loudnorm's true-peak target."""
+
+    def run_loop(self, first_tp: float, overshoot_db: float, lufs: float = -14.1):
+        calls = {"renormalize": [], "encode": 0}
+        state = {"tp": first_tp}
+
+        def renormalize(tp):
+            calls["renormalize"].append(tp)
+            state["tp"] = tp + overshoot_db
+            return {"status": "normalised", "target_true_peak_dbtp": tp, "mode": "dynamic"}
+
+        def encode():
+            calls["encode"] += 1
+
+        def fake_run(cmd, cwd=None):
+            return subprocess.CompletedProcess(cmd, 0, "", LOUDNORM_STDERR % (f"{lufs:.2f}", f"{state['tp']:.2f}"))
+
+        with mock.patch("motion_studio.render._run", side_effect=fake_run):
+            out = fit_encoded_peak(Path("."), Path("x.mp4"), renormalize, encode, RenderOptions())
+        return out, calls
+
+    def test_a_file_under_the_limit_is_left_alone(self):
+        out, calls = self.run_loop(-1.7, 0.3)
+        self.assertEqual(out, {"encoded_ok": True, "peak_passes": 0, "encoded_i": -14.1, "encoded_tp": -1.7})
+        self.assertEqual(calls, {"renormalize": [], "encode": 0})
+
+    def test_an_encoded_overshoot_is_normalised_again_with_a_lower_target(self):
+        out, calls = self.run_loop(0.95, 2.9)  # the failing lesson: +0.95 dBTP after the encode
+        self.assertEqual(out["peak_passes"], 1)
+        self.assertEqual(calls["encode"], 1)
+        self.assertAlmostEqual(calls["renormalize"][0], TARGET_TRUE_PEAK_DBTP - (0.95 + 1.5), places=6)
+        self.assertTrue(out["encoded_ok"])
+        self.assertLessEqual(out["encoded_tp"], MAX_TRUE_PEAK_DBTP)
+        self.assertEqual(out["renormalised"]["target_true_peak_dbtp"], calls["renormalize"][0])
+
+    def test_gives_up_and_says_so(self):
+        out, calls = self.run_loop(3.0, 30.0)  # an encode that never comes down: the gate gets to refuse it
+        self.assertEqual(out["peak_passes"], calls["encode"])
+        self.assertLessEqual(calls["encode"], 2)
+        self.assertFalse(out["encoded_ok"])
+
+    def test_loudness_outside_half_a_unit_is_not_ok(self):
+        out, _ = self.run_loop(-2.0, 0.3, lufs=-14.7)
+        self.assertFalse(out["encoded_ok"])
+        self.assertEqual(out["peak_passes"], 0, "the safety net corrects peaks, it does not chase loudness")
 
 
 def ffprobe_json(path: Path) -> dict:
@@ -456,6 +575,38 @@ class LoudnessIntegrationTest(unittest.TestCase):
         self.assertTrue(check.ok, check.summary)
         self.assertLessEqual(check.details["true_peak_dbtp"], MAX_TRUE_PEAK_DBTP)
         self.assertIn('"loudness"', result.timeline_json())
+
+    def encoded_side_peak(self, path: Path) -> float:
+        """Peak of L minus R in the encoded audio, in dBFS (the narration is mono, so it should be tiny)."""
+        proc = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-nostats", "-i", str(path), "-map", "0:a:0",
+                               "-af", "pan=mono|c0=c0-c1,volumedetect", "-f", "null", "-"],
+                              capture_output=True, text=True, check=True)
+        return float(proc.stderr.split("max_volume:")[1].split("dB")[0])
+
+    def test_dense_quiet_speech_with_a_sharp_burst_meets_both_limits_after_the_encode(self):
+        # Issue 103: a quiet (about -27 LUFS, so loudnorm goes dynamic), peak-heavy speech-like bed: voiced harmonics
+        # and noise under a peaky syllable envelope, plus a 0.5 ms square burst at 12 kHz. The burst is limited
+        # before loudnorm and the encoder adds no L/R noise bursts, but the first encode still measures about
+        # +0.1 dBTP (loudnorm reports -2.0): the safety-net pass (TP target about -3.6) is what brings the file
+        # to about -1.5 dBTP with the loudness on target.
+        voice = ("(0.1*(sin(2*PI*140*t)+0.6*sin(2*PI*280*t)+0.4*sin(2*PI*420*t)+0.25*sin(2*PI*2300*t))"
+                 "+0.03*(2*random(0)-1))*pow(abs(sin(2*PI*3.3*t)),4)")
+        sources = {"bed": f"aevalsrc='{voice}':s=48000:d=8",
+                   "burst": "aevalsrc='0.95*(-1+2*gt(sin(2*PI*12000*t)\\,0))*between(t\\,0.5\\,0.5005)':s=48000:d=2",
+                   "bed2": f"aevalsrc='{voice}':s=48000:d=6"}
+        result, check = self.render_and_gate("burst", sources)
+        self.assertEqual(result.loudness["mode"], "dynamic")
+        self.assertLess(result.loudness["input_i"], -25)
+        self.assertIn("declick_ceiling_dbfs", result.loudness, "the burst is an outlier")
+        self.assertGreaterEqual(result.loudness["declick_windows"], 1)
+        self.assertEqual(result.loudness["peak_passes"], 1, "one safety-net pass")
+        self.assertLess(result.loudness["target_true_peak_dbtp"], TARGET_TRUE_PEAK_DBTP)
+        self.assertTrue(result.loudness["encoded_ok"], result.loudness)
+        self.assertTrue(check.ok, check.summary)
+        self.assertLessEqual(check.details["true_peak_dbtp"], MAX_TRUE_PEAK_DBTP)
+        self.assertAlmostEqual(check.details["integrated_lufs"], TARGET_LUFS, delta=0.5)
+        self.assertEqual(result.loudness["encoded_tp"], round(check.details["true_peak_dbtp"], 2))
+        self.assertLess(self.encoded_side_peak(self.dir / "burst.en.mp4"), -30, "no noise bursts between L and R")
 
     def test_silent_render_works_and_says_so(self):
         out = self.dir / "three-scenes.en.mp4"

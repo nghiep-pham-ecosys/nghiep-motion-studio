@@ -12,13 +12,20 @@ How it works:
    whose sample count matches the frame count exactly. Sample counts come from
    the cumulative frame position, so audio and video stay in sync over any
    number of scenes. Every segment's frame count is checked after encoding.
-4. The audio segments are joined into one mix and normalised with a two-pass
-   ffmpeg ``loudnorm`` (pass 1 measures, pass 2 applies the measurement with
+4. The audio segments are joined into one mix. Isolated clicks are limited
+   (``outlier_ceiling``), then the mix is normalised with a two-pass ffmpeg
+   ``loudnorm`` (pass 1 measures, pass 2 applies the measurement with
    ``linear=true``) to ``TARGET_LUFS`` integrated and ``TARGET_TRUE_PEAK_DBTP``
    true peak, keeping the mix's exact sample count. A silent mix is left as it
    is and reported (``RenderResult.loudness``).
 5. The video segments are joined with the concat demuxer (video copied, not
-   re-encoded) and the mix is encoded once to AAC.
+   re-encoded) and the mix is encoded once to AAC, without perceptual noise
+   substitution (``aac_args``).
+6. The encoded file's audio is measured as the quality gate measures it. If
+   its true peak is near or above ``MAX_TRUE_PEAK_DBTP``, the mix is
+   normalised again with a lower true-peak target (the integrated loudness
+   stays on target) and muxed again, at most ``MAX_PEAK_PASSES`` times
+   (``fit_encoded_peak``).
 
 Colours and fonts come from the theme (``theme.py``): the file's ``theme``
 field, or ``RenderOptions.theme`` when set. A visual's own ``background`` or
@@ -40,8 +47,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import wave
+from array import array
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -63,6 +72,23 @@ TRUE_PEAK_HEADROOM_DB = 1.0  # loudnorm aims this far under the limit: the AAC e
 TARGET_TRUE_PEAK_DBTP = MAX_TRUE_PEAK_DBTP - TRUE_PEAK_HEADROOM_DB
 TARGET_LRA_LU = 11.0  # a mix with a wider loudness range gets loudnorm's dynamic mode instead of one gain
 SILENCE_LUFS = -70.0  # the BS.1770 absolute gate: a mix this quiet has nothing to measure or normalise
+# Issue 103. Peaks that the AAC encode or the dynamic mode of loudnorm can push over the gate limit:
+# 1. The encoder's perceptual noise substitution (PNS, on by default in ffmpeg's aac) replaces high bands with random
+#    noise per channel; on narration it added bursts up to 1.35 between L and R and lifted the true peak by up to 3 dB.
+#    Every AAC encode turns it off (``aac_args``).
+# 2. Isolated clicks in the narration are limited before loudnorm: anything above the loudest ordinary peaks plus a
+#    margin is an outlier (window peaks over 50 ms; the reference is the peak at rank max(5, 0.1 % of the windows)).
+# 3. A safety net: the encoded file is measured as the gate measures it; above the trigger, loudnorm runs again with a
+#    lower true-peak target (it keeps the integrated loudness on target) and the mix is encoded again.
+OUTLIER_WINDOW_S = 0.05
+OUTLIER_RANK_SHARE = 0.001
+OUTLIER_MIN_RANK = 5
+OUTLIER_MARGIN_DB = 3.0  # a peak this far above the reference peak is a click, not speech
+ENCODED_PEAK_MARGIN_DB = 0.2  # correct when the encoded true peak is above MAX_TRUE_PEAK_DBTP minus this
+ENCODED_PEAK_AIM_DBTP = MAX_TRUE_PEAK_DBTP - 0.5  # each correction lowers loudnorm's true-peak target to aim here
+ENCODED_LUFS_TOLERANCE = 0.5  # the safety net reports a file outside TARGET_LUFS +/- this (the gate allows 1 LU)
+MAX_PEAK_PASSES = 2  # correction passes before the render leaves the file to the gate
+MIN_TRUE_PEAK_TARGET_DBTP = -9.0  # loudnorm's lowest TP
 _BT709_OUT = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
 
 
@@ -395,6 +421,11 @@ def _concat_list(names: list[str]) -> str:
     return "ffconcat version 1.0\n" + "".join(f"file '{n}'\n" for n in names)
 
 
+def aac_args(bitrate: str) -> list[str]:
+    """AAC at ``bitrate``, 48 kHz stereo, without perceptual noise substitution (issue 103: it adds bursts)."""
+    return ["-c:a", "aac", "-aac_pns", "0", "-b:a", bitrate, "-ar", str(SAMPLE_RATE), "-ac", "2"]
+
+
 def mux_cmd(scenes: Scenes, lang: str, out_path: Path, opts: RenderOptions, audio: str = "mix.wav") -> list[str]:
     cmd = [
         opts.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
@@ -403,7 +434,7 @@ def mux_cmd(scenes: Scenes, lang: str, out_path: Path, opts: RenderOptions, audi
         "-map", "0:v:0", "-map", "1:a:0",
         "-c:v", "copy",
         "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
-        "-c:a", "aac", "-b:a", opts.audio_bitrate, "-ar", str(SAMPLE_RATE), "-ac", "2",
+        *aac_args(opts.audio_bitrate),
         "-metadata", f"title={scenes.doc['title'][lang]}",
     ]
     for key, value in sorted(opts.metadata.items()):
@@ -434,8 +465,8 @@ def loudnorm_report(stderr: str) -> dict[str, Any]:
     return out
 
 
-def _loudnorm_args() -> str:
-    return f"I={TARGET_LUFS:g}:TP={TARGET_TRUE_PEAK_DBTP:g}:LRA={TARGET_LRA_LU:g}"
+def _loudnorm_args(true_peak_dbtp: float = TARGET_TRUE_PEAK_DBTP) -> str:
+    return f"I={TARGET_LUFS:g}:TP={true_peak_dbtp:g}:LRA={TARGET_LRA_LU:g}"
 
 
 def _pcm_exact(samples: int) -> str:
@@ -446,26 +477,73 @@ def _pcm_exact(samples: int) -> str:
     )
 
 
-def measure_mix_cmd(concat: str, opts: RenderOptions) -> list[str]:
+def declick_filter(ceiling_dbfs: float | None) -> str:
+    """The filter that limits outlier peaks above ``ceiling_dbfs`` before loudnorm ("" when there is none).
+
+    ``alimiter`` at 192 kHz (inter-sample peaks count), 0.1 ms attack and 20 ms release, so a click is caught and
+    speech around it is left alone; delay compensated (``latency=1``) and without its auto level.
+    """
+    if ceiling_dbfs is None:
+        return ""
+    limit = min(max(10 ** (ceiling_dbfs / 20), 0.0625), 1.0)  # alimiter's range is -24 to 0 dB
+    return f"aresample=192000,alimiter=limit={limit:.6f}:attack=0.1:release=20:level=disabled:latency=1,"
+
+
+def measure_mix_cmd(concat: str, opts: RenderOptions, true_peak_dbtp: float = TARGET_TRUE_PEAK_DBTP,
+                    declick: str = "") -> list[str]:
     """Pass 1: measure the joined mix (the report is printed at info level, so no ``-loglevel error``)."""
     return [
         opts.ffmpeg, "-hide_banner", "-nostdin", "-nostats", "-y", "-f", "concat", "-safe", "0", "-i", concat, "-vn",
-        "-af", f"loudnorm={_loudnorm_args()}:print_format=json", "-f", "null", "-",
+        "-af", f"{declick}loudnorm={_loudnorm_args(true_peak_dbtp)}:print_format=json", "-f", "null", "-",
     ]
 
 
-def normalize_mix_cmd(concat: str, measured: dict[str, Any], samples: int, out_name: str, opts: RenderOptions) -> list[str]:
+def normalize_mix_cmd(concat: str, measured: dict[str, Any], samples: int, out_name: str, opts: RenderOptions,
+                      true_peak_dbtp: float = TARGET_TRUE_PEAK_DBTP, declick: str = "") -> list[str]:
     """Pass 2: apply the pass-1 measurement with ``linear=true`` and write the mix as a WAV of ``samples``."""
     m = measured
     af = (
-        f"loudnorm={_loudnorm_args()}:measured_I={m['input_i']:.2f}:measured_TP={m['input_tp']:.2f}:"
-        f"measured_LRA={m['input_lra']:.2f}:measured_thresh={m['input_thresh']:.2f}:offset={m['target_offset']:.2f}:"
-        f"linear=true:print_format=json,{_pcm_exact(samples)}"
+        f"{declick}loudnorm={_loudnorm_args(true_peak_dbtp)}:measured_I={m['input_i']:.2f}:"
+        f"measured_TP={m['input_tp']:.2f}:measured_LRA={m['input_lra']:.2f}:measured_thresh={m['input_thresh']:.2f}:"
+        f"offset={m['target_offset']:.2f}:linear=true:print_format=json,{_pcm_exact(samples)}"
     )
     return [
         opts.ffmpeg, "-hide_banner", "-nostdin", "-nostats", "-y", "-f", "concat", "-safe", "0", "-i", concat, "-vn",
         "-af", af, "-c:a", "pcm_s16le", out_name,
     ]
+
+
+def _concat_files(workdir: Path, concat: str) -> list[Path]:
+    """The files of an ffconcat list written by ``_concat_list``."""
+    text = (workdir / concat).read_text(encoding="utf-8")
+    return [workdir / m.group(1) for m in re.finditer(r"^file '([^']*)'$", text, re.M)]
+
+
+def window_peaks(paths: list[Path], window_s: float = OUTLIER_WINDOW_S) -> list[float]:
+    """Sample peak (0-1) of each ``window_s`` window of 16-bit PCM WAVs, all channels, file after file."""
+    peaks: list[float] = []
+    for path in paths:
+        with wave.open(str(path), "rb") as w:
+            if w.getsampwidth() != 2:
+                raise RenderError(f"{path.name}: expected 16-bit PCM")
+            n = max(1, round(w.getframerate() * window_s))
+            while raw := w.readframes(n):
+                a = array("h")
+                a.frombytes(raw)
+                if sys.byteorder == "big":
+                    a.byteswap()
+                peaks.append(max(max(a), -min(a)) / 32768 if a else 0.0)
+    return peaks
+
+
+def outlier_ceiling(peaks: list[float]) -> float | None:
+    """The declick ceiling in dBFS, or None when no window is an outlier (or there are too few to tell)."""
+    loud = sorted((p for p in peaks if p > 0), reverse=True)
+    rank = max(OUTLIER_MIN_RANK, int(len(peaks) * OUTLIER_RANK_SHARE))
+    if len(loud) <= rank:
+        return None
+    ceiling = 20 * math.log10(loud[rank]) + OUTLIER_MARGIN_DB
+    return ceiling if 20 * math.log10(loud[0]) > ceiling else None
 
 
 def join_mix_cmd(concat: str, out_name: str, opts: RenderOptions) -> list[str]:
@@ -481,28 +559,85 @@ def _rounded(report: dict[str, Any], *keys: str) -> dict[str, Any]:
     return {k: (round(report[k], 2) if math.isfinite(report[k]) else str(report[k])) for k in keys}
 
 
-def normalize_mix(workdir: Path, concat: str, samples: int, out_name: str, opts: RenderOptions) -> dict[str, Any]:
+def normalize_mix(workdir: Path, concat: str, samples: int, out_name: str, opts: RenderOptions,
+                  true_peak_dbtp: float = TARGET_TRUE_PEAK_DBTP) -> dict[str, Any]:
     """Join the scene WAVs listed in ``concat`` into ``out_name``, normalised to the loudness targets.
 
-    Returns what happened, for ``RenderResult.loudness``: ``status`` is ``normalised``, ``silent`` (nothing
-    above the -70 LUFS gate: the mix is joined unchanged) or ``off`` (``opts.normalize_audio`` is False).
+    Outlier peaks (clicks) are limited first (``outlier_ceiling``), then loudnorm runs in two passes with
+    ``true_peak_dbtp`` as its true-peak target. Returns what happened, for ``RenderResult.loudness``: ``status`` is
+    ``normalised``, ``silent`` (nothing above the -70 LUFS gate: the mix is joined unchanged) or ``off``
+    (``opts.normalize_audio`` is False). When clicks were limited, ``declick_ceiling_dbfs`` is the ceiling and
+    ``declick_windows`` the number of 50 ms windows above it.
     """
-    targets = {"target_lufs": TARGET_LUFS, "target_true_peak_dbtp": TARGET_TRUE_PEAK_DBTP, "target_lra_lu": TARGET_LRA_LU}
+    targets = {"target_lufs": TARGET_LUFS, "target_true_peak_dbtp": true_peak_dbtp, "target_lra_lu": TARGET_LRA_LU}
     if not opts.normalize_audio:
         _run(join_mix_cmd(concat, out_name, opts), cwd=workdir)
         return {"status": "off"}
-    measured = loudnorm_report(_run(measure_mix_cmd(concat, opts), cwd=workdir).stderr)
+    peaks = window_peaks(_concat_files(workdir, concat))
+    ceiling = outlier_ceiling(peaks)
+    declick = declick_filter(ceiling)
+    measured = loudnorm_report(_run(measure_mix_cmd(concat, opts, true_peak_dbtp, declick), cwd=workdir).stderr)
     if not math.isfinite(measured["input_i"]) or measured["input_i"] <= SILENCE_LUFS:
         _run(join_mix_cmd(concat, out_name, opts), cwd=workdir)
         return {"status": "silent", **targets, **_rounded(measured, "input_i", "input_tp")}
-    applied = loudnorm_report(_run(normalize_mix_cmd(concat, measured, samples, out_name, opts), cwd=workdir).stderr)
-    return {
+    applied = loudnorm_report(_run(
+        normalize_mix_cmd(concat, measured, samples, out_name, opts, true_peak_dbtp, declick), cwd=workdir).stderr)
+    report = {
         "status": "normalised",
         "mode": applied["normalization_type"],  # "linear" (one gain) or "dynamic" (loudnorm's compressor/limiter)
         **targets,
         **_rounded(measured, "input_i", "input_tp", "input_lra"),
         **_rounded(applied, "output_i", "output_tp"),
     }
+    if ceiling is not None:
+        report["declick_ceiling_dbfs"] = round(ceiling, 2)
+        report["declick_windows"] = sum(p > 10 ** (ceiling / 20) for p in peaks)  # 50 ms windows the limiter can change
+    return report
+
+
+def measure_audio_cmd(path: Path, opts: RenderOptions) -> list[str]:
+    """Measure the first audio track of an encoded file as the quality gate does (``loudnorm`` analysis)."""
+    return [
+        opts.ffmpeg, "-hide_banner", "-nostdin", "-nostats", "-i", str(path), "-map", "0:a:0", "-vn",
+        "-af", "loudnorm=print_format=json", "-f", "null", "-",
+    ]
+
+
+def fit_encoded_peak(
+    workdir: Path, encoded: Path, renormalize: Callable[[float], dict[str, Any]], encode: Callable[[], None],
+    opts: RenderOptions,
+) -> dict[str, Any]:
+    """Safety net: keep the encoded file's true peak under the gate limit without moving its loudness.
+
+    ``encoded`` was written from the normalised mix. While its true peak (measured as the gate measures it) is above
+    ``MAX_TRUE_PEAK_DBTP - ENCODED_PEAK_MARGIN_DB``, ``renormalize(tp)`` runs loudnorm again with a true-peak target
+    lowered by the excess over ``ENCODED_PEAK_AIM_DBTP`` (loudnorm keeps the integrated loudness on target) and
+    ``encode()`` writes ``encoded`` again; at most ``MAX_PEAK_PASSES`` times. Returns ``encoded_i`` and ``encoded_tp``
+    (the final file), ``peak_passes``, the last ``renormalize`` report under ``renormalised`` after a pass, and
+    ``encoded_ok``: false when the file is still above the true-peak limit or outside ``TARGET_LUFS +/-
+    ENCODED_LUFS_TOLERANCE``. Such a file is left as it is for the gate to refuse; the render never ships it.
+    """
+    def measure() -> dict[str, Any]:
+        return loudnorm_report(_run(measure_audio_cmd(encoded, opts), cwd=workdir).stderr)
+
+    trigger = MAX_TRUE_PEAK_DBTP - ENCODED_PEAK_MARGIN_DB
+    m = measure()
+    target, passes, last = TARGET_TRUE_PEAK_DBTP, 0, None
+    while math.isfinite(m["input_tp"]) and m["input_tp"] > trigger and passes < MAX_PEAK_PASSES:
+        lower = max(target - (m["input_tp"] - ENCODED_PEAK_AIM_DBTP), MIN_TRUE_PEAK_TARGET_DBTP)
+        if lower >= target:  # already at loudnorm's floor: another pass would change nothing
+            break
+        target, passes = lower, passes + 1
+        last = renormalize(target)
+        encode()
+        m = measure()
+    ok = (math.isfinite(m["input_tp"]) and m["input_tp"] <= MAX_TRUE_PEAK_DBTP
+          and abs(m["input_i"] - TARGET_LUFS) <= ENCODED_LUFS_TOLERANCE)
+    out: dict[str, Any] = {"encoded_ok": ok, "peak_passes": passes,
+                           **_rounded({"encoded_i": m["input_i"], "encoded_tp": m["input_tp"]}, "encoded_i", "encoded_tp")}
+    if last is not None:
+        out["renormalised"] = last
+    return out
 
 
 def _pool_run(jobs: int, fn: Callable[[Any], Any], items: list[Any]) -> list[Any]:
@@ -574,13 +709,22 @@ def render(scenes: Scenes, lang: str, output: str | Path, opts: RenderOptions | 
 
         # 4. Join the audio into one mix and normalise its loudness.
         (workdir / "audio.ffconcat").write_text(_concat_list(audio_names), encoding="utf-8")
-        loudness = normalize_mix(workdir, "audio.ffconcat", sum(t.samples for t in timeline), "mix.wav", opts)
+        samples = sum(t.samples for t in timeline)
+        loudness = normalize_mix(workdir, "audio.ffconcat", samples, "mix.wav", opts)
 
         # 5. Join the video and mux.
         (workdir / "video.ffconcat").write_text(_concat_list(video_names), encoding="utf-8")
         partial = output.with_name(output.stem + ".partial.mp4")
         try:
             _run(mux_cmd(scenes, lang, partial, opts), cwd=workdir)
+            if loudness["status"] == "normalised":  # 6. measure the encoded file; correct it if needed
+                fitted = fit_encoded_peak(
+                    workdir, partial,
+                    lambda tp: normalize_mix(workdir, "audio.ffconcat", samples, "mix.wav", opts, true_peak_dbtp=tp),
+                    lambda: _run(mux_cmd(scenes, lang, partial, opts), cwd=workdir), opts,
+                )
+                loudness.update(fitted.pop("renormalised", {}))  # the mix in the file is the last one normalised
+                loudness.update(fitted)
             os.replace(partial, output)
         finally:
             partial.unlink(missing_ok=True)
