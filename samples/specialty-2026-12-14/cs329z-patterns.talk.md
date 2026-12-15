@@ -121,15 +121,15 @@ Host: A scratchpad holds the plan, as a file or a field in the run state.
 Host: Memories last longer, across sessions.
 Host: One example in the article: Anthropic's multi-agent researcher.
 Host: It saves its plan to memory first.
-Host: A context window over 200,000 tokens gets cut.
+Host: In that system, a context over 200,000 tokens gets cut.
 Host: And the plan must survive that.
 [points Select | Instruction files a coding agent always loads | Memory search with embeddings | Retrieval over tool descriptions: tool selection 3-fold more accurate | Risk: the wrong memory comes back]
 Host: Select means pulling back in only what this step needs.
 Host: A coding agent may always load an instruction file.
 Host: A larger memory needs search, for example with embeddings.
 Host: Tools can be selected too.
-Host: The article cites papers on retrieval over tool descriptions.
-Host: That made tool selection 3-fold more accurate.
+Host: The article cites a paper on retrieval over tool descriptions.
+Host: On its benchmark, tool selection was about 3 times more accurate.
 Host: But selection can go wrong.
 Host: Its example: an assistant took a user's location from memory.
 Host: Then it put the location into an image he had asked for.
@@ -140,12 +140,12 @@ Host: The article says Claude Code compacted on its own.
 Host: In July 2025, that was after 95 % of the window was used.
 Host: Or you can trim: drop old messages by a simple rule, with no model call.
 Host: The risk: a summary can drop the one decision you needed.
-[points Isolate | Subagents with their own windows | A code sandbox that holds big objects | State fields the model does not see | Cost: up to 15 times the tokens of chat]
+[points Isolate | Subagents with their own windows | A code sandbox that holds big objects | State fields kept out of view until needed | Cost: about 15 times the tokens of chat]
 Host: Isolate means splitting the context.
 Host: Subagents each get their own window, and a narrower task.
 Host: A code sandbox can hold big objects, like images, as variables.
-Host: And a state object can keep fields that the model never sees.
-Host: The cost: Anthropic reports up to 15 times more tokens than chat.
+Host: And a state object can keep fields out of the model's view until they are needed.
+Host: The cost: Anthropic reports about 15 times more tokens than chat.
 [points Before any of this | See where the tokens go, step by step | Test whether a context change helps or hurts]
 Host: And before any of this, the article asks for two things.
 Host: A way to see where the tokens go, step by step.
@@ -202,7 +202,7 @@ Host: Write the request and the plan to a scratchpad.
 Host: Select only the tools this kind of ticket needs.
 Host: Trim old tool output, and give a long search to a subagent.
 Host: Step seven: name each tool and parameter so it is obvious.
-Host: For example, require a full ticket ID, so the model cannot guess one.
+Host: For example, require a full ticket ID, so a wrong guess is harder to make.
 Host: Step eight: measure. Success is a resolved request.
 
 ## The traps
