@@ -134,6 +134,7 @@ Host: The mock can ask for one pending tool per turn.
 Host: So a full agent loop runs without the API.
 
 ## What the mock cannot tell you
+Short: What a mock cannot tell you about your agent | The mock tests my loop, not the model, and a turn cap is a safety stop, not the finish line. | Mock chỉ kiểm vòng lặp của tôi, không kiểm model; giới hạn số lượt là chốt an toàn, không phải đích.
 [points The limit | The mock picks tools in list order | A real model may ask for several at once, in any order | The mock tests my loop, not the model | source post.md]
 Host: Now the honest limit.
 Host: The mock picks tools in list order, one by one.
@@ -151,6 +152,7 @@ Host: In the toy loop, hitting the cap raises an error.
 Host: It does not return half an answer as if it were finished.
 
 ## The lesson
+Short: Give your agent mock a task with two rounds | Give the mock a task that needs more than one round, and treat only the stop reason as done. | Cho mock một việc cần hơn một vòng, và chỉ coi stop_reason là tín hiệu xong.
 [points The lesson | Give the mock a task that needs more than one round | Treat only stop_reason as done | Keep a turn cap as a safety stop | Ask: which path does this test never take?]
 Host: So what is the lesson?
 Host: Give your mock a task that needs more than one round.
