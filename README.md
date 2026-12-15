@@ -75,7 +75,13 @@ preset Kokoro voices) explain the problem, the method, the code that runs, the m
   [`samples/d2l/`](samples/d2l/README.md) (Dive into Deep Learning, CC BY-SA 4.0).
 - The job is `en-<post folder>-explainer` (or `Job:` in the talk file), the gate window 8-15 min, 2 Shorts, and the
   playlist "Lab to Prod — AI engineering in practice" (study lessons: "Study notes explained"). After the render it
-  writes `<job>.en.description.txt` with the chapters, the post link and the work link.
+  writes `<job>.<lang>.description.txt`, a preview of the description `stage-upload` builds.
+- YouTube copy: the header of a talk or lesson file holds `Hook:`, `Bullets:`, `SummaryVI:`, `Links:`, `Sources:`
+  and `Credits:`; a `Short: title | one sentence | Vietnamese line` line under a `## ` heading names the Short that
+  starts there (`Short words: ...` in an English lesson). The builders keep them in scenes.json (the `youtube` block
+  and `short_title` on the chapter's first scene) and add the blog note, the merged work and the samples folder.
+  See [docs/youtube-description-template.md](docs/youtube-description-template.md); an example is
+  `samples/specialty-2026-12-15/saa-edge.talk.md`.
 
 ## Quick start
 
@@ -176,8 +182,13 @@ just finish-upload ~/.cache/nghiep-motion-studio/work/demo/demo.en.staged.json  
 ```
 
 `stage-upload` refuses a video whose quality gate did not pass. It puts the mp4, its SRT and the metadata (title,
-description with chapters, tags, `synthetic_media: true` for YouTube's altered or synthetic content label) on a
-draft release, which is not public. This repository holds no YouTube token.
+description, tags, `synthetic_media: true` for YouTube's altered or synthetic content label) on a draft release,
+which is not public. This repository holds no YouTube token. The description follows the channel template
+([docs/youtube-description-template.md](docs/youtube-description-template.md)): hook, "In this video", the
+Vietnamese block, chapters, links, sources, credits and the playlist; each Short gets its own title and the Short
+layout. A description without the hook, the Vietnamese block or the Links/Sources block, or a Short without its
+title or Vietnamese line, is refused unless `--allow-thin-description`; `--description-file` replaces the long
+description; `--video-id` puts the long video's link in the Shorts.
 
 Disk (renders stay off the local disk; see "Work dir and disk" in [docs/spec.md](docs/spec.md)):
 

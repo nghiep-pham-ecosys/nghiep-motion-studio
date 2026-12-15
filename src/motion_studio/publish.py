@@ -5,10 +5,16 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
 
 ``stage`` (``motion-studio stage-upload``)
     Refuses unless the video's ``.gate.json`` passed, with the default limits and newer than the video. Builds the
-    metadata (title, description with chapter timestamps from the timeline and the ``chapter`` fields, tags,
-    language, publish time, ``synthetic_media: true``; the description carries no "made with AI" paragraph, the
-    disclosure is YouTube's altered or synthetic content setting, decided 2026-12-11), then puts the mp4, its SRT and ``manifest.json`` (plus the
-    Shorts, if asked) on a DRAFT release of lab-to-prod. Draft releases and their assets are visible only to people
+    metadata (title, description, tags, language, publish time, ``synthetic_media: true``), then puts the mp4, its
+    SRT and ``manifest.json`` (plus the Shorts, if asked) on a DRAFT release of lab-to-prod.
+    The description follows the channel template (docs/youtube-description-template.md, :mod:`.ytcopy`): the
+    ``youtube`` block of scenes.json (the topic file's block wins field by field) gives the hook, the bullets, the
+    Vietnamese block, links, sources and credits; the chapters come from the timeline and the ``chapter`` fields; the
+    voice credit from the cast. A Short gets the Short layout and its title from the ``short_title`` of the scene it
+    starts in. Without the hook, the Vietnamese block or the Links/Sources block (or a Short without its title or
+    Vietnamese line) staging is refused unless ``allow_thin_description``. ``--description-file`` text replaces the
+    built long description (the chapters follow it). No "made with AI" paragraph: the disclosure is YouTube's altered
+    or synthetic content setting (decided 2026-12-11). Draft releases and their assets are visible only to people
     with push access. Writes ``<job>/<job>.<lang>.staged.json`` with the release tag and the manifest.
     Every item (the video and its Shorts) carries the same ``playlist`` block ``{title, description, privacy}``:
     ``--playlist <title>``, else the topic file's ``playlist`` preset (``--topic``), else the preset of the
@@ -39,7 +45,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
-from . import workdir
+from . import workdir, ytcopy
 from .gate import Limits, sidecar
 from .schema import load
 from .shorts import chapter_starts
@@ -203,6 +209,49 @@ def describe(text: str, marks: list[tuple[int, str]] | None, lang_title: str | N
     return "\n\n".join(p for p in parts if p)
 
 
+def youtube_block(scenes_doc: dict[str, Any], topic: Path | None = None) -> dict[str, Any]:
+    """The ``youtube`` block of the scenes file, with the topic file's block over it field by field."""
+    over = None
+    if topic is not None:
+        try:
+            over = json.loads(Path(topic).read_text(encoding="utf-8")).get("youtube")
+        except (OSError, ValueError, AttributeError) as exc:
+            raise PublishError(f"cannot read the topic file {topic}: {exc}") from exc
+    try:
+        return ytcopy.clean(ytcopy.merge(scenes_doc.get("youtube"), over if isinstance(over, dict) else None))
+    except ytcopy.CopyError as exc:
+        raise PublishError(str(exc)) from exc
+
+
+def video_description(doc: dict[str, Any], lang: str, marks: list[tuple[int, str]] | None,
+                      playlist: str | None = None, copy: dict[str, Any] | None = None) -> str:
+    """The long description in the template layout: the ``youtube`` block (``copy``, default: the scenes file's),
+    the chapters, the voice credit of the voices that read the scenes, and the playlist line."""
+    copy = youtube_block(doc) if copy is None else copy
+    return ytcopy.long_description(copy, marks, doc["title"][lang].strip(), playlist,
+                                   ytcopy.voice_credit(ytcopy.voices_used(doc, lang)))
+
+
+def full_video_id(job: Path, video: Path) -> str | None:
+    """The long video's YouTube id from ``<job>/upload.json``, when it was uploaded before its Shorts."""
+    record = job / workdir.UPLOAD_RECORD
+    if not record.is_file():
+        return None
+    data = read_json(record)
+    for entry in data.get("files") or []:
+        if isinstance(entry, dict) and entry.get("path") == video.name \
+                and VIDEO_ID_RE.fullmatch(str(entry.get("remote_id", ""))):
+            return str(entry["remote_id"])
+    return None
+
+
+def first_sentence(srt: Path) -> str:
+    """The clip's subtitle cues joined up to the first sentence end (one cue is often only a few words)."""
+    from .subtitles import parse_srt
+
+    return ytcopy.first_sentence(c.text for c in parse_srt(srt.read_text(encoding="utf-8")))
+
+
 def check_text(title: str, description: str, tags: list[str], what: str) -> None:
     problems = []
     if not title.strip() or len(title) > MAX_TITLE or re.search(r"[<>]", title):
@@ -327,8 +376,15 @@ def video_parts(video: Path) -> tuple[str, str]:
     return job, lang
 
 
-def short_items(job: Path, stem: str, lang: str, title: str, text: str, tags: list[str], when: _dt.datetime,
-                every_days: float) -> tuple[list[dict[str, Any]], list[Path]]:
+def short_items(job: Path, stem: str, lang: str, title: str, tags: list[str], when: _dt.datetime,
+                every_days: float, doc: dict[str, Any] | None = None, timeline: dict[str, Any] | None = None,
+                playlist: str | None = None, video_id: str | None = None,
+                thin: list[str] | None = None,
+                notes: list[str] | None = None) -> tuple[list[dict[str, Any]], list[Path]]:
+    """One manifest item per clip of the Shorts report, in the Short layout. What a clip lacks (its title, its
+    Vietnamese line) is added to ``thin``, what fell back to a default to ``notes``. A Short is never titled by a
+    chapter name such as "Intro" or "Recap": the start of its first scene's narration stands in."""
+    notes = notes if notes is not None else []
     report = job / workdir.SHORTS_DIR / f"{stem}.{lang}.shorts.json"
     try:
         data = json.loads(report.read_text(encoding="utf-8"))
@@ -344,9 +400,27 @@ def short_items(job: Path, stem: str, lang: str, title: str, text: str, tags: li
         srt = _asset(mp4.with_suffix(".srt"))
         if mp4.stat().st_mtime < (job / f"{stem}.{lang}.mp4").stat().st_mtime:
             raise PublishError(f"{rel} is older than the video: cut the Shorts again")
-        head = (clip.get("chapter") or title).strip()
+        own = ytcopy.short_fields(doc or {}, timeline, lang, clip)
+        here, _ = ytcopy.clip_scenes(doc or {}, timeline, lang, clip)
+        spoken = str(((here or {}).get("narration") or {}).get(lang, "")).strip()
+        head = (own.get("title") or clip.get("chapter") or "").strip()
+        if not head or ytcopy.is_generic(head):
+            head = ytcopy.first_words(spoken) if spoken and not ytcopy.is_generic(spoken) else title
         short_title = f"{head[: MAX_TITLE - len(' #Shorts')]} #Shorts"
-        desc = describe(text, None, title)
+        if len(short_title) > ytcopy.MAX_SHORT_TITLE:
+            notes.append(f"Short {rel}: the title {short_title!r} is {len(short_title)} characters; the template "
+                         f"keeps it to {ytcopy.MAX_SHORT_TITLE}")
+        if thin is not None:
+            lacks = [what for what, ok in (("a title (Short: title | ...)", own.get("title")),
+                                           ("a Vietnamese line (Short: ... | ... | line)", own.get("vi"))) if not ok]
+            if lacks:
+                thin.append(f"Short {rel}: {' and '.join(lacks)}")
+        line = own.get("line")
+        if not line:
+            line = spoken or first_sentence(srt) or head
+            notes.append(f"Short {rel}: no short_line; the description's first line is "
+                         f"{'its first scene' if spoken else 'its first subtitle sentence'}: {line!r}")
+        desc = ytcopy.short_description(line, title, video_id, playlist, own.get("vi"))
         check_text(short_title, desc, tags, rel)
         items.append({"key": mp4.name[: -len(".mp4")], "kind": "short", "path": rel, "video": mp4.name,
                       "captions": srt.name, "title": short_title, "description": desc, "tags": tags,
@@ -359,9 +433,13 @@ def short_items(job: Path, stem: str, lang: str, title: str, text: str, tags: li
 def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = None, tags: list[str] | None = None,
           shorts: bool = False, shorts_every_days: float = 1.0, allow_gate_limits: bool = False,
           now: _dt.datetime | None = None, playlist: str | None = None,
-          topic: Path | None = None) -> tuple[str, dict[str, Any], list[Path]]:
+          topic: Path | None = None, allow_thin_description: bool = False, video_id: str | None = None,
+          notes: list[str] | None = None) -> tuple[str, dict[str, Any], list[Path]]:
     """Check everything and build ``(tag, manifest, files)``; touches nothing outside this machine.
-    ``playlist`` is a playlist title (``--playlist``), ``topic`` the video's topic file (see :func:`choose_playlist`)."""
+    ``playlist`` is a playlist title (``--playlist``), ``topic`` the video's topic file (see :func:`choose_playlist`).
+    ``text`` (``--description-file``) replaces the built long description. A description that lacks a required part
+    is refused unless ``allow_thin_description``; ``notes`` collects what fell back to a default. ``video_id`` is the
+    long video's YouTube id for the Shorts' "Full video" line (default: ``<job>/upload.json``, else the title only)."""
     video = Path(video)
     job_name, lang = video_parts(video)
     job = video.resolve().parent
@@ -369,6 +447,8 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
     now = now or _dt.datetime.now(_dt.timezone.utc)
     if when <= now:
         raise PublishError(f"publish time {publish_at} is in the past")
+    if video_id is not None and not VIDEO_ID_RE.fullmatch(video_id):
+        raise PublishError(f"--video-id {video_id!r} is not a YouTube video id")
     check_gate(video, allow_gate_limits, topic_window(topic))
     scenes = load(scenes_file)
     if lang not in scenes.languages:
@@ -379,13 +459,21 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
         raise PublishError(f"cannot read the render's timeline: {exc}") from exc
     title = scenes.doc["title"][lang].strip()
     tags = [t.strip() for t in (tags or []) if t.strip()]
-    if text is None:
-        text = f"{title}. An explainer from the lab-to-prod content lab."
     try:
         marks = chapters(scenes.doc, timeline, lang, title)
     except KeyError as exc:
         raise PublishError(f"the timeline does not match scenes.json: {exc}") from exc
-    desc = describe(text, marks)
+    block_pl, _ = choose_playlist(lang, job_name, scenes_file, playlist, topic)
+    playlist_title = block_pl["title"] if block_pl else None
+    thin: list[str] = []
+    notes = notes if notes is not None else []
+    if text is not None:
+        desc = describe(text, marks)
+    else:
+        copy = youtube_block(scenes.doc, topic)
+        thin += [f"{video.name}: {what}" for what in ytcopy.missing(copy)]
+        notes += [f"{video.name}: {what}" for what in ytcopy.thin_notes(copy)]
+        desc = video_description(scenes.doc, lang, marks, playlist_title, copy)
     check_text(title, desc, tags, video.name)
     srt = _asset(sidecar(video, ".srt"))
     items = [{"key": f"{job_name}.{lang}", "kind": "video", "path": video.name, "video": video.name,
@@ -393,13 +481,25 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
               "publish_at": when.isoformat(), "synthetic_media": True}]
     files = [_asset(job / video.name), srt]
     if shorts:
-        more, more_files = short_items(job, job_name, lang, title, text, tags, when, shorts_every_days)
+        more, more_files = short_items(job, job_name, lang, title, tags, when, shorts_every_days, scenes.doc,
+                                       timeline, playlist_title, video_id or full_video_id(job, video), thin, notes)
         items += more
         files += more_files
-    block, _ = choose_playlist(lang, job_name, scenes_file, playlist, topic)
-    if block:
+    if thin:
+        if not allow_thin_description:
+            shorts_only = all(what.startswith("Short ") for what in thin)
+            fix = ("Name each Short under the '## ' heading of its chapter in the talk file ('Short: title | one "
+                   "sentence | Vietnamese line'; in an English lesson 'Short <part>: ...' in the header)"
+                   if shorts_only else
+                   "Add the fields to the talk or lesson file (Hook:, SummaryVI:, Links:, Sources:, Short:)")
+            other = "" if text is not None or shorts_only else ", give --description-file"
+            raise PublishError("refused, nothing staged: the description lacks " + "; ".join(thin)
+                               + f". {fix} and build again (docs/youtube-description-template.md){other}, or pass "
+                               "--allow-thin-description")
+        notes += [f"thin description accepted: {what}" for what in thin]
+    if block_pl:
         for item in items:  # the Shorts go to the same playlist as their video
-            item["playlist"] = dict(block)
+            item["playlist"] = dict(block_pl)
     tag = f"yt-{job_name}-{lang}"
     return tag, {"version": VERSION, "tag": tag, "job": job_name, "items": items}, files
 
@@ -419,12 +519,13 @@ def _release(gh: Gh, tag: str, repo: str) -> dict[str, Any] | None:
 def stage(video: Path, scenes_file: Path, publish_at: str, gh: Gh | None = None, repo: str | None = None,
           text: str | None = None, tags: list[str] | None = None, shorts: bool = False, shorts_every_days: float = 1.0,
           allow_gate_limits: bool = False, now: _dt.datetime | None = None, playlist: str | None = None,
-          topic: Path | None = None) -> Staged:
+          topic: Path | None = None, allow_thin_description: bool = False, video_id: str | None = None,
+          notes: list[str] | None = None) -> Staged:
     """Build the manifest and put the batch on a draft release; write ``<job>.<lang>.staged.json`` on success."""
     gh = gh or Gh()
     repo = repo_name(repo)
     tag, manifest, files = build(video, scenes_file, publish_at, text, tags, shorts, shorts_every_days,
-                                 allow_gate_limits, now, playlist, topic)
+                                 allow_gate_limits, now, playlist, topic, allow_thin_description, video_id, notes)
     job = Path(video).resolve().parent
     with workdir.active_job(job):  # the cap or a cleanup must not delete the files while they go up
         release = _release(gh, tag, repo)

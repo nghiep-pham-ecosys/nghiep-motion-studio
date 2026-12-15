@@ -415,8 +415,10 @@ fact check is a person's review, so the gate's `fact-check` stays red until
 Nghiep ticks the claims (the scenes step refuses an unticked one when the
 gate is selected: run `--until subtitles` and gate by hand until then). After
 the render it writes `<job>.en.m4a` (the AAC track with one chapter per part),
-`<job>.en.description.txt` (intro, chapters from the timeline),
-`<job>.en.intro.txt` (the top text for `stage-upload --description-file`) and
+`<job>.en.description.txt` (a preview of the description `stage-upload`
+builds from the `youtube` block, see docs/youtube-description-template.md),
+`<job>.en.intro.txt` (an older generic top text, only for
+`stage-upload --description-file`) and
 `<job>.en-vi.srt` (the SRT with the Vietnamese line under the cues that have
 one). The `.srt` itself stays English only: the drift check matches its words
 to the audio.
@@ -645,7 +647,7 @@ and specialty videos; `src/motion_studio/explainer.py`.
   `voices.json`); without the reference clip the run stops (there is no guest line to fall back on). The inset shows
   `STILL` with `NAME`. With `@ID` instead of a file, the inset shows the pose of the character's set that fits
   each line (see "Character hosts"). The chips are "AI voice" / "Made with AI" or "Giọng AI" / "Làm bằng AI". The
-  description starts with the notes' summary, credit, link and licence, and is written as
+  notes' credit, licence and link become the description's credit line; a preview is written as
   `<job>.<lang>.description.txt`. Example: the d2l series, `samples/d2l/`.
 
 **Pilots (2026-11-27).** `en-2026-11-27-ai-eng-p4-explainer` from the lab-to-prod post folder: 189 scenes (127
@@ -886,9 +888,17 @@ token. Three steps:
    a UTC offset and must be in the future. Then it builds the metadata:
    - title: `title` of scenes.json in that language (at most 100 characters,
      no `<` or `>`);
-   - description: the text of `--description-file` (else a one-line default),
-     then `Chapters` with one `M:SS Name` line per chapter (at most 5,000
-     bytes). There is no "made with AI" paragraph (decided 2026-12-11): the
+   - description: the channel template (docs/youtube-description-template.md)
+     built from the `youtube` block of scenes.json (the topic file's block wins
+     field by field): the hook, "In this video", "Tiếng Việt", `Chapters` with
+     one `M:SS Name` line per chapter, "Links", "Sources", "Credits" (the voice
+     model of the voices that read the scenes, unless a credit names one) and
+     "Playlist: <title>" (at most 5,000 bytes, no `<` or `>`). Without the hook,
+     the Vietnamese block or the Links/Sources block it refuses, and calls
+     nothing, unless `--allow-thin-description` (the title then stands in for
+     the hook); missing bullets fall back to the chapter names with a NOTE.
+     `--description-file` text replaces the built description (the chapters
+     follow it). There is no "made with AI" paragraph (decided 2026-12-11): the
      disclosure is `synthetic_media: true` below. Chapters start where the scene's
      `chapter` changes (as for Shorts), in whole seconds from the render's
      `.timeline.json`; the first starts at 0:00 (the video title when the
@@ -899,8 +909,17 @@ token. Three steps:
      (YouTube's altered or synthetic content flag; the voice is TTS).
    With `--shorts`, each clip of the video's Shorts report (all clips found
    and inside the loudness targets, newer than the video) is an item too:
-   title `<chapter, else video title> #Shorts`, its own SRT, public
-   `--shorts-every-days` (1) x n days after the video.
+   title `<short_title> #Shorts` (the `short_title` of the scene the clip
+   starts in, else of the scene that starts its chapter), the Short layout
+   (one sentence: `short_line`, else the narration of the clip's first
+   scene, else its subtitles up to the first sentence end, with a NOTE; "Full video:" with
+   the long video's link when `--video-id` or the job's `upload.json` knows
+   it; the playlist; "Tiếng Việt:" `short_vi`), its own SRT, public
+   `--shorts-every-days` (1) x n days after the video. A clip without its
+   `short_title` or `short_vi` is refused unless `--allow-thin-description`
+   (the chapter name stands in for the title, but never a bare "Intro" or
+   "Recap": then the first words of the clip's first scene). A title over 70
+   characters with " #Shorts" gets a NOTE.
    Every item (the video and its Shorts) carries the same `playlist` block
    `{title, description, privacy}`: `--playlist <title>` (a preset's title
    keeps that preset's description), else the `playlist` preset named by the

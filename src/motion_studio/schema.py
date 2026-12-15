@@ -162,8 +162,9 @@ def semantic_errors(doc: dict[str, Any], base_dir: Path | None = None) -> list[s
         else:
             seen[sid] = i
         errs += _check_localized(scene["narration"], languages, f"{where}/narration")
-        if "chapter" in scene:
-            errs += _check_localized(scene["chapter"], languages, f"{where}/chapter")
+        for key in ("chapter", "short_title", "short_line"):
+            if key in scene:
+                errs += _check_localized(scene[key], languages, f"{where}/{key}")
         visual = scene["visual"]
         if visual["kind"] == "title":
             errs += _check_localized(visual["text"], languages, f"{where}/visual/text")

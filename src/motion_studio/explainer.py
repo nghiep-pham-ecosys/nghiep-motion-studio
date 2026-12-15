@@ -60,7 +60,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from . import cues
+from . import cues, ytcopy
 from .characters import CharacterError, load_pose_set, pick_poses, pose_set_dir
 from .follow import follow_cards
 from .gate import narration_hash
@@ -377,6 +377,7 @@ class Section:
     heading: str
     place: str
     lines: list[Line]
+    short: dict[str, str] | None = None  # a Short: line: the Short that starts at this chapter
 
 
 @dataclass
@@ -387,6 +388,7 @@ class Talk:
     lang: str = "en"
     host: str = ""  # a narrated talk: the narrator's name on the inset
     still: str = ""  # and the picture of the inset, next to the source
+    copy: dict[str, Any] = field(default_factory=dict)  # the YouTube copy fields of the header (ytcopy)
 
     @property
     def narrated(self) -> bool:
@@ -404,8 +406,14 @@ def parse_talk(text: str) -> Talk:
     sections: list[Section] = []
     view = ("still", "")
     last: Line | None = None
+    reader = ytcopy.FieldReader("talk")
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
+        try:
+            if not sections and not line.startswith("<!--") and reader.feed(raw, n):
+                continue
+        except ytcopy.CopyError as exc:
+            raise ExplainerError(str(exc)) from exc
         if not line or line.startswith("<!--") or line.startswith("# "):
             last = None if not line else last
             continue
@@ -436,6 +444,13 @@ def parse_talk(text: str) -> Talk:
             continue
         if not sections:
             raise ExplainerError(f"talk line {n}: text before the first '## ' section")
+        if m := re.match(r"^Short\s*:\s*(.+)$", line):
+            try:
+                sections[-1].short = ytcopy.parse_short(m.group(1), f"talk line {n}")
+            except ytcopy.CopyError as exc:
+                raise ExplainerError(str(exc)) from exc
+            last = None
+            continue
         if m := _DIRECTIVE.match(line):
             kind = m.group(1).lower()
             if kind not in (*PANELS, "card", "still"):
@@ -458,7 +473,14 @@ def parse_talk(text: str) -> Talk:
     empty = [s.heading for s in sections if not s.lines]
     if not sections or empty:
         raise ExplainerError(f"the talk needs sections with lines (empty: {', '.join(empty) or 'no sections'})")
-    talk = Talk(title=title, job=job, sections=sections, lang=lang, host=host, still=still)
+    if reader.shorts:
+        raise ExplainerError("a talk names a Short inside its section ('Short: title | line | Vietnamese line' "
+                             "under the '## ' heading), not in the header")
+    try:
+        copy = reader.block()
+    except ytcopy.CopyError as exc:
+        raise ExplainerError(str(exc)) from exc
+    talk = Talk(title=title, job=job, sections=sections, lang=lang, host=host, still=still, copy=copy)
     lines = [ln for s in sections for ln in s.lines]
     if talk.narrated:
         if other := next((ln for ln in lines if ln.who != HOST), None):
@@ -703,6 +725,8 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                     scene = {"id": sid, "speaker": line.who, **{k3: v for k3, v in scene.items() if k3 != "id"}}
                 if chapter_pending:
                     scene["chapter"] = {lang: section.heading}
+                    if section.short:
+                        scene.update(short_scene_fields(section.short, lang))
                     chapter_pending = False
                 if c := source_numbers(sentence, sid, index):
                     claims.append(c)
@@ -772,7 +796,61 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
     return Built(doc=doc, claims=claims, file_claims=file_claims, media=media)
 
 
+def short_scene_fields(short: dict[str, str], lang: str) -> dict[str, Any]:
+    """``short_title``, ``short_line`` and ``short_vi`` of the scene that starts a chapter, from a ``Short:`` line."""
+    out: dict[str, Any] = {"short_title": {lang: short["title"]}}
+    if short.get("line"):
+        out["short_line"] = {lang: short["line"]}
+    if short.get("vi"):
+        out["short_vi"] = short["vi"]
+    return out
+
+
 # --- the job source folder -------------------------------------------------------------------------------------------
+
+
+def source_copy(source: Source) -> dict[str, Any]:
+    """Copy fields of the source itself: a study lesson's header lines (before its first '## '), or the credit of
+    study notes (``credit``, ``licence``, ``link`` of the front matter)."""
+    if source.kind == "lesson":
+        text = source.texts[source.path.name]
+        head = text.split("\n## ", 1)[0].splitlines()
+        reader = ytcopy.read_header(head, source.path.name)
+        reader.fields.pop("sources", None)  # the Sources:, Slides: and Readings: lines are read whole below
+        return reader.block()
+    if source.kind == "notes":
+        meta = source.meta
+        credit = "; ".join(meta[k] for k in ("credit", "licence", "link") if meta.get(k))
+        return {"credits": [credit]} if credit else {}
+    return {}
+
+
+def video_copy(source: Source, talk: Talk, talk_path: Path | None = None) -> dict[str, Any]:
+    """The ``youtube`` block of scenes.json: the talk's fields over the source's, then the links and sources the
+    builder knows (the blog note, the merged work, the samples folder, a study lesson's Sources lines)."""
+    links = []
+    if source.kind == "post":
+        links.append(f"Blog note: {source.url}")
+        # a merged-work ref is linked only when its repository is public in the workspace manifest
+        visibility = ytcopy.repo_visibility(source.folder)
+        refs = [w for w in source.work if w.get("ref", "").startswith("http")
+                and visibility.get(w.get("repo", "")) == "public"]
+        for entry in refs:
+            label = "The merged work" if len(refs) == 1 else f"The merged work ({entry['id']})"
+            links.append(f"{label}: {entry['ref']}")
+    label = "Lesson notes and fact check" if source.kind == "lesson" else "Script, sources and fact check"
+    if talk_path is not None and (here := ytcopy.samples_link(talk_path, label)):
+        links.append(here)
+    sources: list[str] = []
+    if source.kind == "lesson":
+        sources = ytcopy.lesson_sources(source.texts[source.path.name])
+    elif source.kind == "post":
+        sources = [f"{ytcopy._label_from_url(u)}: {u}" for u in re.findall(r"https?://[^\s,\]\"']+",
+                                                                           source.meta.get("sources", ""))]
+    try:
+        return ytcopy.with_defaults(ytcopy.merge(source_copy(source), talk.copy), links=links, sources=sources)
+    except ytcopy.CopyError as exc:
+        raise ExplainerError(str(exc)) from exc
 
 
 def notes_playlist(source: Source) -> tuple[str, str, str] | None:
@@ -880,7 +958,7 @@ def write_source(source_path: str | Path, talk_path: str | Path, out: Path, libr
         (out / "media").mkdir(exist_ok=True)
         for path in built.media:
             shutil.copy2(path, out / "media" / path.name)
-    _write_json(out / "scenes.json", built.doc)
+    _write_json(out / "scenes.json", ytcopy_doc(built.doc, video_copy(source, talk, Path(talk_path))))
     _write_json(out / "topic.json", topic_file(job, source, shorts, talk))
     _write_json(out / "voices.json", explainer_voices(source.kind, source, talk.narrated))
     (out / "script.md").write_text(script_markdown(built.doc, talk.lang), encoding="utf-8")
@@ -896,6 +974,17 @@ def write_source(source_path: str | Path, talk_path: str | Path, out: Path, libr
 
 def _write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def ytcopy_doc(doc: dict[str, Any], copy: dict[str, Any]) -> dict[str, Any]:
+    """``doc`` with the ``youtube`` block right after its title (left out when there are no fields)."""
+    out: dict[str, Any] = {}
+    for key, value in doc.items():
+        if key != "youtube":
+            out[key] = value
+        if key == "title" and copy:
+            out["youtube"] = copy
+    return out
 
 
 # --- a draft talk --------------------------------------------------------------------------------------------------
@@ -974,9 +1063,10 @@ def description_intro(source: Source, lang: str = "en", narrated: bool = False) 
 
 
 def write_description(source: Source, job: Path, name: str) -> tuple[Path, Path]:
-    """After a render: ``<name>.en.intro.txt`` (top text for stage-upload) and ``<name>.en.description.txt`` (with
-    the chapter timestamps)."""
-    from .publish import chapters, describe
+    """After a render: ``<name>.<lang>.description.txt``, a preview of the description stage-upload builds from the
+    ``youtube`` block of the job's scenes.json (the channel template), and ``<name>.<lang>.intro.txt``, the older
+    generic top text (only for ``stage-upload --description-file``)."""
+    from .publish import chapters, video_description
 
     doc = json.loads((job / "scenes.json").read_text(encoding="utf-8"))
     lang = doc["languages"][0]
@@ -988,5 +1078,5 @@ def write_description(source: Source, job: Path, name: str) -> tuple[Path, Path]
     intro = job / f"{name}.{lang}.intro.txt"
     intro.write_text(text + "\n", encoding="utf-8")
     desc = job / f"{name}.{lang}.description.txt"
-    desc.write_text(describe(text, marks) + "\n", encoding="utf-8")
+    desc.write_text(video_description(doc, lang, marks) + "\n", encoding="utf-8")
     return intro, desc

@@ -330,6 +330,50 @@ class SourceAndOutputTests(unittest.TestCase):
         self.assertIn("widget.\nmón đồ nhỏ", text)
 
 
+HEADER = """Hook: I shipped a widget at Acme in 3 days. This lesson practises telling that story in English.
+Bullets: 1 word with an example | A short story to shadow
+SummaryVI: Bài học tiếng Anh về một món đồ nhỏ của Acme.
+Links:
+- Blog note: https://acme.example/notes/widget/
+Short words: One word: widget | The word of the lesson, said twice. | Một từ: widget.
+"""
+
+
+class CopyTests(unittest.TestCase):
+    """The YouTube copy fields in the lesson header (before ### (a))."""
+
+    def lesson_with(self, header: str) -> L.Lesson:
+        head, rest = LESSON.split("\n", 1)
+        return L.parse_lesson(f"{head}\n\n{header}{rest}")
+
+    def test_header_fields_and_a_short_per_part(self) -> None:
+        lesson = self.lesson_with(HEADER)
+        self.assertEqual(lesson.copy["bullets"], ["1 word with an example", "A short story to shadow"])
+        self.assertEqual(lesson.shorts["words"]["title"], "One word: widget")
+        doc = L.with_copy(L.build_scenes(lesson), lesson, None)
+        self.assertEqual(doc["youtube"]["hook"], "I shipped a widget at Acme in 3 days. This lesson practises "
+                                                 "telling that story in English.")
+        words = next(s for s in doc["scenes"] if (s.get("chapter") or {}).get("en") == "Words")
+        self.assertEqual((words["short_title"], words["short_vi"]), ({"en": "One word: widget"}, "Một từ: widget."))
+        from_dict(doc, Path("."), check_files=False)
+        self.assertEqual(narration_hash(doc), narration_hash(build()[1]))  # the copy never changes the narration
+
+    def test_a_short_names_a_known_part(self) -> None:
+        with self.assertRaisesRegex(L.LessonError, "one of intro, words"):
+            self.lesson_with("Short wordz: a title\n")
+        with self.assertRaisesRegex(L.LessonError, "name the part"):
+            self.lesson_with("Short: a title\n")
+
+    def test_the_description_preview_follows_the_template(self) -> None:
+        lesson = self.lesson_with(HEADER)
+        doc = L.with_copy(L.build_scenes(lesson), lesson, None)
+        timeline = SourceAndOutputTests.fake_timeline(None, doc)
+        text = L.description(lesson, doc, timeline)
+        self.assertTrue(text.startswith("I shipped a widget at Acme in 3 days."))
+        self.assertIn("\n\nTiếng Việt\nBài học tiếng Anh", text)
+        self.assertIn("Credits\n- Voice model: Kokoro-82M (Apache-2.0) for both characters.", text)
+
+
 class PilotLessonTests(unittest.TestCase):
     """The committed pilot lesson parses and builds (its own content, read-only)."""
 
