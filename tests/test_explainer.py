@@ -11,12 +11,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from motion_studio import explainer as E  # noqa: E402
+from motion_studio import explainer as E, ytcopy  # noqa: E402
 from motion_studio.gate import Limits, check_factcheck, narration_hash  # noqa: E402
 from motion_studio.pipeline import load_topic  # noqa: E402
 from motion_studio.render import count_video_frames, ffmpeg_available  # noqa: E402
@@ -437,7 +438,21 @@ class CopyTests(Fixture):
         self.assertEqual(narration_hash(doc), narration_hash(self.build(COPY_TALK.replace("Short:", "<!-- x -->"))
                                                              .doc))  # the copy never changes the narration
 
+    def repos(self, visibility: str) -> None:
+        manifest = self.base / "repos.yaml"
+        manifest.write_text(f"repos:\n  - {{ name: example, path: x, visibility: {visibility} }}\n", encoding="utf-8")
+        env = mock.patch.dict(os.environ, {ytcopy.REPOS_ENV: str(manifest)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_merged_work_of_a_private_repo_is_never_linked(self) -> None:
+        self.repos("private")
+        copy = E.video_copy(self.source, E.parse_talk(COPY_TALK))
+        self.assertEqual(copy["links"], ["Blog note: https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/"
+                                         "2026-11-30-example/"])
+
     def test_write_source_puts_the_block_after_the_title_with_the_known_links(self) -> None:
+        self.repos("public")
         talk = self.base / "example.talk.md"
         talk.write_text(COPY_TALK, encoding="utf-8")
         written = E.write_source(self.folder, talk, self.base / "out", library=self.lib.folder)

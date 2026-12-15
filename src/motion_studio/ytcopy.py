@@ -180,6 +180,37 @@ def samples_link(path: Path, label: str) -> str | None:
     return f"{label}: {SAMPLES_URL}{rel}" if rel else None
 
 
+REPOS_ENV = "MOTION_STUDIO_REPOS"  # a repos.yaml to read instead of the workspace's
+_REPO_LINE = re.compile(r"name:\s*([^\s,}]+).*?visibility:\s*([a-z]+)")
+
+
+def repo_visibility(*starts: Path) -> dict[str, str]:
+    """``{repo name: visibility}`` from the workspace manifest: ``$MOTION_STUDIO_REPOS``, else the first
+    ``repos.yaml`` above one of ``starts`` (and above this checkout), with its private overlay
+    ``private/ops/repos.private.yaml`` over it when present. Empty when none is found: then no repo counts as public."""
+    import os
+
+    found: list[Path] = []
+    if os.environ.get(REPOS_ENV):
+        found.append(Path(os.environ[REPOS_ENV]))
+    else:
+        for start in [*starts, Path(__file__).resolve()]:
+            folder = Path(start).resolve()
+            root = next((f for f in [folder, *folder.parents] if (f / "repos.yaml").is_file()), None)
+            if root is not None:
+                found += [root / "repos.yaml", root / "private" / "ops" / "repos.private.yaml"]
+                break
+    out: dict[str, str] = {}
+    for path in found:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for m in _REPO_LINE.finditer(text):
+            out[m.group(1).strip("'\"")] = m.group(2)
+    return out
+
+
 def _label_from_url(url: str) -> str:
     tail = [p for p in url.split("?")[0].rstrip("/").split("/") if p][-1]
     name = re.sub(r"\.(html?|pdf|md)$", "", tail)
@@ -261,12 +292,20 @@ def voices_used(doc: dict[str, Any], lang: str) -> list[tuple[str, str]]:
     return out
 
 
+def model_name(engine: str, voice: str = "") -> str:
+    """The credit name of one voice: a clone (engine ``clone-en`` or ``clone``, or a voice named ``clone...``) says
+    "cloned from my own voice"."""
+    name = VOICE_MODELS.get(engine, engine)
+    if voice.startswith("clone") and "cloned" not in name:
+        name += ", cloned from my own voice"
+    return name
+
+
 def voice_credit(voices: list[tuple[str, str]]) -> str | None:
     """The ``Voice model`` credit line of the voices a video uses, or None when there are none."""
-    engines = list(dict.fromkeys(e for e, _ in voices))
-    if not engines:
+    names = list(dict.fromkeys(model_name(e, v) for e, v in voices))
+    if not names:
         return None
-    names = [VOICE_MODELS.get(e, e) for e in engines]
     if len(names) == 1:
         many = len({v for _, v in voices})
         who = " for both characters" if many == 2 else (" for every character" if many > 2 else "")
@@ -360,6 +399,15 @@ def short_fields(doc: dict[str, Any], timeline: dict[str, Any] | None, lang: str
             out["vi"] = scene["short_vi"]
         return out
 
+    here, chapter_scene = clip_scenes(doc, timeline, lang, clip, reach_s)
+    return fields(here) or fields(chapter_scene)
+
+
+def clip_scenes(doc: dict[str, Any], timeline: dict[str, Any] | None, lang: str, clip: dict[str, Any],
+                reach_s: float = 0.5) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """``(the scene a clip starts in, the scene that starts its chapter)``; from ``start_s`` and the timeline, else
+    (an older report) the first scene of the chapter the report names, for both."""
+    scenes = doc.get("scenes", [])
     start = clip.get("start_s")
     if timeline and isinstance(start, (int, float)) and len(timeline.get("scenes", [])) == len(scenes):
         here = chapter_scene = None
@@ -369,6 +417,35 @@ def short_fields(doc: dict[str, Any], timeline: dict[str, Any] | None, lang: str
             here = scene
             if lang in (scene.get("chapter") or {}):
                 chapter_scene = scene
-        return fields(here) or fields(chapter_scene)
+        return here, chapter_scene
     name = clip.get("chapter")
-    return fields(next((s for s in scenes if (s.get("chapter") or {}).get(lang) == name), None)) if name else {}
+    scene = next((s for s in scenes if (s.get("chapter") or {}).get(lang) == name), None) if name else None
+    return scene, scene
+
+
+GENERIC_TITLES = ("intro", "introduction", "recap", "outro", "summary", "welcome")
+MAX_SHORT_TITLE = 70  # characters, with " #Shorts" (the template)
+
+
+def is_generic(title: str) -> bool:
+    """A chapter name that says nothing about a clip ("Intro", "Recap" ...): never a Short's title."""
+    return title.strip().strip(".:!").lower() in GENERIC_TITLES
+
+
+def first_words(text: str, limit: int = 60) -> str:
+    """``text`` cut at a word boundary to at most ``limit`` characters, without a trailing stop."""
+    text = " ".join(text.split()).rstrip(".!?…")
+    if len(text) <= limit:
+        return text
+    cut = text[:limit + 1].rsplit(" ", 1)[0].rstrip(",;:")
+    return cut or text[:limit]
+
+
+def first_sentence(pieces: Iterable[str]) -> str:
+    """Subtitle pieces joined up to the first sentence end (a cue is often only a few words)."""
+    out: list[str] = []
+    for piece in pieces:
+        out.append(" ".join(piece.split()))
+        if re.search(r"[.!?…][\"'”’)\]]*$", out[-1]):
+            break
+    return " ".join(p for p in out if p)

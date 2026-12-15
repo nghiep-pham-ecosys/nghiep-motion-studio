@@ -45,7 +45,9 @@ change in the same pull request that drops its AI note.
    the render. Missing bullets fall back to the chapter names (a NOTE). It refuses, before any upload, a description
    without the hook, the Vietnamese block or the Links/Sources block, and a Short without its title or Vietnamese
    line; `--allow-thin-description` accepts it (the title stands in for the hook, the chapter name for the Short
-   title). `--description-file` replaces the long description (the chapters follow it). The Shorts' "Full video"
+   title, but never "Intro" or "Recap": then the first words of the clip's first scene). A Short without
+   `short_line` takes the narration of its first scene, else its subtitles up to the first sentence end (a NOTE).
+   A merged-work link appears only when its repo is public in the workspace `repos.yaml`. `--description-file` replaces the long description (the chapters follow it). The Shorts' "Full video"
    line has the long video's link when its id is known (`--video-id`, or `upload.json` of the job).
 
 ## Layout shared by all long videos
@@ -92,9 +94,9 @@ Leave out "Sources" when there are none.
 | bullets | 3-5 lines, each one thing the video shows, numbers kept | `Bullets:`; else the chapter names (a NOTE) |
 | vi_paragraph | 2-4 Vietnamese sentences, same voice, same numbers (decimal comma) | `SummaryVI:` in the talk or lesson file, or `summary_vi` in a topic file; required |
 | chapters | first at 0:00, at least 3, each at least 10 s | built today: `publish.chapters()` from the render timeline and the `chapter` fields of `scenes.json` |
-| links | public URLs only: the blog note, the merged work, the script and fact check folder on GitHub | post note: `site_url` + `/notes/{post folder}/` (lab-to-prod `publish/config.yaml`); merged work: `ref` of each `work:` id in lab-to-prod `content/work.yaml` (a private repo is named, never linked); scripts: `https://github.com/nghiep-pham-ecosys/nghiep-motion-studio/tree/main/samples/{folder}` |
+| links | public URLs only: the blog note, the merged work, the script and fact check folder on GitHub | post note: `site_url` + `/notes/{post folder}/` (lab-to-prod `publish/config.yaml`); merged work: `ref` of each `work:` id in lab-to-prod `content/work.yaml`, linked only when its repo is public in the workspace `repos.yaml` (a private repo is never linked); scripts: `https://github.com/nghiep-pham-ecosys/nghiep-motion-studio/tree/main/samples/{folder}` |
 | sources | papers, docs or slides the video relies on | the post's `sources:` front matter; the `Sources:` / `Slides:` / `Readings:` lines of a study lesson |
-| credit lines | the open models behind the voices, and any licence the content inherits | voice engines from the job's cast (`voices.json`, topic file `cast`): `kokoro` = "Kokoro-82M (Apache-2.0)", `clone-en` = "Chatterbox (MIT), cloned from my own voice", `vieneu` / `clone` = "VieNeu-TTS (Apache-2.0)"; d2l: the notes' `credit`, `licence`, `link` front matter |
+| credit lines | the open models behind the voices, and any licence the content inherits | the voices that read the scenes (`ytcopy.VOICE_MODELS`): `kokoro` = "Kokoro-82M (Apache-2.0)", `clone-en` = "Chatterbox (MIT), cloned from my own voice", `vieneu` = "VieNeu-TTS (Apache-2.0)", `clone` (or any voice named `clone...`) = "VieNeu-TTS (Apache-2.0), cloned from my own voice"; d2l: the notes' `credit`, `licence`, `link` front matter |
 | playlist | the title of the playlist block in the manifest | `choose_playlist()`: `--playlist`, else the topic preset, else `playlists.by_language` |
 
 Never put in a description: personal data, employer or client names, names of paid classes, claude.ai links, links
@@ -244,8 +246,8 @@ Tiếng Việt: {one Vietnamese line}
 ```
 
 Title: `{clip title} #Shorts`, at most 70 characters, saying what the clip shows (not "Intro" or "Recap").
-Source fields: `short_title` (a `Short:` line, see "How the pipeline fills it"), `short_line` or else the clip's
-first SRT cue for the line, `short_vi`, and the long video's id from the upload result (known only after the long
+Source fields: `short_title` (a `Short:` line, see "How the pipeline fills it"), `short_line` or else the
+narration of the clip's first scene for the line, `short_vi`, and the long video's id from the upload result (known only after the long
 video is uploaded, so the Shorts of a batch are written after the batch's long video id exists, or the line names the
 video by title only).
 

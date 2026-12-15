@@ -384,12 +384,74 @@ class PublishTest(unittest.TestCase):
         one, two = items[1]["description"].split("\n"), items[2]["description"].split("\n")
         self.assertEqual(one, ["BM25 put the right chunk 14th.", "Full video: RAG explained",
                                f"Playlist: {EN_PLAYLIST}", "Tiếng Việt: Vì sao BM25 bỏ sót đoạn đúng."])
-        self.assertEqual(two[0], "First cue of clip 2.")  # no short_line: the clip's first subtitle
+        self.assertEqual(two[0], "About How it works.")  # no short_line: the narration of the clip's first scene
         self.assertFalse(any(i["title"] in ("Intro #Shorts", "Recap #Shorts") for i in items))
         with_id = self.items(shorts=True, video_id="abcDEF12345")
         self.assertEqual(with_id[1]["description"].split("\n")[1], "Full video: RAG explained https://youtu.be/abcDEF12345")
         with self.assertRaisesRegex(PublishError, "not a YouTube video id"):
             self.items(shorts=True, video_id="bad id")
+
+    def test_without_a_scene_the_line_is_the_first_subtitle_sentence_not_one_chunk(self):
+        self.make_shorts()
+        report = self.job / "shorts" / "demo.en.shorts.json"
+        data = json.loads(report.read_text())
+        data["clips"][1] = {**data["clips"][1], "chapter": None}
+        del data["clips"][1]["start_s"]  # an older report: no start time, no chapter
+        report.write_text(json.dumps(data))
+        (self.job / "shorts" / "demo-2.en.srt").write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\nHello, and welcome to\n\n"
+            "2\n00:00:01,000 --> 00:00:02,000\nthe second part.\n\n"
+            "3\n00:00:02,000 --> 00:00:03,000\nNot this one.\n")
+        notes = []
+        items = self.items(shorts=True, allow_thin_description=True, notes=notes)
+        self.assertEqual(items[2]["description"].split("\n")[0], "Hello, and welcome to the second part.")
+        self.assertTrue(any("first subtitle sentence" in n for n in notes), notes)
+
+    def test_a_short_is_never_titled_intro_or_recap(self):
+        doc = scenes_doc()
+        doc["scenes"][0]["chapter"] = {"en": "Intro"}
+        doc["scenes"][0]["narration"] = {"en": "Hello, and welcome to a short look at how BM25 ranks chunks of text."}
+        self.scenes.write_text(json.dumps(doc))
+        self.make_shorts()
+        report = self.job / "shorts" / "demo.en.shorts.json"
+        data = json.loads(report.read_text())
+        data["clips"][0].update(chapter="Intro", start_s=0.0)
+        report.write_text(json.dumps(data))
+        notes = []
+        items = self.items(shorts=True, allow_thin_description=True, notes=notes)
+        self.assertEqual(items[1]["title"], "Hello, and welcome to a short look at how BM25 ranks chunks #Shorts")
+        self.assertTrue(all(not i["title"].startswith(("Intro", "Recap")) for i in items))
+        doc["scenes"][2]["short_title"] = {"en": "A very long Short title that goes well past the seventy characters"}
+        self.scenes.write_text(json.dumps(doc))
+        notes = []
+        self.items(shorts=True, allow_thin_description=True, notes=notes)
+        self.assertTrue(any("characters; the template keeps it to 70" in n for n in notes), notes)
+
+    def test_a_thin_short_with_a_description_file_names_the_short_fix(self):
+        doc = scenes_doc(copy=False)
+        self.scenes.write_text(json.dumps(doc))
+        self.make_shorts()
+        with self.assertRaises(PublishError) as caught:
+            self.items(text="My own words.", shorts=True)
+        message = str(caught.exception)
+        self.assertIn("Name each Short under the '## ' heading", message)
+        self.assertNotIn("give --description-file", message)
+        self.assertNotIn("the hook", message)  # the file replaces the long description
+        items = self.items(text="My own words.", shorts=True, allow_thin_description=True)
+        self.assertTrue(items[0]["description"].startswith("My own words.\n\nChapters"))
+        self.assertEqual(items[1]["description"].split("\n")[1], "Full video: RAG explained")
+
+    def test_vietnamese_text_counts_in_bytes(self):
+        doc = scenes_doc()
+        line = "Ghi chú ôn tập: bảo vệ biên, tường lửa ứng dụng, chặn tấn công từ chối dịch vụ. " * 7
+        doc["youtube"]["bullets"] = [line[:520]] * 8
+        self.scenes.write_text(json.dumps(doc))
+        with self.assertRaises(PublishError) as caught:
+            self.items()
+        self.assertIn("at most 5000 bytes", str(caught.exception))
+        built = publish.video_description(doc, "en", None)
+        self.assertLess(len(built), 5000)  # under the limit in characters, over it in bytes
+        self.assertGreater(len(built.encode("utf-8")), 5000)
 
     def test_the_full_video_id_comes_from_the_upload_record(self):
         self.make_shorts()

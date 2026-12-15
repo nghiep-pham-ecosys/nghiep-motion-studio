@@ -245,11 +245,11 @@ def full_video_id(job: Path, video: Path) -> str | None:
     return None
 
 
-def first_cue(srt: Path) -> str:
+def first_sentence(srt: Path) -> str:
+    """The clip's subtitle cues joined up to the first sentence end (one cue is often only a few words)."""
     from .subtitles import parse_srt
 
-    cues = parse_srt(srt.read_text(encoding="utf-8"))
-    return " ".join(cues[0].text.split()) if cues else ""
+    return ytcopy.first_sentence(c.text for c in parse_srt(srt.read_text(encoding="utf-8")))
 
 
 def check_text(title: str, description: str, tags: list[str], what: str) -> None:
@@ -379,9 +379,12 @@ def video_parts(video: Path) -> tuple[str, str]:
 def short_items(job: Path, stem: str, lang: str, title: str, tags: list[str], when: _dt.datetime,
                 every_days: float, doc: dict[str, Any] | None = None, timeline: dict[str, Any] | None = None,
                 playlist: str | None = None, video_id: str | None = None,
-                thin: list[str] | None = None) -> tuple[list[dict[str, Any]], list[Path]]:
+                thin: list[str] | None = None,
+                notes: list[str] | None = None) -> tuple[list[dict[str, Any]], list[Path]]:
     """One manifest item per clip of the Shorts report, in the Short layout. What a clip lacks (its title, its
-    Vietnamese line) is added to ``thin``."""
+    Vietnamese line) is added to ``thin``, what fell back to a default to ``notes``. A Short is never titled by a
+    chapter name such as "Intro" or "Recap": the start of its first scene's narration stands in."""
+    notes = notes if notes is not None else []
     report = job / workdir.SHORTS_DIR / f"{stem}.{lang}.shorts.json"
     try:
         data = json.loads(report.read_text(encoding="utf-8"))
@@ -398,15 +401,26 @@ def short_items(job: Path, stem: str, lang: str, title: str, tags: list[str], wh
         if mp4.stat().st_mtime < (job / f"{stem}.{lang}.mp4").stat().st_mtime:
             raise PublishError(f"{rel} is older than the video: cut the Shorts again")
         own = ytcopy.short_fields(doc or {}, timeline, lang, clip)
-        head = (own.get("title") or clip.get("chapter") or title).strip()
+        here, _ = ytcopy.clip_scenes(doc or {}, timeline, lang, clip)
+        spoken = str(((here or {}).get("narration") or {}).get(lang, "")).strip()
+        head = (own.get("title") or clip.get("chapter") or "").strip()
+        if not head or ytcopy.is_generic(head):
+            head = ytcopy.first_words(spoken) if spoken and not ytcopy.is_generic(spoken) else title
         short_title = f"{head[: MAX_TITLE - len(' #Shorts')]} #Shorts"
+        if len(short_title) > ytcopy.MAX_SHORT_TITLE:
+            notes.append(f"Short {rel}: the title {short_title!r} is {len(short_title)} characters; the template "
+                         f"keeps it to {ytcopy.MAX_SHORT_TITLE}")
         if thin is not None:
             lacks = [what for what, ok in (("a title (Short: title | ...)", own.get("title")),
                                            ("a Vietnamese line (Short: ... | ... | line)", own.get("vi"))) if not ok]
             if lacks:
                 thin.append(f"Short {rel}: {' and '.join(lacks)}")
-        desc = ytcopy.short_description(own.get("line") or first_cue(srt) or head, title, video_id, playlist,
-                                        own.get("vi"))
+        line = own.get("line")
+        if not line:
+            line = spoken or first_sentence(srt) or head
+            notes.append(f"Short {rel}: no short_line; the description's first line is "
+                         f"{'its first scene' if spoken else 'its first subtitle sentence'}: {line!r}")
+        desc = ytcopy.short_description(line, title, video_id, playlist, own.get("vi"))
         check_text(short_title, desc, tags, rel)
         items.append({"key": mp4.name[: -len(".mp4")], "kind": "short", "path": rel, "video": mp4.name,
                       "captions": srt.name, "title": short_title, "description": desc, "tags": tags,
@@ -468,15 +482,20 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
     files = [_asset(job / video.name), srt]
     if shorts:
         more, more_files = short_items(job, job_name, lang, title, tags, when, shorts_every_days, scenes.doc,
-                                       timeline, playlist_title, video_id or full_video_id(job, video), thin)
+                                       timeline, playlist_title, video_id or full_video_id(job, video), thin, notes)
         items += more
         files += more_files
     if thin:
         if not allow_thin_description:
+            shorts_only = all(what.startswith("Short ") for what in thin)
+            fix = ("Name each Short under the '## ' heading of its chapter in the talk file ('Short: title | one "
+                   "sentence | Vietnamese line'; in an English lesson 'Short <part>: ...' in the header)"
+                   if shorts_only else
+                   "Add the fields to the talk or lesson file (Hook:, SummaryVI:, Links:, Sources:, Short:)")
+            other = "" if text is not None or shorts_only else ", give --description-file"
             raise PublishError("refused, nothing staged: the description lacks " + "; ".join(thin)
-                               + ". Add the fields to the talk or lesson file (Hook:, SummaryVI:, Links:, Sources:, "
-                               "Short:; docs/youtube-description-template.md) and build again, give "
-                               "--description-file, or pass --allow-thin-description")
+                               + f". {fix} and build again (docs/youtube-description-template.md){other}, or pass "
+                               "--allow-thin-description")
         notes += [f"thin description accepted: {what}" for what in thin]
     if block_pl:
         for item in items:  # the Shorts go to the same playlist as their video

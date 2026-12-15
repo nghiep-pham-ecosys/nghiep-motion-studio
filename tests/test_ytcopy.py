@@ -106,6 +106,25 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(Y.voice_credit(Y.voices_used(doc, "en")),
                          "Voice model: Chatterbox (MIT), cloned from my own voice.")
         self.assertIsNone(Y.voice_credit([]))
+        self.assertEqual(Y.voice_credit([("vieneu", "clone")]),
+                         "Voice model: VieNeu-TTS (Apache-2.0), cloned from my own voice.")
+        self.assertEqual(Y.voice_credit([("clone", "clone")]), Y.voice_credit([("vieneu", "clone")]))
+        self.assertEqual(Y.voice_credit([("vieneu", "Ly")]), "Voice model: VieNeu-TTS (Apache-2.0).")
+
+    def test_repo_visibility_reads_the_manifest_and_its_overlay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "repos.yaml").write_text("repos:\n  - { name: acme-app, path: a, visibility: public }\n"
+                                             "  - { name: acme-notes, path: b, visibility: private }\n")
+            (root / "private" / "ops").mkdir(parents=True)
+            (root / "private" / "ops" / "repos.private.yaml").write_text(
+                "repos:\n  - { name: acme-secret, path: c, visibility: private }\n")
+            from unittest import mock
+            with mock.patch.dict("os.environ", {}, clear=False):
+                import os
+                os.environ.pop(Y.REPOS_ENV, None)
+                got = Y.repo_visibility(root / "deep" / "folder")
+            self.assertEqual(got, {"acme-app": "public", "acme-notes": "private", "acme-secret": "private"})
 
 
 class LayoutTests(unittest.TestCase):

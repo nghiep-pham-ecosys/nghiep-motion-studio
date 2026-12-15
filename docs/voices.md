@@ -92,7 +92,8 @@ Checked on **2026-11-25** against the primary sources.
 - Disclosure: videos that use the English clone have YouTube's altered or synthetic content setting on
   (`synthetic_media: true`); the description has no AI paragraph (decided 2026-12-11). Its "Credits" line names
   the model: "Voice model: Chatterbox (MIT), cloned from my own voice." (`stage-upload` writes it from the voices
-  that read the scenes; Kokoro is "Kokoro-82M (Apache-2.0)", VieNeu "VieNeu-TTS (Apache-2.0)"). The card's only use term
+  that read the scenes; Kokoro is "Kokoro-82M (Apache-2.0)", VieNeu "VieNeu-TTS (Apache-2.0)", and
+  the VieNeu clone "VieNeu-TTS (Apache-2.0), cloned from my own voice"). The card's only use term
   is "Don't use this model to do bad things": clone only your own voice.
 - Status: the README marks Chatterbox as retired research (no updates or support). The pinned versions keep working;
   nothing is fetched at run time once the weights are cached.

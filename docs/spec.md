@@ -911,12 +911,15 @@ token. Three steps:
    and inside the loudness targets, newer than the video) is an item too:
    title `<short_title> #Shorts` (the `short_title` of the scene the clip
    starts in, else of the scene that starts its chapter), the Short layout
-   (one sentence: `short_line`, else the clip's first cue; "Full video:" with
+   (one sentence: `short_line`, else the narration of the clip's first
+   scene, else its subtitles up to the first sentence end, with a NOTE; "Full video:" with
    the long video's link when `--video-id` or the job's `upload.json` knows
    it; the playlist; "Tiếng Việt:" `short_vi`), its own SRT, public
    `--shorts-every-days` (1) x n days after the video. A clip without its
    `short_title` or `short_vi` is refused unless `--allow-thin-description`
-   (the chapter name stands in for the title).
+   (the chapter name stands in for the title, but never a bare "Intro" or
+   "Recap": then the first words of the clip's first scene). A title over 70
+   characters with " #Shorts" gets a NOTE.
    Every item (the video and its Shorts) carries the same `playlist` block
    `{title, description, privacy}`: `--playlist <title>` (a preset's title
    keeps that preset's description), else the `playlist` preset named by the

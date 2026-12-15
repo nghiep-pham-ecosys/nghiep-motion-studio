@@ -831,7 +831,10 @@ def video_copy(source: Source, talk: Talk, talk_path: Path | None = None) -> dic
     links = []
     if source.kind == "post":
         links.append(f"Blog note: {source.url}")
-        refs = [w for w in source.work if w.get("ref", "").startswith("http")]
+        # a merged-work ref is linked only when its repository is public in the workspace manifest
+        visibility = ytcopy.repo_visibility(source.folder)
+        refs = [w for w in source.work if w.get("ref", "").startswith("http")
+                and visibility.get(w.get("repo", "")) == "public"]
         for entry in refs:
             label = "The merged work" if len(refs) == 1 else f"The merged work ({entry['id']})"
             links.append(f"{label}: {entry['ref']}")
