@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-16
-Narration: 8b50ad9d9322
+Narration: b263602790b8
 
 Source: the lab-to-prod post 2026-12-16-ai-eng-p9 (https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/2026-12-16-ai-eng-p9/) and its merged work.
 Check each claim against its source, then tick it. The builder found every number below in the file and
@@ -27,7 +27,7 @@ New in the video and NOT in the post: the general description of an agent loop (
 Claude docs above), the walk through mock_turns.py, and the closing question "which path does this test never take?".
 Left out of the video: the thread lock of the same commit (8 worker threads in the work entry), a second idea.
 
-- [ ] The work behind the post: cfe-multistep-mock in claude-for-everyone-vi, merged 2026-11-18: the course's offline mock of the model API gains a multi-step mode that calls one pending tool per turn, so an agent loop runs without the API (and a lock for threads, not in the video) - source: https://github.com/nghiep-pham-ecosys/claude-for-everyone-vi/commit/81d3b15df05e690019f89056d681c0e581320009
+- [ ] The work behind the post: cfe-multistep-mock in claude-for-everyone-vi, merged 2026-11-18: the course's offline mock of the model API gains a multi-step mode that calls one pending tool per turn, so an agent loop runs without the API (and a lock for threads, not in the video); the video and its card say the mode "asks for" one pending tool per turn, because the mock requests a tool and the loop runs it - source: https://github.com/nghiep-pham-ecosys/claude-for-everyone-vi/commit/81d3b15df05e690019f89056d681c0e581320009
 - [ ] Code card: mock_turns.py lines 18-25 (the mock), shown unchanged - source: mock_turns.py:18
 - [ ] Code card: mock_turns.py lines 28-36 (a loop that works), shown unchanged - source: mock_turns.py:28
 - [ ] Code card: mock_turns.py lines 39-44 (a loop with a bug), shown unchanged - source: mock_turns.py:39
@@ -38,7 +38,7 @@ Left out of the video: the thread lock of the same commit (8 worker threads in t
 - [ ] "It is part 9 of my AI Engineering notes." - source: post.md:41 ("Part 9 of my AI Engineering notes.") and the front matter (part: 9)
 - [ ] The card: a toy example with two tools; all tools in turn one, 2 turns, the buggy loop passes; one pending tool per turn, 3 turns, the buggy loop is caught; headline "Make the mock need two rounds" - source: post.md front matter (card rows, headline and image_alt) and image.png
 - [ ] By hand, the agent loop: the model asks for a tool and does not run it; your code runs it and sends the result back; then the model asks again or answers - source: https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works ("The model can't run your code, so every tool call is a round trip: the model asks, you execute, you report back, the model continues"); this is the case of tools that your own code runs
-- [ ] By hand, every reply carries a stop reason; tool_use means run the tool and come back, end_turn means done - source: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons ("Every Messages API response includes a stop_reason field"; "tool_use: Claude is calling a tool"; "end_turn: Claude completed its response naturally"); the video names only these two of the values
+- [ ] By hand, every reply carries a stop reason; tool_use means run the tool and come back, end_turn means done (the card's label reads "source Claude docs: Stop reasons") - source: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons ("Every Messages API response includes a stop_reason field"; "tool_use: Claude is calling a tool"; "end_turn: Claude completed its response naturally"); the video names only these two of the values
 - [ ] By hand, a correct loop goes round while the stop reason is tool use - source: https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works ("while stop_reason == \"tool_use\", run the tools and continue the conversation")
 - [ ] By hand, the course repo is claude-for-everyone-vi; its exercises run offline against a mock of the model API, so no network and no paid call; the replies are predictable - source: post.md:26 ("runs its exercises offline, against a mock of the model API"), the W51 fact check (`CLAUDE_MOCK=1`, no network) and tests/test_claude_vi.py at 81d3b15 (the tests compare exact tool lists)
 - [ ] By default the mock asks for every tool at once and answers as soon as it sees tool results, so any agent loop finishes in 2 turns and never goes round a second time - source: post.md:24-26 ("The loop never runs a second round"; "Any agent loop finishes in 2 turns")

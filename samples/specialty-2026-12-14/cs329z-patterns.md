@@ -84,7 +84,7 @@ window, raise cost and latency, and make the agent worse. It groups the fixes in
 | **Write** | save context outside the window | a scratchpad (a file, or a field in the run state) for the plan; memories that last across sessions |
 | **Select** | pull only the relevant context back in | instruction files a coding agent always loads; memory search with embeddings; retrieval over tool descriptions |
 | **Compress** | keep only the tokens the task needs | summarize the trajectory; summarize heavy tool results; trim old messages by a rule |
-| **Isolate** | split the context | subagents with their own windows; a code sandbox that holds big objects; fields of a state object the model does not see |
+| **Isolate** | split the context | subagents with their own windows; a code sandbox that holds big objects; fields of a state object kept out of the model's view until they are needed |
 
 Some numbers the article quotes, each from another source:
 
@@ -92,7 +92,7 @@ Some numbers the article quotes, each from another source:
 - Claude Code ran an automatic compaction after 95 % of the context window was used (as the article described it in
   July 2025).
 - Retrieval over tool descriptions improved tool selection accuracy 3-fold in recent papers.
-- Multi-agent systems can use up to 15 times more tokens than chat, as reported by Anthropic.
+- Multi-agent systems use about 15 times more tokens than chats, as Anthropic reports for its research system.
 
 Each bucket has a cost. Memory selection can go wrong: the article's example is a chat assistant that put a user's
 location from its memory into an image he had asked for. Summaries can lose a specific event or decision. Subagents
@@ -153,8 +153,8 @@ system I have built or measured.
 ## Edge cases
 
 - "A framework will make my agent better." It can hide the prompts and responses; know the code under it.
-- "Split everything into subagents." Subagents isolate context, but they cost tokens (up to 15 times chat, in the
-  report the article cites) and need coordination.
+- "Split everything into subagents." Subagents isolate context, but they cost tokens (about 15 times the tokens of chat,
+  as Anthropic reports) and need coordination.
 - "Summaries are free." A summary is another model call, and it can drop the one decision you needed.
 - "Memory always helps." Selection can pull in a memory that does not belong in this task.
 - "Tests prove the agent's code is right." Tests verify function; a person still checks that it fits the wider

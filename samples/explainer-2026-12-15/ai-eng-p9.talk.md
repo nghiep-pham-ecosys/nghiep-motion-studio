@@ -32,7 +32,7 @@ Host: An AI agent works in turns.
 Host: The model asks for a tool. It does not run the tool itself.
 Host: Your code runs the tool, and sends the result back.
 Host: Then the model decides: ask again, or answer.
-[points stop_reason | tool_use: the model wants a tool | end_turn: the model is done | So the loop reads stop_reason after every reply | source mock_turns.py]
+[points stop_reason | tool_use: the model wants a tool | end_turn: the model is done | So the loop reads stop_reason after every reply | source Claude docs: Stop reasons]
 Host: How does your code know which one it is?
 Host: Every reply carries a stop reason.
 Host: Tool use means: run this tool, then come back to me.
@@ -127,10 +127,10 @@ Host: The course has real tests for this, not only the toy.
 Host: One test checks the default mode: 2 turns, both tools in one round.
 Host: Another checks multi-step mode: 3 turns, one tool per round.
 Host: So the old behaviour stays, and the new one is opt-in.
-[points The merged work | claude-for-everyone-vi, commit 81d3b15, merged 2026-11-18 | A mode that calls one pending tool per turn | So an agent loop runs without the API | source work.yaml (cfe-multistep-mock)]
+[points The merged work | claude-for-everyone-vi, commit 81d3b15, merged 2026-11-18 | A mode that asks for one pending tool per turn | So an agent loop runs without the API | source work.yaml (cfe-multistep-mock)]
 Host: This is the merged work behind the post.
 Host: It went in on the eighteenth of November.
-Host: The mock can call one pending tool per turn.
+Host: The mock can ask for one pending tool per turn.
 Host: So a full agent loop runs without the API.
 
 ## What the mock cannot tell you
