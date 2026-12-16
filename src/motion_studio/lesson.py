@@ -598,7 +598,7 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
     # 8. IELTS Speaking: she is the examiner, he the candidate
     b.part(7)
     b.say(HER, f"Now IELTS Speaking. I am the examiner, and {his_name} is the candidate. "
-               "This is a band 7 sample.", board=_board("IELTS Speaking · band 7", ("vi", lesson.speaking_notes)))
+               "This sample aims at band 7.", board=_board("IELTS Speaking · band 7", ("vi", lesson.speaking_notes)))
     b.say(HER, "Let's begin with Part 1.", board=_board("Part 1", *(("bullet", qa.question) for qa in lesson.part1)))
     for qa in lesson.part1:
         board = _board("Part 1", ("body", f"“{qa.question}”"))
