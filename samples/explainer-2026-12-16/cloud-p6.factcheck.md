@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-17
-Narration: dfdc56e11c92
+Narration: fb2fad35ed81
 
 Source: the lab-to-prod post 2026-12-17-cloud-p6 (https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/2026-12-17-cloud-p6/) and its merged work.
 Check each claim against its source, then tick it. The builder found every number below in the file and
@@ -56,7 +56,7 @@ Read these first:
 - [ ] By hand, "green alone is no proof that a test can go red" - source: post.md facebook section ("a test you have never seen fail has not been tested"); the narrator's wording
 - [ ] The merged work panel: process-sim-lab, pull request 18, merged 2026-11-18 ("the eighteenth of November" in the voice), one new test file, no model changed - source: work.yaml (psl-source-convention-test) and `git show --stat f32d295` (1 file changed: tests/test_conventions.py)
 - [ ] The limit: 7 is a floor; it catches an empty glob, not one missing module; with 8 modules one can disappear and the count is still 7 - source: post.md:37 ("7 is a floor. It catches an empty glob, not one missing module.")
-- [ ] By hand, an exact number would catch one missing file but must change with every new module; a floor is enough against an empty list - source: the narrator's reasoning, not in the post
+- [ ] By hand, an exact number would catch one missing file but must change with every new module; a floor is enough against an empty glob, which is the big risk for this test - source: the narrator's reasoning, not in the post
 - [ ] By hand, the lesson: assert how many files the test found, and break it once on purpose before you trust it - source: post.md:39
 - [ ] By hand, the same idea outside tests: a script that checks a folder should print how many files it checked; also table rows and test cases from a file - source: the narrator's reasoning, not in the post
 - [ ] Recap: a loop over an empty list checks nothing; at least 7 modules or the test fails; see the test fail once; a floor does not catch one missing file - source: post.md:25-39

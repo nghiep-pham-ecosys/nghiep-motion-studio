@@ -134,7 +134,7 @@ Host: When I merged it, there were 8.
 Host: If you point the real test at a folder that does not exist, it finds 0 units.
 Host: The 2 fixed modules still pass, so only the count fails.
 Host: You get the same message as in the toy script.
-[points Before the merge: break it once | Change "Source:" to "Sorce:" in the stirred-tank module | The message: cstr.py, no 'Source:' line | FAILED (failures=1) | Then revert the change | source post.md]
+[points Before the merge: break it once | Misspell "Source:" as "Sorce:" in the stirred-tank module | The message: cstr.py, no 'Source:' line | FAILED (failures=1) | Then revert the change | source post.md]
 Host: The second guard is not code. It is a habit.
 Host: Before I merged the test, I broke the rule on purpose.
 Host: I misspelled the source line in one module, the stirred tank.
@@ -163,7 +163,7 @@ Host: Could I assert the exact number instead?
 Host: Yes, and it would catch one missing file.
 Host: But then every new module means a change to the test.
 Host: A floor is less strict, and it needs less care.
-Host: For this test, the big risk is an empty list. A floor is enough for that.
+Host: For this test, the big risk is an empty glob. A floor is enough for that.
 
 ## The lesson
 Short: Count what your test checked | When a test loops over files, assert how many it found, and break it once before you trust it. | Test chạy vòng lặp trên file: hãy đếm số file tìm được, và làm nó đỏ một lần trước khi tin.
@@ -179,7 +179,7 @@ Host: If the input can be empty, count it.
 Host: "Zero files checked" is very different from "no problems found".
 
 ## Recap
-[points Recap | An empty glob: zero loops, green test | Guard one: assert a minimum count | Guard two: watch the test fail once | A floor catches an empty list, not one missing file]
+[points Recap | An empty glob: zero loops, green test | First guard: assert a minimum count | Second guard: watch the test fail once | A floor catches an empty list, not one missing file]
 Host: Let's recap.
 Host: A loop over an empty list checks nothing, and the test is green.
 Host: The first guard is a count: at least 7 modules, or the test fails.
