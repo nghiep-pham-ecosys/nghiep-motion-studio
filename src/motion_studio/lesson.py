@@ -9,7 +9,8 @@ sections, each a ``### (a)`` ... ``### (e)`` heading:
 * (c) a model interview answer: the question (``*"..."*``), the frame
   (``**step → step → ...**``), the answer as ``**Label:** text`` paragraphs and
   the follow-up question with a hint after ``→``;
-* (d) IELTS Speaking: the band 7 notes, Part 1 and Part 3 as ``**Q: ...**``
+* (d) IELTS Speaking: the band 7 notes, an optional ``**Sample:** line`` (what the
+  examiner says about the sample), Part 1 and Part 3 as ``**Q: ...**``
   followed by the answer, the Part 2 cue card (an italic paragraph) and its
   answer, and the useful phrases (``a · b · c``);
 * (e) IELTS Writing Task 2: the prompt (bold), the essay paragraphs, and the
@@ -67,6 +68,7 @@ LOOKS = ("flat", "illustrated")
 # The library place of each part in the illustrated look (the flat look keeps the scenery of PARTS).
 PLACES = {"intro": "classroom", "words": "classroom", "listen": "cafe", "shadowing": "cafe", "listen-again": "cafe",
           "answer": "interview", "follow-up": "interview", "speaking": "exam", "writing": "desk", "recap": "classroom"}
+SAMPLE_LINE = "This is a band 7 sample."  # a lesson can say it more carefully: ``**Sample:** ...`` in section (d)
 GATE_WINDOW = (1200.0, 1800.0)  # 20-30 minutes
 CHARACTER_FILES = ("her.svg", "him.svg", "classroom.svg", "interview.svg", "exam.svg", "desk.svg")
 PARTS = (  # (key, chapter, scenery)
@@ -146,6 +148,7 @@ class Lesson:
     prompt: str
     essay: list[str]
     essay_notes: list[tuple[str, str]]
+    sample_line: str = SAMPLE_LINE  # what the examiner says about the sample (``**Sample:** ...`` in (d))
     follow_up_answer: str = ""  # optional English hint answer (``→ answer: "..."``)
     translations: dict[str, str] = field(default_factory=dict)  # English sentence -> Vietnamese line
     copy: dict[str, Any] = field(default_factory=dict)  # the YouTube copy fields of the header (ytcopy)
@@ -307,8 +310,14 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
 
     d = sec["d"]
     blocks = re.split(r"^\*\*Part\s+([123])\*\*.*$", d, flags=re.M)
-    speaking_notes = " ".join(ln.strip() for ln in blocks[0].splitlines()
-                              if ln.strip() and not ln.lstrip().startswith(">"))
+    sample_line, notes = SAMPLE_LINE, []
+    for ln in blocks[0].splitlines():
+        lab = _labelled(ln)
+        if lab and lab[0] == "Sample" and lab[1]:
+            sample_line = lab[1]
+        elif ln.strip() and not ln.lstrip().startswith(">"):
+            notes.append(ln.strip())
+    speaking_notes = " ".join(notes)
     parts = {blocks[k]: blocks[k + 1] for k in range(1, len(blocks) - 1, 2)}
     if set(parts) != {"1", "2", "3"}:
         raise LessonError("IELTS speaking (d): needs **Part 1**, **Part 2** and **Part 3**")
@@ -349,7 +358,8 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
                   question=question, frame=frame, answer=answer, follow_up=follow_up, hint=hint,
                   speaking_notes=speaking_notes, part1=part1, cue_card=cue_card, part2=part2, part3=part3,
                   phrases=phrases, prompt=prompt, essay=essay, essay_notes=essay_notes,
-                  follow_up_answer=follow_up_answer, translations=dict(translations or {}), copy=copy, shorts=shorts)
+                  sample_line=sample_line, follow_up_answer=follow_up_answer, translations=dict(translations or {}),
+                  copy=copy, shorts=shorts)
 
 
 def lesson_copy(lines: list[str]) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
@@ -598,7 +608,7 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
     # 8. IELTS Speaking: she is the examiner, he the candidate
     b.part(7)
     b.say(HER, f"Now IELTS Speaking. I am the examiner, and {his_name} is the candidate. "
-               "This is a band 7 sample.", board=_board("IELTS Speaking · band 7", ("vi", lesson.speaking_notes)))
+               + lesson.sample_line, board=_board("IELTS Speaking · band 7", ("vi", lesson.speaking_notes)))
     b.say(HER, "Let's begin with Part 1.", board=_board("Part 1", *(("bullet", qa.question) for qa in lesson.part1)))
     for qa in lesson.part1:
         board = _board("Part 1", ("body", f"“{qa.question}”"))
