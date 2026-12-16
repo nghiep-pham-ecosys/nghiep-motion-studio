@@ -10,8 +10,8 @@ line it names; check that the sentence uses it in the same sense.
 
 Note from the draft, before the review above (written by the lane on 2026-12-16; narrated by the owner's clone): nothing is ticked, so
 the gate's fact check fails until a person checks each claim, ticks it and writes their name after `Reviewed-by:`.
-The lesson file is an English copy, in our own words, of the study-book section "19/12 (T7) — Nền Architect — bài 1:
-HTTP và thiết kế REST API" (the video is made on 2026-12-16, so the file is dated 2026-12-16), with nothing personal.
+The lesson file is an English copy, in our own words, of one section of the author's study notes
+(the video is made on 2026-12-16, so the file is dated 2026-12-16), with nothing personal.
 Every HTTP claim was checked on 2026-12-16 against the RFC text (plain text from rfc-editor.org), the IETF draft page,
 or the product page named on the line. The examples are made up (Acme Shop, Example Co).
 
