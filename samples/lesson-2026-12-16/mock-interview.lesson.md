@@ -14,7 +14,8 @@ Links:
 - Blog note: https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/2026-12-18-ai-eng-p10/
 
 Short words: 10 English words about proof of work | Ten words for talking about checks and proof: a ledger, to gate, to back, to park and more, each with an example. | 10 từ tiếng Anh về kiểm tra và bằng chứng: a ledger, to gate, to back, to park… mỗi từ có câu ví dụ.
-Short listen: A story in English: no merged work, no post | A short story about a work ledger and the check that parked sixty-six planned items. | Câu chuyện ngắn: sổ ghi việc đã xong và phép kiểm đã gác lại 66 mục.
+Short listen: A story in English: no merged work, no post | A short story about a work ledger, a new check and sixty-six parked items. | Câu chuyện ngắn: sổ ghi việc đã xong, một phép kiểm mới và 66 mục bị gác lại.
+Short listen-again: A story in English: no merged work, no post | A short story about a work ledger, a new check and sixty-six parked items. | Câu chuyện ngắn: sổ ghi việc đã xong, một phép kiểm mới và 66 mục bị gác lại.
 Short answer: How to answer: stopping false AI claims | A model interview answer: check each claim against a code change, a test or a pull request, and cut the rest. | Câu trả lời mẫu: kiểm từng khẳng định với thay đổi code, test hoặc pull request; không có thì bỏ.
 Short follow-up: The follow-up: what does the rule cost you? | A model answer to the question every strict rule gets: what does it cost? | Câu trả lời mẫu cho câu hỏi đào sâu: quy tắc này tốn gì?
 Short speaking: IELTS Speaking: a rule that you follow | A band 7 sample for the cue card about a rule you follow at work or in your studies. | Bài nói mẫu band 7: một quy tắc bạn tuân theo khi làm việc hoặc học.
@@ -32,7 +33,7 @@ https://www.youtube.com/watch?v=LCEmiRjPEtQ (turn on the English subtitles).
 | a ledger | sổ ghi | The ledger has one entry per piece of merged work. |
 | a piece of merged work | một việc đã merge vào nhánh chính | Every new note must point to a piece of merged work. |
 | to gate (a pull request) | chặn pull request nếu kiểm không đạt | The validation script gates every pull request. |
-| to back (a claim) | làm chỗ dựa cho một khẳng định | A test or a code change must back each claim. |
+| to back (a claim) | làm chỗ dựa cho một khẳng định | A test or a code change can back a claim. |
 | to park | tạm gác lại, chưa xếp ngày | All sixty-six items were parked, without dates. |
 | a reference | trường trỏ tới một thứ khác | An item with no work reference fails the check. |
 | to differ from | khác với | The check fails when a note's work differs from the calendar. |
@@ -133,4 +134,4 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 - **Coherence:** *Firstly / Secondly / On the other hand / As a result / Moreover / In conclusion*; mỗi đoạn một ý.
 - **Lexical:** *careless, reveal private information, mislead buyers, take back, use their own judgement, do real harm*.
 - **Grammar:** mệnh đề quan hệ (*posts that could do real harm*), hiện tại hoàn thành (*Once it has been shared*), bị động (*should be reviewed*), điều kiện (*If the answers are good…*).
-- **Band 8:** thêm một ví dụ thật có nguồn ở đoạn 2, và nói rõ ai quyết định chủ đề nào là "risky".
+- **Band 8:** phát triển ý ở đoạn 2 sâu hơn (có thể thêm một ví dụ từ trải nghiệm của mình, không cần nguồn), và nói rõ ai quyết định chủ đề nào là "risky".

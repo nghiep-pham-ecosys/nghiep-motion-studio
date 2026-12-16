@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-16
-Narration: 1999f77b3ad4
+Narration: 5303553f8733
 
 DRAFT for Nghiep's review (written by the lane on 2026-12-16 for the Friday 18/12 lesson): nothing below is ticked, so
 the gate's fact check fails until a person checks each claim, ticks it and writes their name after `Reviewed-by:`.
@@ -24,6 +24,9 @@ Changed from the study book (section 18/12, EN morning), please read these first
   merge path, so the sentence would need a check of every run.
 - "validate.py gates every pull request" became "The validation script gates every pull request", easier to say.
 - The words "an outcome" and "honest" of (a) are not in the video (ten words fit the format).
+- The speaking part says "This sample aims at band 7" (no examiner graded it). The Vietnamese note under the cue card
+  says that the sample takes about 1 minute and that a candidate should speak for up to 2 minutes
+  (`mock-interview.vi.tsv`).
 
 Changed from the study book because of the format (one model answer, IELTS Speaking and Writing Task 2):
 
@@ -47,7 +50,7 @@ https://github.com/nghiep-pham-ecosys/lab-to-prod/pull/43.
 - [ ] a ledger: a record book ("sổ ghi"); example "The ledger has one entry per piece of merged work." - source: https://en.wiktionary.org/wiki/ledger ("A book for keeping notes; a record book, a register") and lab-to-prod content/work.yaml
 - [ ] a piece of merged work: one change that is merged into the main branch ("một việc đã merge vào nhánh chính"); example "Every new note must point to a piece of merged work." - source: https://en.wiktionary.org/wiki/merge ("To combine two or more versions of a file into one file, especially using a version control system") and lab-to-prod CLAUDE.md ("From 2026-W48 every calendar item, post and Saturday article has `work:`")
 - [ ] to gate (a pull request): to let it through only when a check passes ("chặn pull request nếu kiểm không đạt"); example "The validation script gates every pull request." - source: lab-to-prod CLAUDE.md ("the checks that gate every pull request"; "A red `validate` check blocks the merge"); Wiktionary has the literal verb only, so the technical sense comes from this file
-- [ ] to back (a claim): to support it ("làm chỗ dựa cho một khẳng định"); example "A test or a code change must back each claim." - source: https://en.wiktionary.org/wiki/back (verb, "To support") and PR 43 ("must show in the diff, a test or the PR text")
+- [ ] to back (a claim): to support it ("làm chỗ dựa cho một khẳng định"); example "A test or a code change can back a claim." - source: https://en.wiktionary.org/wiki/back (verb, "To support") and PR 43 ("must show in the diff, a test or the PR text")
 - [ ] to park: to put a matter off until later ("tạm gác lại, chưa xếp ngày"); example "All sixty-six items were parked, without dates." - source: https://en.wiktionary.org/wiki/park ("To defer (a matter) until a later date") and PR 41 ("all of them move to a new `parked:` list (series and topic only)")
 - [ ] a reference: here, a field that points to something else ("trường trỏ tới một thứ khác"); example "An item with no work reference fails the check." - source: https://en.wiktionary.org/wiki/reference ("An object containing information which refers to data stored elsewhere") and PR 41 ("a calendar item or post from 2026-W48 with no `work:` ref")
 - [ ] to differ from: not to be the same as ("khác với"); example "The check fails when a note's work differs from the calendar." - source: https://en.wiktionary.org/wiki/differ ("Not to have the same traits or characteristics; to be unalike or distinct") and PR 41 ("a post whose `work:` does not match its calendar item")
