@@ -84,6 +84,8 @@ Câu follow-up nên chuẩn bị: *"What does this rule cost you?"* → answer: 
 
 Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài cụm ít phổ biến; câu phức (*because, if, when, as long as*); cần **rõ** và **liền mạch**.
 
+**Sample:** This sample aims at band 7.
+
 **Part 1** (trả lời 2–3 câu)
 
 > **Q: Do you plan your week?**

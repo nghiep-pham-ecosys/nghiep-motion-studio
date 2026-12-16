@@ -393,7 +393,8 @@ script marked with `/` (short pause), `//` (long pause) and `**bold**`, (c) a
 model interview answer (`**Label:** text` paragraphs, the frame as `**a → b**`,
 a follow-up with a Vietnamese hint after `→`), (d) IELTS Speaking (Part 1 and
 3 as `**Q: ...**` and the answer, the Part 2 cue card in italics, useful
-phrases as `a · b · c`), (e) IELTS Writing Task 2 (the prompt in bold, the
+phrases as `a · b · c`; `**Sample:** line` before Part 1 replaces "This is a
+band 7 sample."), (e) IELTS Writing Task 2 (the prompt in bold, the
 essay, `- **Label:** note` bullets). An optional `<lesson>.vi.tsv`
 (`English<TAB>Vietnamese` per sentence) adds a Vietnamese line under those
 sentences.

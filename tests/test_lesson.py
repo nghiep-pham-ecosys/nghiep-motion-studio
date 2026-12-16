@@ -158,6 +158,24 @@ class ParserTests(unittest.TestCase):
                 L.read_translations(path)
 
 
+class SampleLineTests(unittest.TestCase):
+    """What the examiner says about the speaking sample (``**Sample:** ...`` in section (d))."""
+
+    def spoken(self, text: str) -> tuple[L.Lesson, str]:
+        lesson = L.parse_lesson(text)
+        scenes = L.build_scenes(lesson)["scenes"]
+        return lesson, next(s["narration"]["en"] for s in scenes if s["id"] == "speaking-line-1")
+
+    def test_default_line(self) -> None:
+        self.assertTrue(self.spoken(LESSON)[1].endswith("is the candidate. This is a band 7 sample."))
+
+    def test_own_line_is_spoken_and_not_a_note(self) -> None:
+        text = LESSON.replace("**Part 1**", "**Sample:** This sample aims at band 7.\n\n**Part 1**", 1)
+        lesson, line = self.spoken(text)
+        self.assertTrue(line.endswith("is the candidate. This sample aims at band 7."))
+        self.assertNotIn("Sample", lesson.speaking_notes)
+
+
 class BuilderTests(unittest.TestCase):
     def setUp(self) -> None:
         self.lesson, self.doc = build()
