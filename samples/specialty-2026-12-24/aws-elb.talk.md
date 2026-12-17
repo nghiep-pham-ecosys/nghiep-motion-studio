@@ -4,7 +4,7 @@ Title: ALB vs NLB vs GWLB: which AWS load balancer to choose
 Job: en-2026-12-24-aws-elb-explainer
 Lang: en
 Narrator: Nghiep | @host
-Hook: ALB vs NLB vs GWLB, and which AWS load balancer to choose. I send two requests over one connection through two toy
+Hook: ALB vs NLB vs GWLB, and which AWS load balancer to choose. Two requests go over one connection through two toy
   balancers, and only the one that reads HTTP can split them between two servers.
 Bullets:
 - One connection, two requests, and where the second one goes
@@ -21,6 +21,8 @@ Sources:
 - What is a Network Load Balancer: https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html
 - What is a Gateway Load Balancer: https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html
 - NLB target group attributes: https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html
+- ALB troubleshooting (HTTP 504): https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html
+- AWS Global Accelerator: https://docs.aws.amazon.com/global-accelerator/latest/dg/what-is-global-accelerator.html
 - An ALB as the target of an NLB: https://docs.aws.amazon.com/elasticloadbalancing/latest/network/application-load-balancer-target.html
 
 ## One connection, two requests
@@ -34,8 +36,8 @@ Host: With an ALB, yes. With an NLB, by itself, no.
 Host: That one difference explains most of the choice.
 [output two_balancers.expected 1-6 | two_balancers.py: the real output]
 Host: You don't have to believe me. Here is a small demo, and its output.
-Host: I wrote it for this video, and you can run it yourself.
-Host: It has two toy balancers in Python, on my own machine. No AWS account.
+Host: You can run it yourself. The link is in the description.
+Host: It has two toy balancers in Python, on one machine. No AWS account.
 Host: The first one works on layer 4. It reads no HTTP.
 Host: Both requests were answered by api-1, also the one for the image.
 Host: The second one works on layer 7. It reads the path.
@@ -49,9 +51,10 @@ Host: Look at the layer 4 toy. It's only six lines.
 Host: When a client connects, it opens a connection to one of the targets.
 Host: After that, it copies bytes in both directions, with pipe.
 Host: It never looks at the path. It doesn't even know that this is HTTP.
-Host: My toy takes the first target in the list. The real NLB uses a flow hash.
-[points What an NLB decides on | Protocol | Address and port of the client | Address and port of the destination | The TCP sequence number | Then: one target for the life of the connection | source AWS docs, How Elastic Load Balancing works]
-Host: It takes the protocol, the addresses, the ports and the sequence number.
+Host: The toy takes the first target in the list. The real NLB uses a flow hash.
+[points What an NLB decides on | Protocol | Address and port of the client | Address and port of the destination | For TCP, also the sequence number | Then: one target for the life of the connection | source AWS docs, How Elastic Load Balancing works]
+Host: It takes the protocol, the addresses and the ports.
+Host: For TCP, it also takes the sequence number.
 Host: From these values, it picks one target.
 Host: And the connection stays on that target until it ends.
 Host: This has a side effect for long connections.
@@ -64,12 +67,12 @@ Host: So the choice is made again for every single request.
 Host: That's more work per request. In return, the content can decide.
 
 ## Three load balancers, three views
-Short: ALB, NLB, GWLB in one minute | One sees requests, one sees connections, and one sees packets on their way to a firewall. | Một loại thấy yêu cầu HTTP, một loại thấy kết nối, một loại thấy gói tin trên đường tới tường lửa.
-[points What all three share | They spread traffic over many targets | They work across Availability Zones | They check the health of each target | Only healthy targets get traffic | source AWS docs, How Elastic Load Balancing works]
+Short: ALB, NLB, GWLB: what each one sees | One sees requests, one sees connections, and one sees packets on their way to a firewall. | Một loại thấy yêu cầu HTTP, một loại thấy kết nối, một loại thấy gói tin trên đường tới tường lửa.
+[points What all three share | They spread traffic over many targets | They work across Availability Zones | They check the health of each target | They skip unhealthy targets, unless all are unhealthy | source AWS docs, health checks]
 Host: First, what is the same for all three?
 Host: They spread the traffic over many targets, in one or more zones.
 Host: They keep checking the health of each target.
-Host: And they send traffic only to the healthy ones.
+Host: And they skip unhealthy targets, unless all are unhealthy.
 Host: So health is not the reason to choose one. The view is.
 [points ALB: layer 7, it sees requests | Rules on path, host, header, method, query string, source IP | Targets: instances, IP addresses, or a Lambda function | It adds the client address in X-Forwarded-For | At least 2 Availability Zones | source AWS docs, Application Load Balancers]
 Host: The ALB is the application load balancer. It sees HTTP requests.
@@ -82,7 +85,8 @@ Host: You have to give it at least 2 Availability Zones.
 Host: The NLB is the network load balancer. It sees connections.
 Host: So it also works for traffic that is not HTTP, like TCP or UDP.
 Host: AWS says that it can handle millions of requests per second.
-Host: It has one static IP address per zone, and you can bring your own.
+Host: It has one static IP address per zone.
+Host: If it's internet-facing, that can be your own Elastic IP.
 Host: And one useful detail: its target can be an ALB.
 [points What about encryption? | ALB with HTTPS: it decrypts, because it must read the request | NLB with a TLS listener: it decrypts too | NLB with TCP on port 443: it passes the traffic through, encrypted | source AWS docs, listeners]
 Host: What about encryption?
@@ -113,23 +117,23 @@ Host: With cross-zone on, all of them get the same 10%.
 Host: For an ALB, it's on at the load balancer level.
 Host: For an NLB and a GWLB, it is off by default.
 Host: So with an NLB, balance your zones, or turn it on.
-[points Who is the client? (NLB) | Instance targets: the client address is preserved | IP targets with TCP or TLS: it is not, by default | Then your server sees the address of the NLB | source AWS docs, NLB target group attributes]
+[points Who is the client? (NLB) | Instance targets: the client's IPv4 address, by default | IP targets with TCP or TLS: not by default | Then your server sees the address of the NLB | source AWS docs, NLB target group attributes]
 Host: The second default is about the client address.
-Host: With an NLB and instance targets, your server sees the real client.
-Host: With IP targets over TCP, by default it doesn't.
+Host: With instance targets, your server sees the client's IPv4 address by default.
+Host: With IP targets over TCP, by default it does not.
 Host: It sees the private address of the load balancer.
 Host: You can turn this on in the target group.
 Host: So if every line in your log has the same address, look here first.
 Host: Behind an ALB, the same thing is normal. Read X-Forwarded-For there.
 Host: But be careful: a client can send that header too.
 Host: By default, the ALB adds the address it sees at the end of the list.
-[points How long may a connection be quiet? | ALB: 60 seconds by default | NLB with TCP: 350 seconds by default | After that, the connection is gone | Both can be changed | source AWS docs, idle timeouts of ALB and NLB]
+[points How long may a connection be quiet? | ALB: 60 seconds by default | NLB with TCP: 350 seconds by default | After that: a 504 from the ALB, a reset from the NLB | Both can be changed | source AWS docs, idle timeouts of ALB and NLB]
 Host: The third default is the idle timeout.
 Host: An ALB closes a connection that is quiet for 60 seconds.
 Host: An NLB forgets a quiet TCP connection after 350 seconds.
 Host: If you send data after that, you get a reset.
 Host: Think of a report that needs two minutes before the first byte.
-Host: Behind an ALB with default settings, the connection closes before that.
+Host: Behind an ALB with default settings, the user gets a 504.
 Host: So raise the timeout, or better, answer early and do the work later.
 
 ## Four cases
@@ -143,8 +147,9 @@ Host: Case two. A partner allows only fixed addresses in its firewall.
 Host: And the service speaks plain TCP. That's an NLB with Elastic IPs.
 [flow Case 3: a fixed address and path rules | partner -> NLB: fixed address -> ALB: path rules -> services]
 Host: Case three. The same partner, but now you need path rules too.
-Host: Then use both. The NLB is in front, and the ALB is its target.
-Host: Both have to be in the same VPC and in the same account.
+Host: One way is to use both: the NLB in front, and the ALB as its target.
+Host: Then both have to be in the same VPC and in the same account.
+Host: It's not the only way. AWS Global Accelerator also has static addresses.
 [points Case 4: a firewall for all traffic | A third-party appliance must see every packet | It has to scale: GWLB]
 Host: Case four. All traffic must go through a third-party firewall.
 Host: And that firewall has to scale. That's the GWLB.
@@ -164,9 +169,9 @@ Host: So before you decide for a real system, look at both.
 Host: One question for you. An NLB has 2 targets in zone A, and 8 in zone B.
 Host: With the default settings, who gets the most traffic?
 Host: The 2 targets in zone A, with 25% each. Cross-zone is off.
-[points One more | A customer needs an address that never changes | The service needs path rules | Which one do you take?]
+[points One more | A customer needs an address that never changes | The service needs path rules | What is one way to do it?]
 Host: And one more. A customer needs an address that never changes.
-Host: And your service needs path rules. Which one do you take?
-Host: Both. An NLB with an Elastic IP in front, and an ALB as its target.
+Host: And your service needs path rules. What is one way to do it?
+Host: An NLB with an Elastic IP in front, and an ALB as its target.
 Host: The demo and the fact check are linked in the description.
 Host: The voice you heard is my own voice, cloned by a local AI model.

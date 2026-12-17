@@ -36,18 +36,18 @@ Host: All three are correct. They answer different questions.
 [output handbook_run.txt 1-8 hl 1-1, 5-5 | The real run: BM25 on a handbook in Vietnamese]
 Host: This is the real run. It comes from a course module that I wrote.
 Host: Line 1 is before the fix, and line 5 is after it.
-[points What I changed | A made-up handbook: 7 pages, cut into 28 chunks | The question: how often to calibrate a pH meter | Only the page title says "calibrate" | The fix: copy the title and section name into each chunk | Still not rank 1: "how often" is not "frequency"]
+[points What I changed | A made-up handbook: 7 pages, cut into 28 chunks | The question: how often to calibrate a pH meter | The right chunk never says "calibrate", its page title does | The fix: copy the title and section name into each chunk | Still not rank 1: "how often" is not "frequency"]
 Host: The handbook is made up. It has 7 pages, cut into 28 chunks.
 Host: The question asks how often to calibrate a pH meter.
-Host: The right chunk never says "calibrate". Only the page title does.
+Host: The right chunk never says "calibrate". Its page title does.
 Host: So the fix was to copy the title and the section name into each chunk.
 Host: It is still not rank 1. The question says "how often".
 Host: The handbook says "frequency", and BM25 matches words, not meaning.
-Host: Today I work out each metric by hand, then in Python.
+Host: Let's work out each metric by hand, then in Python.
 Host: And at the end I tell you which one I trust for RAG, and why.
 
 ## One list, three questions
-Short: Precision, recall, reciprocal rank in 50 seconds | Three questions you can ask about one list of search results. | Ba câu hỏi cho cùng một danh sách kết quả tìm kiếm.
+Short: Precision, recall and reciprocal rank | Three questions you can ask about one list of search results. | Ba câu hỏi cho cùng một danh sách kết quả tìm kiếm.
 [flow What we measure | question -> search -> top k results -> the model reads them]
 Host: A search returns a list, with the best result first.
 Host: The letter k is how many results you look at, from the top.
@@ -100,14 +100,14 @@ Host: That is the whole difference between the two.
 Host: The last one, reciprocal_rank, stops at the first hit.
 Host: And if there is no hit, it returns zero.
 [output retrieval_metrics.expected 1-7 | What the script printed]
-Host: I ran it, and this is the output.
+Host: And this is what it printed.
 Host: List A and list B match the numbers we did by hand.
 Host: Below them is my handbook, before and after the fix.
 Host: There is only one right chunk for that question.
 Host: So recall is a yes or no question here. Is the chunk in the top k?
 Host: At rank 4, it misses the top 3, and it makes the top 5.
 [points Which k? | The app sends 3 chunks: the fix changed nothing | The app sends 5 chunks: the fix is everything | Set k to the number of chunks you send]
-Host: If my app sends 3 chunks, the model still never sees the answer.
+Host: If the app sends 3 chunks, the model still never sees the answer.
 Host: If it sends 5 chunks, the model gets it.
 Host: The search is the same in both cases. Only the cut is different.
 Host: So the k in your report is not a free choice.
@@ -131,7 +131,7 @@ Host: Two more traps before you compare scores.
 Host: With one relevant passage, precision at 5 can never pass 0.20.
 Host: Even a perfect search gets 0.20. So don't panic when you see it.
 Host: And with 10 relevant passages, recall at 5 stops at 0.50.
-Host: That's why I write the counts next to the score, like 3 of 3.
+Host: Write the counts next to the score, like 3 of 3.
 
 ## A small test set of your own
 Short: A small RAG test set of your own | Real questions, the right passages marked by hand, and one script that you run after every change. | Câu hỏi thật, đoạn đúng đánh dấu bằng tay, và một script chạy lại sau mỗi lần sửa.

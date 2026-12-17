@@ -40,7 +40,7 @@ node can fall 3 levels.
 
 ### Seven numbers, step by step
 
-Start with the list [1, 2, 3, 4, 5, 6, 7], the worst case for a max-heap. The parents are at the positions 2, 1 and 0.
+Start with the list [1, 2, 3, 4, 5, 6, 7], a worst case for a max-heap. The parents are at the positions 2, 1 and 0.
 
 1. Sink the 3 at position 2. Its children are 6 and 7. It swaps with 7: 1 swap.
 2. Sink the 2 at position 1. Its children are 4 and 5. It swaps with 5: 1 swap.
@@ -84,7 +84,7 @@ sink the 2: 1 swap      [1, 5, 7, 4, 2, 6, 3]
 sink the 1: 2 swaps     [7, 5, 6, 4, 2, 1, 3]
 ```
 
-- **Rising input** (0, 1, 2, ...) is the worst case here. From the bottom: 1.00 swap per item. One by one: 18.00.
+- **Rising input** (0, 1, 2, ...) is a worst case for this max-heap. From the bottom: 1.00 swap per item. One by one: 18.00.
 - 1,048,555 is 1,048,575 minus 20 levels, exactly the maximum from the argument above.
 - 1,000 times more items: the cost per item stays at 1 from the bottom, and grows from 8 to 18 one by one.
 - **Random input** is the surprise: one by one costs only 1.28 swaps per item. Adding one by one is linear on average; only
@@ -92,9 +92,10 @@ sink the 1: 2 swaps     [7, 5, 6, 4, 2, 1, 3]
 
 ## What I take from this
 
-When all items are there at the start, I build once, from the bottom, and I let the library do it (`heapq.heapify`). The
-limit: on random data the gap is small, 0.74 against 1.28 swaps per item. I would not rewrite working code for that. The
-reason to prefer the build is the worst case, such as input that is already sorted.
+When all items are there at the start, I build once, from the bottom, and I let the library do it. In Python that is
+`heapq.heapify`: linear, but it builds a min-heap (`heapify_max` exists from Python 3.14). The limit: on random data the gap
+is small, 0.74 against 1.28 swaps per item. I would not rewrite working code for that. The reason to prefer the build is
+the worst order: rising numbers for a max-heap, falling numbers for a min-heap.
 
 ## Edge cases
 
@@ -110,7 +111,7 @@ reason to prefer the build is the worst case, such as input that is already sort
    Answer: 7 - 3 = 4. The top node can fall 2 levels, the two nodes below it 1 level each.
 2. Which nodes cost nothing in the build from the bottom, and how many are there?
    Answer: The leaves, about half of all nodes.
-3. Why is adding one by one slow for rising input?
+3. Why is adding rising numbers to a max-heap, one by one, so slow?
    Answer: Each new item is the largest so far, so it rises to the top. About half of the items start at the bottom level.
 4. You get the numbers as a stream, one per second. Which way do you use?
    Answer: Add one by one. The build from the bottom needs all items at the start.

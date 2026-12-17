@@ -32,7 +32,8 @@ wrong port.
 ## Worked example
 
 `rag_checks.py` is a toy pipeline in about 70 lines: 5 pages, a word-overlap search, a cut, a prompt. No model is called;
-the answers are typed by hand. Seven cases break one thing each. This is its real output:
+the answers are typed by hand. The first row is the good case; after it, seven
+cases break one step each. This is its real output:
 
 ```text
 case                   the bot said         first check that fails
@@ -75,7 +76,7 @@ title copied into each chunk: yes
   candidates 24, right chunk at rank 4, sent to the model: no
 ```
 
-The right chunk was found both times, so check 3 passes. It fails check 4. My fix (the page title in every chunk) moved it
+The chunk never names the meter; its page title does. It was found both times, so check 3 passes. It fails check 4. My fix (the page title in every chunk) moved it
 from rank 14 to rank 4, and with a cut at 3 the model still would not see it. The fix was right, and it was not enough.
 
 Run it: `python3 rag_checks.py` (standard library only). `handbook_trace.py` runs inside a clone of the course repository.
@@ -96,8 +97,9 @@ you know which page is right. They do not tell you how often the bot is wrong. F
 
 ## Quiz
 
-1. The bot gives last year's price. The source page has the new price. Which check fails?
-   Answer: Check 2. The index holds an old copy.
+1. The bot gives last year's price. The source page has the new price. Which check do you look at first?
+   Answer: Check 2. The index may hold an old copy. If the copy is current, keep walking: check 6 can give the same
+   wrong answer.
 2. The right passage is at rank 4, and you keep 3. Which check fails, and what can you change?
    Answer: Check 4. Keep more passages, or improve the order.
 3. The right passage is in the final prompt, and the answer is still wrong. Where do you look?

@@ -4,8 +4,8 @@ Title: Debug a RAG chatbot: 6 checks for a wrong answer
 Job: en-2026-12-22-rag-debug-explainer
 Lang: en
 Narrator: Nghiep | @host
-Hook: To debug a RAG chatbot that gives a wrong answer, I walk the pipeline in 6 checks and stop at the first one that
-  fails. In my toy script the same wrong port, 443, has two different causes.
+Hook: To debug a RAG chatbot that gives a wrong answer, walk the pipeline in 6 checks and stop at the first one that
+  fails. In a small script, the same wrong port, 443, has two different causes.
 Bullets:
 - A wrong answer that is not a hallucination: the index held an old page
 - The 6 checks, in order, and how to look at each one
@@ -33,8 +33,8 @@ Host: A bigger model would read the same old page.
 Host: And it would give you the same wrong port.
 Host: The help desk is made up, but the pattern is easy to build by accident.
 Host: So before you blame the model, find the step that broke.
-Host: I use 6 checks, always in the same order.
-Host: I'll run them on a toy script, then on a real search of mine.
+Host: Here are 6 checks, in this order.
+Host: First on a toy script, then on a real search of mine.
 Host: In the real one, my fix was right, and it was still not enough.
 
 ## Walk the pipeline
@@ -48,7 +48,7 @@ Host: Check 1. Is the question clear?
 Host: Show it to a colleague. If there are two readings, it is not clear.
 Host: Check 2. Is the page in the index, and is that copy current?
 Host: Don't guess. Compare the text in the index with the source page.
-Host: A missing page and an old page look the same from outside.
+Host: To the search, an old copy looks as good as a new one.
 Host: Check 3. Was the page found?
 Host: Search, and look in the top k for the page that you know is right.
 [points The last three checks | 4. Was it ranked high enough to be kept? | 5. Did it reach the final prompt? | 6. Did the model use it, and cite it?]
@@ -65,10 +65,10 @@ Host: So you stop at the first check that fails, and you fix that one.
 
 ## Break it on purpose
 Short: Same wrong answer, two different causes | "Port 443" comes once from an old index and once from the model itself. | "Cổng 443" một lần do kho cũ, một lần do chính model.
-[points A toy help desk in Python | 5 pages and a simple word search | A cut, and a prompt with a size limit | No model: the answers are typed by hand | Every case breaks one step]
-Host: I wrote a toy pipeline, so I could break it one step at a time.
+[points A toy help desk in Python | 5 pages and a simple word search | A cut, and a prompt with a size limit | No model: the answers are typed by hand | Seven cases break one step each]
+Host: This small script is a toy pipeline. It breaks one step at a time.
 Host: It has 5 pages, a simple word search, a cut, and a prompt.
-Host: It calls no model. I typed the answers by hand.
+Host: It calls no model. The answers are typed by hand.
 [code rag_checks.py 7-14 | rag_checks.py: the pages, and the old index]
 Host: These are the pages as they are today. The VPN page says 8443.
 Host: And STALE is the old index. One line is different: port 443.
@@ -77,8 +77,8 @@ Host: Nothing in the code complains about that. It is only text.
 Host: Here are the checks. Each one is a line that is true or false.
 Host: The line with SOURCE and index compares the page with its source.
 Host: The last line returns the number of the first check that fails.
-[output rag_checks.expected 1-9 | One broken step per case]
-Host: And this is what it printed, with one broken step in each row.
+[output rag_checks.expected 1-9 | After the first row, one broken step each]
+Host: It printed this. After the first row, each one breaks one step.
 Host: The old copy in the index gives port 443, and check 2 fails.
 Host: Now look at the last row. The bot also says port 443.
 Host: But there, check 6 fails. The right page was in the prompt.
@@ -98,14 +98,14 @@ Host: So half of the question has no source. That is check 4.
 Short: "I can't answer" can be a bug, or the right answer | If a page has the fact, one step lost it; if no page has it, the bot is right. | "Tôi không trả lời được" có thể là lỗi, cũng có thể là câu trả lời đúng.
 [points "I can't answer", twice | The page was never indexed: check 2 | The prompt was cut after 20 characters: check 5]
 Host: The other strange answer is: I can't answer.
-Host: In my table it appears twice, again with two causes.
+Host: In the table it appears twice, again with two causes.
 Host: Once, the page was never indexed.
 Host: Once, the prompt was cut after 20 characters, inside the port number.
 Host: The passage was found, and kept, and still the fact was gone.
 Host: So the text of the answer doesn't tell you the cause. The trace does.
 [points Is the refusal right? | No page has the answer: the bot is right | A page has the answer: one step lost it | The same six checks tell you which]
 Host: And sometimes "I can't answer" is the right answer.
-Host: If no page has the fact, I want the bot to refuse.
+Host: If no page has the fact, the bot should refuse.
 Host: So first ask: is there a page that answers this question?
 Host: If yes, the refusal is a bug, and you walk the same checks.
 Host: If no, write the missing page. No search can find what doesn't exist.
@@ -121,12 +121,12 @@ Host: The question: how often must I calibrate the pH meter?
 Host: Line 2 is the first run. The search has 22 candidates.
 Host: The right chunk is one of them. So it was found, and check 3 passes.
 Host: But it is at rank 14, and only 3 are sent. Check 4 fails.
-Host: The reason: the chunk never names the meter. Only the page title does.
+Host: The reason: the chunk never names the meter. Its page title does.
 Host: So I copied the title into each chunk. Line 4 is the new run.
 Host: Now it is at rank 4. Much better, and still not sent.
 Host: With a cut at 3, the model would never see the answer.
 Host: It would say: I can't answer. Or worse, it would guess.
-Host: If I had looked only at the bot, I would say: the fix did nothing.
+Host: If you looked only at the bot, you would say: the fix did nothing.
 Host: The trace shows that it did a lot, and that one step is left.
 Host: That's the difference between guessing and looking.
 [points What is left to do | Keep 5 chunks instead of 3 | Or rerank, so the right chunk moves up | Then run the same trace again]
@@ -165,9 +165,10 @@ Host: Without them, you can only guess which step broke.
 Host: There is a limit. You must know which page is the right one.
 Host: And the checks explain one wrong answer, not how often it happens.
 Host: For that, you need a test set, and a metric like recall at k.
-[points Your turn | The bot gives last year's price | The source page has the new price | Which check fails?]
+[points Your turn | The bot gives last year's price | The source page has the new price | Which check comes first?]
 Host: Last question, for you. The bot gives last year's price.
-Host: The source page has the new one. Which check fails?
-Host: It's check 2. The index holds an old copy, like our VPN page.
+Host: The source page has the new one. Which check do you look at first?
+Host: Look at check 2 first. The index may hold an old copy.
+Host: If the copy is current, keep walking, down to check 6.
 Host: Both scripts and the fact check are linked in the description.
 Host: The voice you heard is my own voice, cloned by a local AI model.

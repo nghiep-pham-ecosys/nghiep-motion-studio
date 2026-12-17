@@ -5,7 +5,7 @@ Job: en-2026-12-25-build-heap-explainer
 Lang: en
 Narrator: Nghiep | @host
 Hook: Why build heap is O(n) and not O(n log n), counted swap by swap. With a million items in rising order, building from
-  the bottom took 1.00 swap per item in my script, and adding them one by one took 18.00.
+  the bottom took 1.00 swap per item in a small script, and adding them one by one took 18.00.
 Bullets:
 - The picture: most nodes of a heap have almost no way to fall
 - A count by hand for 15 nodes: 11 swaps, not 45
@@ -31,9 +31,9 @@ Host: Keep this picture in mind. It's the whole answer.
 Host: When you build a heap, one node can need up to log n swaps.
 Host: And there are n nodes. So the build should cost n log n, right?
 Host: No. It costs n. Fewer swaps than there are items.
-Host: I counted it, with more than a million items.
+Host: The script in this video counts it, with more than a million items.
 Host: It took one swap per item. The other way took 18.
-Host: Both numbers come from the same script, on the same list.
+Host: Both numbers come from the same list.
 
 ## What one step costs
 Short: How a number sinks in a heap | Swap it with its larger child until no child is larger, and count the swaps. | Đổi chỗ với con lớn hơn cho tới khi không còn con nào lớn hơn.
@@ -42,7 +42,7 @@ Host: A quick reminder. In a max-heap, no child is larger than its parent.
 Host: It looks like a tree, but it lives in a plain list.
 Host: You find the two children with a small formula.
 [code heap_steps.py 10-20 | heap_steps.py: sink, and count the swaps]
-Host: This is my sink function in Python. It moves one item down.
+Host: This is a sink function in Python. It moves one item down.
 Host: It takes the larger child, and compares it with the item.
 Host: If the child is larger, the two swap places.
 Host: If not, the loop stops, and the function returns the number of swaps.
@@ -58,7 +58,7 @@ Host: And the leaves are skipped. One item alone is always a heap.
 Short: Build a heap with 7 numbers and 4 swaps | Start at the last parent, sink it, and go back to the front. | Bắt đầu từ nút cha cuối cùng, cho nó rơi xuống, rồi lùi dần về đầu danh sách.
 [output heap_steps.expected 14-17 | heap_steps.py: the numbers 1 to 7]
 Host: Let's follow one small build. The list has the numbers 1 to 7, in order.
-Host: For a max-heap, that is the worst order. The largest number is last.
+Host: For a max-heap, that is a worst case. The largest number is last.
 Host: The last parent is the 3, at position 2. Its children are 6 and 7.
 Host: 7 is larger, so they swap. One swap.
 Host: Next is the 2, at position 1. Its children are 4 and 5.
@@ -106,7 +106,7 @@ Host: The tree is the same. Only the direction is different.
 Host: When items sink, the long way belongs to the few nodes at the top.
 Host: When items rise, the long way belongs to the many at the bottom.
 Host: And many items times a long way gives n log n, in the worst case.
-Host: I like this picture more than the formula.
+Host: The picture is easier to keep in mind than the formula.
 Host: In one case the crowd stays home. In the other, the crowd takes the stairs.
 
 ## A million items
@@ -138,30 +138,31 @@ Host: Only the worst case is n log n. And sorted data does happen.
 
 ## What I take from this
 Short: Use heapify, but don't rewrite everything | The build wins in the worst case; on random data the gap is small. | Dựng một lần thắng ở trường hợp xấu nhất, còn dữ liệu ngẫu nhiên thì chênh ít.
-[points My rule | All items are there at the start: build once | In Python: heapq.heapify | Items arrive one at a time: just add them | The limit: on random data, the gap is small | source my own opinion; heapify is linear in the Python docs]
+[points My rule | All items are there at the start: build once | In Python: heapq.heapify, a min-heap | Items arrive one at a time: just add them | The limit: on random data, the gap is small | source my own opinion; heapify is linear in the Python docs]
 Host: So here is what I take from this.
 Host: If I have all the items at the start, I build the heap once.
-Host: And I don't write it myself. Python has heapify, and it is linear.
+Host: And I don't write it myself. Python has heapify.
+Host: It is linear, but it builds a min-heap.
 Host: The limit: on random data, the gap is small.
 Host: I would not rewrite working code for it.
-Host: I want the build for the bad days, when the input is already sorted.
+Host: I want the build for the bad days, when the order is the worst.
 [points What if items arrive later? | All items at the start: build once | A stream of items: add each one | Both in one program: build first, then add]
 Host: What if the items come in one at a time, like a stream?
 Host: Then there is nothing to build. Add each one, and pay for the rise.
 Host: And if you have a big list first, and a stream later, do both.
 Host: Build once from the list, then add the new ones.
-[points Two traps | "The build is O(n), so heap sort is too": no, taking items out costs up to log n each | Swaps are not seconds: I counted work, not time]
+[points Two traps | "The build is O(n), so heap sort is too": no, taking items out costs up to log n each | Swaps are not seconds: the script counts work, not time]
 Host: Two traps. Heap sort does not become linear.
 Host: The build is cheap, but you still take out every item.
 Host: And each time, the heap has to repair itself, with up to log n swaps.
-Host: The second trap: swaps are not seconds. I counted work, not time.
+Host: The second trap: swaps are not seconds. The script counts work, not time.
 [points Quick check | A full tree: 7 nodes on 3 levels | How many swaps at most, from the bottom?]
 Host: One question for you. A full tree has 7 nodes on 3 levels.
 Host: How many swaps can the build need, at most?
 Host: The answer is 4. Two for the top node, and one for each node below it.
 Host: The other four nodes are leaves. They stay home.
-[points One more | Adding one by one, rising numbers | Why is it so slow?]
-Host: And one more. Why are rising numbers so bad for adding one by one?
+[points One more | A max-heap, rising numbers, one by one | Why is it so slow?]
+Host: And one more. Why is adding rising numbers to a max-heap so slow?
 Host: Because each new number is the largest so far.
 Host: It starts at the bottom, and has to go all the way to the top.
 Host: The script and the fact check are linked in the description.

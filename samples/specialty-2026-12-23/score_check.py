@@ -2,8 +2,8 @@
 
 Run: python3 score_check.py   (numpy only; seed 7, so the output is the same on every run)
 
-The passages are random vectors and both "models" are random linear maps to 64 numbers. The noise levels are my
-choice, so the output shows how the failure hides, not how large the drop is in a real system.
+The passages are random vectors and both "models" are random linear maps to 64 numbers. The noise levels are
+chosen by hand, so the output shows how the failure hides, not how large the drop is in a real system.
 """
 import numpy as np
 

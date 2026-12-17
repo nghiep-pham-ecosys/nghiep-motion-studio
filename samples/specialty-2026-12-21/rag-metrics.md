@@ -46,7 +46,8 @@ the 3, and no prompt brings the other two back.
 ### The real run
 
 My handbook module has 7 made-up pages in 28 chunks, searched with BM25. One question, one right chunk. Before the fix it
-was at rank 14. With the page title and section name copied into every chunk it was at rank 4.
+was at rank 14. With the page title and section name copied into every chunk it was at rank 4. The right chunk never says
+"calibrate", and its page title does.
 
 | | Recall@3 | Recall@5 | Reciprocal rank |
 |---|---|---|---|
@@ -85,7 +86,7 @@ Run it: `python3 retrieval_metrics.py` (standard library only). It prints exactl
 
 ## What I take from this
 
-For RAG I look at recall@k first, with k = the number of chunks I send, and I write the counts next to it. The limit: high
+For RAG I look at recall@k first, with k = the number of chunks I send. The limit: high
 recall has a price. A's list carries 2 irrelevant passages, which take up context and add noise. So the next step is to
 keep the recall and push the relevant passages up.
 
@@ -95,7 +96,7 @@ keep the recall and push the relevant passages up.
   bad search.
 - The IR book calls precision at k "the least stable of the commonly used evaluation measures": the number of relevant
   documents per question has a strong influence on it.
-- 10 relevant passages and k = 5: recall@5 stops at 0.50.
+- 10 relevant passages and k = 5: recall@5 stops at 0.50. Write the counts next to the score.
 - "MRR went up, so the answers got better": MRR moves from rank 14 to rank 4, but the model may still not see the chunk.
 - A question that has no answer in the collection has no recall (you would divide by 0). Test it apart: the right result is
   a refusal.

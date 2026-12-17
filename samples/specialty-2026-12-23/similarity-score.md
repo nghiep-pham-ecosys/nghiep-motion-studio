@@ -92,14 +92,15 @@ Run it: `python3 score_check.py` (numpy only).
 
 ### What the test does not show
 
-The "models" are random linear maps and the noise is my choice. The test shows that the failure is silent and that one
+The "models" are random linear maps and the noise is chosen by hand. The test shows that the failure is silent and that one
 score can hide two hit rates. It does not say how large the drop is in a real system.
 With the seeds 1 to 8 the second table stays the same in kind: 0.86 and 100% against 0.86 and 67% to 73%.
 
 ### 5. From a score to a percentage
 
 Take questions with known right passages, group the results by score and count how often they are right. Test 5 does that
-on the collection with 2 versions of each page, with 300 new questions, some close to their page and some far away:
+on the collection with 2 versions of each page, with 300 new questions, some clear (little noise) and
+some vague (a lot of noise):
 
 | Score group | Questions | First hit is right |
 |---|---|---|
@@ -115,9 +116,9 @@ right 64% of the time. The groups are small, about 50 questions each, so the ste
 
 ## What I take from this
 
-I would never print the raw score next to the word "confident". I would keep the manifest and let the search fail loudly when
-it does not match. I would still log the median top score: it fell from 0.86 to 0.41 when the model changed, so it works as an
-alarm. The limit: a manifest catches a wrong model name, not a bad model. Only labelled questions show that.
+I would never print the raw score next to the word "confident". I would keep the manifest and let the search fail
+loudly when it does not match. I would still log the median top score: it fell from 0.86 to 0.41 when the model changed, so it works as an
+alarm. It can miss a problem: it stayed at 0.86 when the hits fell to 69%. The other limit: a manifest catches a wrong model name, not a bad model. Only labelled questions show that.
 
 ## Edge cases
 

@@ -4,7 +4,7 @@ Title: Cosine similarity vs dot product: why 0.86 is not 86%
 Job: en-2026-12-23-similarity-score-explainer
 Lang: en
 Narrator: Nghiep | @host
-Hook: Cosine similarity vs dot product, and why a score of 0.86 is not 86%. In my test, two collections had the same
+Hook: Cosine similarity vs dot product, and why a score of 0.86 is not 86%. In a small test, two collections had the same
   median score, 0.86, and the first hit was right 100% of the time in one and 69% in the other.
 Bullets:
 - A vector search that mixed two models, with no error message
@@ -24,11 +24,11 @@ Sources:
 ## No error, one answer in five gone
 Short: No crash, and 1 in 5 answers was gone | The index came from one model and the questions from another, and the shapes still matched. | Kho dùng một model, câu hỏi dùng model khác, kích thước vẫn khớp nên không báo lỗi.
 [chart Recall at 5: is the right passage in the top 5? | max 1 | Index and questions: one model = 1 (1.00) | Questions from another model = 0.79 (0.79)]
-Host: I built a search index with one model.
-Host: Then I searched it with another one. Nothing crashed.
+Host: The search index came from one model.
+Host: The questions came from another one. Nothing crashed.
 Host: And about one answer in five was gone.
 [output score_check.expected 4-6 | score_check.py, test 2]
-Host: This is a small test that I wrote, with random data.
+Host: This is the output of a small script, with random data.
 Host: With one model, every question finds its passage. Recall is 1.00.
 Host: With model 2 for the questions, recall falls to 0.79.
 Host: Look at the shape. Both times it is 300 by 64.
@@ -37,7 +37,7 @@ Host: So every size check passes. The sizes fit, but the vectors don't belong to
 Host: How can that happen? Very easily.
 Host: The index was built months ago. Then somebody upgrades the model.
 Host: The new version also gives 64 numbers, so the code keeps running.
-Host: Nobody sees an error. The answers only get a little worse.
+Host: Nobody sees an error. The answers just get worse.
 [points One more number in that table | Right model: median top score 0.86 | A search page shows it as "86% sure" | Is that true?]
 Host: And there is one more number in that table: the score.
 Host: With the right model, the median top score is 0.86.
@@ -78,10 +78,10 @@ Host: Its docs should say so. If not, measure the length of one vector.
 ## The same 0.86, twice
 Short: 0.86 was right 100% of the time. Then 69%. | The score stayed the same, and only the collection changed. | Điểm vẫn vậy, chỉ kho tài liệu thay đổi.
 [code score_check.py 48-52 | score_check.py: how the test is built]
-Host: Back to the score, and to my test. Here is how I built it.
+Host: Back to the score, and to the test. This is how it's built.
 Host: The passages are 300 random vectors.
 Host: The questions are the same vectors with some noise added.
-Host: So question 7 belongs to passage 7, and I know every right answer.
+Host: So question 7 belongs to passage 7, and every right answer is known.
 Host: A model here is only a random matrix that maps them to 64 numbers.
 Host: And model_2 is model_1 with a lot of noise on top.
 Host: That is not a real embedding model. But it is enough to show the trap.
@@ -108,7 +108,7 @@ Host: Cosine can even be negative. Try to show that as a percentage.
 Short: 4 facts that stop a silent search bug | Write down the model, the dimension, the normalisation and the metric, and compare them before every search. | Ghi model, số chiều, chuẩn hoá và cách tính điểm, rồi so lại trước mỗi lần tìm.
 [code score_check.py 36-39 | score_check.py: the check]
 Host: Now the first bug again, the one with two models.
-Host: A test with one good question would not find it. Most answers still look fine.
+Host: A test with one question can miss it. Most answers still look fine.
 Host: You can't see it in the shape, so write it down.
 Host: This function compares two small labels, key by key.
 Host: One label is stored next to the index. The other comes from the query side.
@@ -131,7 +131,8 @@ Host: Then you have to measure it.
 Host: Take questions where you know the right passage.
 Host: Group the results by score, and count the right ones in each group.
 [output score_check.expected 11-16 | score_check.py, test 5]
-Host: I did that on the collection with 2 versions of each page.
+Host: Test 5 does that, with 2 versions of each page again.
+Host: Same collection, but new questions, some clear and some vague.
 Host: Over 0.9, the first hit is right 82% of the time.
 Host: From 0.5 to 0.6, it is right 64% of the time.
 Host: That is better than the score looks.
@@ -157,10 +158,11 @@ Host: I would keep a label next to the index, and let the search fail loudly.
 Host: But I would not throw the score away. I would log the median.
 Host: With the wrong model, it fell from 0.86 to 0.41.
 Host: So it's a bad percentage, and a good alarm.
-[points The limits | Random data and toy models: the size of the drop is not real | A label catches a wrong model, not a weak one | Only labelled questions show that]
-Host: An alarm is not a diagnosis. It only says: look here.
-Host: Two limits. My data is random, and the models are toys.
-Host: I chose the noise. So don't expect the same drop in your system.
+[points The limits | The alarm misses some problems: still 0.86 at 69% | Random data and toy models: the size of the drop is not real | A label catches a wrong model, not a weak one | Only labelled questions show that]
+Host: But it stayed at 0.86 when hits fell to 69%.
+Host: So this alarm can miss a problem.
+Host: Two more limits. The data is random, and the models are toys.
+Host: The noise was chosen by hand. So don't expect the same drop in your system.
 Host: And a label catches the wrong model, not a weak one.
 Host: For that, you need questions with known answers.
 [points Quick check | a = [1, 0] and b = [5, 0] | Dot product? Cosine?]
