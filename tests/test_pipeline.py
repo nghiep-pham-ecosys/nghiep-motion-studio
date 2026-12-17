@@ -129,6 +129,13 @@ class Fixture(unittest.TestCase):
 
 
 class OrderTest(Fixture):
+    def test_cpu_device_reaches_the_voice_and_subtitle_steps(self):
+        # a voice step without --device picked "auto" and probed the GPU, even on a run asked to stay on the CPU
+        _, calls, _ = self.pipeline(device="cpu")
+        by_cmd = {c[3]: c for c in calls}
+        self.assertEqual(by_cmd["narrate"][-2:], ["--device", "cpu"])
+        self.assertEqual(by_cmd["subtitles"][-2:], ["--device", "cpu"])
+
     def test_steps_run_in_order_with_the_right_python(self):
         report, calls, _ = self.pipeline()
         self.assertTrue(report.ok)
@@ -137,6 +144,7 @@ class OrderTest(Fixture):
         self.assertEqual([s.step for s in report.steps], list(STEPS))
         by_cmd = {c[3]: c for c in calls}
         self.assertEqual(by_cmd["narrate"][0], str(self.tts))
+        self.assertEqual(by_cmd["narrate"][-2:], ["--device", "auto"])
         self.assertEqual(by_cmd["subtitles"][0], str(self.tts))
         self.assertEqual(by_cmd["render"][0], "py")
         self.assertIn("--check-drift", by_cmd["subtitles"])

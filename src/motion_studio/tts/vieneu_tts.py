@@ -165,7 +165,7 @@ class VieNeuTTS(TTSAdapter):
         try:
             import torch
 
-            if torch.cuda.is_available():
+            if torch.cuda.is_initialized():  # never probe the GPU here: is_available() opens it even on a CPU run
                 torch.cuda.empty_cache()
         except ImportError:
             pass

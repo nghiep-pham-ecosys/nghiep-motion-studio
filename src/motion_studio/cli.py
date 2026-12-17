@@ -84,8 +84,8 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
                         help="parallel clip builds in the visuals step (default: 3, or 2 when less than 5 GB of "
                              "memory is available when the step starts)")
     parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto",
-                        help="faster-whisper device of the subtitles drift check: auto (default; cuda when "
-                             "ctranslate2 sees a GPU, and the CPU when there is none or CUDA fails), cuda or cpu")
+                        help="device of the voice step and of the subtitles drift check: auto (default; the GPU "
+                             "when one is found, else the CPU), cuda or cpu (never opens the GPU)")
 
 
 def _tag(text: str) -> tuple[str, str]:
@@ -283,6 +283,9 @@ def engine_options(engine: str, voices: set[str], args: argparse.Namespace) -> d
 
 
 def _cmd_narrate(args: argparse.Namespace) -> int:
+    from .cpuonly import stay_on_cpu
+
+    stay_on_cpu(args.device)  # before any import of torch: libraries probe the GPU at import time
     from .narrate import narrate, save_scenes, timing_path
     from .tts import TTSAdapter, TTSError, get_adapter
     from .voice_mix import plan_voices
@@ -409,6 +412,9 @@ def _narration_lines(scenes_file: str, lang: str) -> tuple[list[str], list[str]]
 
 
 def _cmd_subtitles(args: argparse.Namespace) -> int:
+    from .cpuonly import stay_on_cpu
+
+    stay_on_cpu(args.device)
     from .subtitles import (DEFAULT_MODEL, SubtitleError, burn, drift, drift_setup, sidecar, video_size,
                             whisper_recogniser, write_srt)
 
