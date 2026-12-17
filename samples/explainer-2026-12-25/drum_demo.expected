@@ -1,0 +1,12 @@
+gas density 3.67 kg/m3, gas flow 34.3 L/s
+allowed gas speed 1.03 m/s
+drum: 20.6 cm wide, 82 cm high, 27.4 L
+
+twice the gas flow  1.03 m/s  29.1 cm wide
+half the pressure   1.46 m/s  24.5 cm wide
+half the K          0.52 m/s  29.1 cm wide
+K = 0.107           1.58 m/s  16.6 cm wide
+
+liquid 0.472 L/s: it fills the whole drum in 58 s
+5 min of liquid in the lower half: 284 L, 45 cm wide, 1.8 m high
+the same liquid in the narrow drum: a column 4.3 m high
