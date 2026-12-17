@@ -7,6 +7,7 @@ import datetime as dt
 import io
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -188,6 +189,49 @@ class PublishTest(unittest.TestCase):
         record = json.loads(staged.record.read_text())
         self.assertEqual((record["tag"], record["status"], staged.record.name), ("yt-demo-en", "staged", "demo.en.staged.json"))
         self.assertFalse(list(self.job.glob(".stage-*")), "the temporary manifest folder is removed")
+
+    def picture(self, name="demo.en.thumb.png", size=(1280, 720), head=b"\x89PNG\r\n\x1a\n", pad=0):
+        path = self.job / name
+        path.write_bytes(head + b"\x00\x00\x00\rIHDR" + struct.pack(">II", *size) + b"\x00" * (9 + pad))
+        return path
+
+    def test_stage_puts_the_thumbnail_on_the_release_and_names_it_for_the_long_video_only(self):
+        self.make_shorts()
+        _, fake = self.stage(thumbnail=self.picture(), shorts=True)
+        rel = fake.releases["yt-demo-en"]
+        self.assertIn("demo.en.thumb.png", rel["assets"])
+        self.assertEqual(rel["assets"][-1], "manifest.json")
+        items = rel["manifest"]["items"]
+        self.assertEqual(items[0]["thumbnail"], "demo.en.thumb.png")
+        self.assertGreater(len(items), 1)
+        self.assertFalse([i for i in items[1:] if "thumbnail" in i])
+
+    def test_stage_without_a_thumbnail_has_no_field(self):
+        _, fake = self.stage()
+        self.assertNotIn("thumbnail", fake.releases["yt-demo-en"]["manifest"]["items"][0])
+
+    def test_stage_refuses_a_bad_thumbnail_and_calls_nothing(self):
+        (self.job / "not.txt").write_text("x")
+        for path, message in ((self.job / "gone.png", "missing"), (self.picture(size=(1920, 1080)), "1920x1080"),
+                              (self.picture("big.png", pad=2_000_000), "under 2,000,000"),
+                              (self.picture("gif.png", head=b"GIF89a\x00\x00"), "not a PNG or JPEG"),
+                              (self.picture("wrong.jpg"), "right ending"), (self.job / "not.txt", "thumbnail is a"),
+                              (self.picture("a b.png"), "asset names")):
+            fake = FakeGh()
+            with self.subTest(path.name), self.assertRaisesRegex(PublishError, message):
+                self.stage(fake, thumbnail=path)
+            self.assertEqual(fake.cmds, [])
+
+    def test_cli_says_whether_there_is_a_thumbnail(self):
+        argv = ["stage-upload", str(self.video), "--scenes", str(self.scenes), "--publish-at",
+                "2099-12-01T19:00:00+07:00", "--dry-run"]
+        code, out, _ = self.run_cli(*argv)
+        self.assertEqual(code, 0)
+        self.assertIn("NOTE no thumbnail", out)
+        code, out, _ = self.run_cli(*argv, "--thumbnail", str(self.picture()))
+        self.assertEqual(code, 0)
+        self.assertIn("OK   thumbnail demo.en.thumb.png", out)
+        self.assertIn('"thumbnail": "demo.en.thumb.png"', out)
 
     def test_stage_refuses_without_a_passing_fresh_gate_and_calls_nothing(self):
         cases = {

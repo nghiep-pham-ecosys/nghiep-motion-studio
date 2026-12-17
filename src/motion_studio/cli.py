@@ -1,4 +1,4 @@
-"""Command line: ``motion-studio video|lesson|explainer|images-library|validate|render|narrate|subtitles|gate|shorts|stage-upload|...``."""
+"""Command line: ``motion-studio video|lesson|explainer|images-library|validate|render|narrate|subtitles|gate|shorts|thumbnail|stage-upload|...``."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from .render import RenderError, RenderOptions, plan, render, with_generated_vis
 from .schema import Scenes, ScenesError, load, load_schema
 from .subtitles import DEFAULT_MODEL as DEFAULT_WHISPER_MODEL, DRIFT_SETUPS
 from .theme import THEMES
+from .thumbnail import MAX_CHARS as THUMB_CHARS, STYLES as THUMB_STYLES
 from .visuals import GENERATED_KINDS, VisualError, missing_tools
 from . import workdir
 from .workdir import WorkDirError
@@ -574,6 +575,20 @@ def _cmd_clean(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_thumbnail(args: argparse.Namespace) -> int:
+    from .thumbnail import ThumbnailError, draw
+
+    try:
+        done = draw(args.line1, args.line2, args.out, accent=args.accent, host=args.host, pose=args.pose,
+                    style=args.style)
+    except (ThumbnailError, OSError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+    print(f"OK   {done.path}: style {done.style}, {done.character}/{done.pose}, {done.bytes / 1000:.0f} kB")
+    print("     look at it at 168 px wide too, then: motion-studio stage-upload ... --thumbnail " + str(done.path))
+    return 0
+
+
 def _cmd_stage_upload(args: argparse.Namespace) -> int:
     from .publish import PublishError, build, stage
 
@@ -584,11 +599,13 @@ def _cmd_stage_upload(args: argparse.Namespace) -> int:
         common = dict(text=text, tags=tags, shorts=args.shorts, shorts_every_days=args.shorts_every_days,
                       allow_gate_limits=args.allow_gate_limits, playlist=args.playlist,
                       topic=Path(args.topic) if args.topic else None,
-                      allow_thin_description=args.allow_thin_description, video_id=args.video_id, notes=notes)
+                      allow_thin_description=args.allow_thin_description, video_id=args.video_id, notes=notes,
+                      thumbnail=Path(args.thumbnail) if args.thumbnail else None)
         if args.dry_run:
             tag, manifest, files = build(Path(args.video), Path(args.scenes), args.publish_at, **common)
             print(json.dumps(manifest, indent=2, ensure_ascii=False))
             print(_playlist_line(manifest))
+            print(_thumbnail_line(manifest))
             for note in notes:
                 print(f"NOTE {note}")
             print(f"OK   dry run: {len(files)} file(s) would go to the draft release {tag}; nothing staged")
@@ -600,6 +617,7 @@ def _cmd_stage_upload(args: argparse.Namespace) -> int:
     for item in staged.manifest["items"]:
         print(f"OK   {item['key']}: {item['title']!r}, private until {item['publish_at']}")
     print(_playlist_line(staged.manifest))
+    print(_thumbnail_line(staged.manifest))
     for note in notes:
         print(f"NOTE {note}")
     print(f"OK   staged {len(staged.files)} file(s) and manifest.json on the draft release {staged.tag} "
@@ -615,6 +633,13 @@ def _playlist_line(manifest: dict) -> str:
     if not block:
         return "NOTE no playlist: pass --playlist <title> or --topic, or set playlists.by_language in voices.json"
     return f"OK   playlist {block['title']!r} ({block['privacy']}) for every item"
+
+
+def _thumbnail_line(manifest: dict) -> str:
+    name = manifest["items"][0].get("thumbnail")
+    if not name:
+        return "NOTE no thumbnail, YouTube will pick a frame: draw one with motion-studio thumbnail and pass --thumbnail"
+    return f"OK   thumbnail {name} for the long video"
 
 
 def _cmd_finish_upload(args: argparse.Namespace) -> int:
@@ -1006,6 +1031,19 @@ def build_parser() -> argparse.ArgumentParser:
                         f"${workdir.CLOUD_COPY_ENV}; off when unset)")
     c.set_defaults(func=_cmd_clean)
 
+    th = sub.add_parser("thumbnail", help="draw the 1280x720 thumbnail of a long video: two short lines and one character "
+                        "of the pose library (CPU only)")
+    th.add_argument("--line1", required=True, help=f"first line, at most {THUMB_CHARS} characters, e.g. '0.86'")
+    th.add_argument("--line2", required=True, help=f"second line, at most {THUMB_CHARS} characters, e.g. 'is not 86%%'")
+    th.add_argument("--accent", type=int, choices=(1, 2), default=1, help="the line in the accent colour (default: 1)")
+    th.add_argument("--host", default="host", metavar="CHARACTER",
+                    help="a character of samples/characters/hosts/characters.json (default: host)")
+    th.add_argument("--pose", help="a pose of its set, e.g. surprised (default: the pose for what the text says)")
+    th.add_argument("--style", choices=tuple(THUMB_STYLES), help="the look; take another one than the last videos had "
+                    "(default: one picked from the text, always the same for the same text)")
+    th.add_argument("--out", required=True, help="the .png or .jpg to write")
+    th.set_defaults(func=_cmd_thumbnail)
+
     su = sub.add_parser("stage-upload", help="put a gated video (and its Shorts) on a draft release of lab-to-prod "
                         "for the youtube-upload workflow; private and scheduled, never public")
     su.add_argument("video", help="the clean <work dir>/<job>/<job>.<lang>.mp4 whose .gate.json passed")
@@ -1027,6 +1065,8 @@ def build_parser() -> argparse.ArgumentParser:
     su.add_argument("--allow-thin-description", action="store_true",
                     help="stage even when the built description lacks the hook, the Vietnamese block or the "
                          "Links/Sources block, or a Short lacks its title or Vietnamese line")
+    su.add_argument("--thumbnail", metavar="FILE", help="the long video's thumbnail: a 1280x720 PNG or JPEG under 2 MB "
+                    "(motion-studio thumbnail draws one); without it YouTube picks a frame")
     su.add_argument("--video-id", help="the long video's YouTube id for the Shorts' 'Full video' line (default: "
                     "<job>/upload.json when the video went up first, else the title only)")
     su.add_argument("--dry-run", action="store_true", help="check and print the manifest; call nothing")
