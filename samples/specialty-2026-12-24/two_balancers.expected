@@ -1,0 +1,6 @@
+layer 4, reads no HTTP: one connection, two requests
+  GET /orders/7    answered by api-1     X-Forwarded-For: no
+  GET /images/cat  answered by api-1     X-Forwarded-For: no
+layer 7, reads the path: one connection, two requests
+  GET /orders/7    answered by api-1     X-Forwarded-For: yes
+  GET /images/cat  answered by images-1  X-Forwarded-For: yes

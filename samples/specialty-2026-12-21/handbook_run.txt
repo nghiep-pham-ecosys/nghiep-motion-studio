@@ -1,0 +1,8 @@
+== WITHOUT title/section at the front: the right chunk is at rank 14
+   6.23  01_hieu_chuan_ph#1     'Áp dụng cho máy đo pH cầm tay và máy đo đa chỉ tiêu MD-300 của phòng t'
+   5.17  01_hieu_chuan_ph#3     'Nhúng điện cực vào đệm 7,00 trước, chờ số đọc ổn định rồi xác nhận. Sa'
+   5.00  05_do_do_quang#2       'Kiểm tra nắp cảm biến không bị xước. Hiệu chuẩn điểm bão hoà không khí'
+== WITH title/section at the front: the right chunk is at rank 4
+   8.50  01_hieu_chuan_ph#3     'Tài liệu: Hiệu chuẩn máy đo pH. Mục: Các bước.\nNhúng điện cực vào đệm '
+   8.03  01_hieu_chuan_ph#1     'Tài liệu: Hiệu chuẩn máy đo pH.\nÁp dụng cho máy đo pH cầm tay và máy đ'
+   7.80  01_hieu_chuan_ph#2     'Tài liệu: Hiệu chuẩn máy đo pH. Mục: Chuẩn bị.\nDùng ba dung dịch đệm c'

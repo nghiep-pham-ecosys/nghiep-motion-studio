@@ -1,0 +1,9 @@
+case                   the bot said         first check that fails
+all good               Port 8443.           none
+vague question         Port 9100.           1 question is clear
+old copy in the index  Port 443.            2 page is in the index, current copy
+page never indexed     I can't answer.      2 page is in the index, current copy
+other words            Restart the client.  3 found in the top k
+cut too early          Install the client.  4 kept after ranking
+prompt too long        I can't answer.      5 in the final prompt
+model ignored it       Usually port 443.    6 answer uses and cites it

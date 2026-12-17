@@ -1,0 +1,14 @@
+list              P@5   R@5   RR
+A                0.60  1.00  0.50
+B                0.20  0.33  1.00
+
+my handbook       R@3   R@5   RR
+before: rank 14  0.00  0.00  0.07
+after:  rank  4  0.00  1.00  0.25
+
+question   found  relevant  R@5
+Q1             5         5  1.00
+Q2             0         1  0.00
+Q3             0         1  0.00
+all passages in one pot:  0.71
+average per question:     0.33
