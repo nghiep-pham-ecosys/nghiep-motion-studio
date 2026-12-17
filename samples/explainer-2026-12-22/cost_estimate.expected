@@ -1,0 +1,19 @@
+1) Price table in config/models.yaml (USD / MTok), output cap with max_tokens=1024
+   model                  input  output    output cap
+   claude-fable-5-2         8.0    40.0     $0.040960
+   claude-fable-5-1        10.0    50.0     $0.051200
+   claude-opus-5-5          4.0    20.0     $0.020480
+   claude-sonnet-5-5        2.0    10.0     $0.010240
+   claude-haiku-5-5         0.1     0.5     $0.000512
+
+2) Before calling claude-haiku-5-5: the output costs at most $0.000512.
+   The input is not known in advance: count it with client.count_tokens(...) (script 03),
+   or measure it from one identical call.
+
+3) After the call: read usage, split the cost
+   effort=low   28 in / 14 out | input $0.00000280 + output $0.00000700 (thinking $0.00000100) = $0.00000980 | estimate_cost_usd $0.00000980
+   effort=high  28 in / 24 out | input $0.00000280 + output $0.00001200 (thinking $0.00000600) = $0.00001480 | estimate_cost_usd $0.00001480
+
+4) Cache: usage also has cache_creation_input_tokens and cache_read_input_tokens.
+   This request sets no cache_control, so both are 0. Script 02 turns on prompt caching
+   and prices the cache.
