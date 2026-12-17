@@ -176,6 +176,38 @@ class SampleLineTests(unittest.TestCase):
         self.assertNotIn("Sample", lesson.speaking_notes)
 
 
+class OpeningTests(unittest.TestCase):
+    """``Title:``, ``Open:`` and ``**Scene:**``: the situation first, then a short intro."""
+
+    OWN = LESSON.replace("### (a)", "Title: Say No to a Widget\nOpen:\n- Minh: No widget. Sorry.\n"
+                         "- Lan: Try this. We can ship it on Friday.\n\n### (a)", 1).replace(
+                             "Follow-up:", "**Scene:** Now a call with a customer.\n\nFollow-up:", 1)
+
+    def test_without_the_fields_nothing_changes(self) -> None:
+        lesson, doc = build()
+        self.assertEqual((lesson.video_title, lesson.opening, lesson.scene_line), ("", [], ""))
+        self.assertTrue(doc["title"]["en"].startswith("English for engineers: "))
+        self.assertTrue(doc["scenes"][0]["narration"]["en"].startswith("Hello, and welcome"))
+
+    def test_the_situation_plays_before_the_intro(self) -> None:
+        _, doc = build(self.OWN)
+        lines = [s["narration"]["en"] for s in doc["scenes"]]
+        self.assertEqual(doc["title"]["en"], "Say No to a Widget")
+        self.assertEqual(lines[:2], ["No widget. Sorry.", "Try this. We can ship it on Friday."])
+        self.assertEqual([s["visual"]["talk"] for s in doc["scenes"][:2]], ["him", "her"])
+        self.assertEqual(doc["scenes"][0]["chapter"]["en"], "Intro")
+        self.assertFalse(any("welcome" in line for line in lines))
+        self.assertIn("Both of our voices are AI voices.", lines[-4:])
+        self.assertIn("Now a call with a customer.", lines)
+        self.assertFalse(any("job interview" in line for line in lines))
+
+    def test_a_wrong_field_is_refused(self) -> None:
+        with self.assertRaisesRegex(L.LessonError, "Open: write"):
+            L.parse_lesson(self.OWN.replace("- Minh: No widget", "- Bob: No widget"))
+        with self.assertRaisesRegex(L.LessonError, "at most 100"):
+            L.parse_lesson(self.OWN.replace("Say No to a Widget", "x" * 101))
+
+
 class BuilderTests(unittest.TestCase):
     def setUp(self) -> None:
         self.lesson, self.doc = build()
