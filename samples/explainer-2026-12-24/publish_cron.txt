@@ -1,0 +1,8 @@
+# .github/workflows/publish.yml in lab-to-prod at 3d9cafd, lines 15-21, unchanged
+  schedule:
+    # Early runs 00:30 and 03:30 (Mon-Sat local): they start late, then wait until 08:15. One waiter at a time.
+    - cron: "30 17 * * 0-5"
+    - cron: "30 20 * * 0-5"
+    # Fallbacks 08:15 and 09:00: they go at once when they start; posts already in published.json are skipped.
+    - cron: "15 1 * * 1-6"
+    - cron: "0 2 * * 1-6"
