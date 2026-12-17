@@ -4,7 +4,7 @@ Status: in progress. Built so far: the `scenes.json` schema and the ffmpeg
 renderer (step 4, issue 6), the voice step with per-line timing (step 3,
 issue 7), generated visuals (step 2, issue 8), subtitles (step 5,
 issue 9), the quality gate (step 6, issue 10), the work dir that keeps
-renders off the local disk (issue 22), Shorts (part of step 7, issue 11) and
+renders off the local disk (issue 22), Shorts and thumbnails (step 7, issues 11 and 109) and
 the upload to YouTube as private, scheduled drafts (step 8, issue 12), and
 one command from a topic file to a gated video with its Shorts (`motion-studio
 video`, issue 13), and a full English lesson as an animated two-person dialogue
@@ -43,7 +43,7 @@ Vietnamese videos come from the same file and differ only in voice and text.
 | 4 | Assembly | `scenes.json` + visuals + audio -> 1080p MP4 per language | ffmpeg (title cards, fit and Ken Burns on images, clips, frame-exact audio, two-pass `loudnorm` on the final mix) | **built** (`motion-studio render`) |
 | 5 | Subtitles | MP4 audio + narration -> SRT per language | narration timing, local speech-to-text alignment | **built** (`render`, `motion-studio subtitles`) |
 | 6 | Quality gate | MP4 + sidecars + `factcheck.md` -> pass/fail and `.gate.json` | ffprobe and ffmpeg (`loudnorm` analysis, `blackdetect`), the drift report, the scenes and the last jobs: duration, loudness, black frames, subtitle drift, variety, fact check | **built** (`motion-studio gate`, `just gate`) |
-| 7 | Extras | MP4 + `scenes.json` -> thumbnail, description, chapters, Shorts | ffmpeg + templates | Shorts **built** (`motion-studio shorts`, `just shorts`); description and chapters **built** (`stage-upload`); the thumbnail planned |
+| 7 | Extras | MP4 + `scenes.json` -> thumbnail, description, chapters, Shorts | ffmpeg + templates | Shorts **built** (`motion-studio shorts`, `just shorts`); description and chapters **built** (`stage-upload`); thumbnail **built** (`motion-studio thumbnail`, `just thumbnail`, see "Thumbnails") |
 | 8 | Upload | gated MP4 + SRT (+ Shorts) -> private, scheduled YouTube videos, `upload.json` | a draft GitHub release + the `youtube-upload` workflow in lab-to-prod (YouTube Data API, free quota) | **built** (`motion-studio stage-upload`, `finish-upload`) |
 
 ### `scenes.json`
@@ -899,6 +899,34 @@ scenes, chapters every three scenes, 1920x1080): three clips of 47.2, 47.4 and
 48.8 s, each 1080x1920 with audio, at -14.07, -14.01 and -14.03 LUFS and a
 true peak of -12.0 to -12.4 dBTP.
 
+## Thumbnails (issue 109)
+
+`motion-studio thumbnail --line1 "0.86" --line2 "is not 86%" --out X.png` (or `just thumbnail ...`) draws the picture
+YouTube shows for a long video (without one it picks a frame). The tool is `src/motion_studio/thumbnail.py`: one SVG, rasterised by ffmpeg's librsvg
+decoder on the CPU. It uses no model, no browser and no new dependency.
+
+- **Output.** 1280x720 (16:9), PNG or JPEG by the ending of `--out`, under 2,000,000 bytes.
+- **Text.** Two lines, at most 22 characters each. The ink of each line is measured in the font that draws it and
+  scaled to the line's box. A long line is condensed to 78 % of its width at most, and breaks into two rows when that
+  makes the type at least 15 % larger. Type under 84 px (11 px when YouTube shows the picture 168 px wide) is refused
+  with the line's name. `--accent 1|2` picks the line in the accent colour.
+- **Styles.** `night` (dark blue, amber), `poster` (yellow, a red disc, a black slab), `desk` (mint wall, indigo desk)
+  and `window` (orange, monospaced type in a dark window). They differ in colours, composition, the character's side
+  and type. Without `--style` the text picks one, always the same for the same text; pass another one when the last
+  videos had it.
+- **Corner.** YouTube prints the length of the video in the bottom right corner. No style draws text or a character in
+  the last 240 x 120 px; a test checks the pixels.
+- **Character.** `--host` takes any character whose `places` include `thumbnail`, `--pose` a pose of its set (default:
+  the pose for the intent of the text, as in the videos; the characters without a set have the pose `still`).
+  `samples/characters/hosts/cutouts.json` holds the outline of each picture as an SVG path, traced once on the CPU
+  (OpenCV GrabCut with hand-placed hints). The white sticker edge is that outline with a stroke. Each outline names the
+  sha256 of its picture: a pose that is drawn again must be traced again, and until then it is refused.
+- **Upload.** `stage-upload --thumbnail X.png` checks the file (type by content, size, dimensions), puts it on the
+  draft release and names it in the `thumbnail` field of the long video's item. lab-to-prod sets it with
+  `thumbnails.set` after the upload. Shorts get none. Without the flag `stage-upload` prints a NOTE and works as before.
+
+Before an upload, look at the picture at full size and at 168 px.
+
 ## Upload to YouTube (issue 12)
 
 Uploads are automatic but stay private until Nghiep approves the weekly
@@ -958,6 +986,8 @@ token. Three steps:
    the lesson videos. lab-to-prod finds the playlist by exact title among the
    channel's playlists, creates it when missing (public by default), and adds
    each video once.
+   With `--thumbnail X.png`, the picture is an asset too and the long video's item has
+   `"thumbnail": "X.png"` (see "Thumbnails").
    The mp4s, SRTs and `manifest.json` go up as assets of the **draft**
    release `yt-<job>-<lang>` of lab-to-prod (`gh release create --draft`,
    `gh release upload --clobber`; manifest last). Draft releases and their
@@ -1012,7 +1042,7 @@ binary), so the tests use a fake gh. `$MOTION_STUDIO_RELEASE_REPO` (or
    under 200 ms; no black frames; chapters match scene boundaries; output
    plays in a standard player. The render tests check resolution, codecs,
    frame count and audio/video end alignment.
-5. Extras: thumbnail readable at small size; description lists chapters.
+5. Extras: thumbnail readable at small size (168 px wide; `motion-studio thumbnail` refuses smaller type); description lists chapters.
 
 ## Link to lab-to-prod
 

@@ -20,6 +20,8 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
     ``--playlist <title>``, else the topic file's ``playlist`` preset (``--topic``), else the preset of the
     video's language in voices.json (``playlists.by_language``). lab-to-prod finds that playlist by title or
     creates it, then adds the video.
+    ``--thumbnail`` (a 1280x720 PNG or JPEG under 2 MB, see :mod:`.thumbnail`) goes up as an asset too, named in the
+    ``thumbnail`` field of the long video's item; lab-to-prod sets it after the upload. A Short gets none.
 
 ``finish`` (``motion-studio finish-upload``)
     Reads ``result.json`` of the batch from the newest live workflow run that has it (a green tag run's artifact
@@ -45,7 +47,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
-from . import workdir, ytcopy
+from . import thumbnail as thumbs, workdir, ytcopy
 from .gate import Limits, sidecar
 from .schema import load
 from .shorts import chapter_starts
@@ -434,12 +436,13 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
           shorts: bool = False, shorts_every_days: float = 1.0, allow_gate_limits: bool = False,
           now: _dt.datetime | None = None, playlist: str | None = None,
           topic: Path | None = None, allow_thin_description: bool = False, video_id: str | None = None,
-          notes: list[str] | None = None) -> tuple[str, dict[str, Any], list[Path]]:
+          notes: list[str] | None = None, thumbnail: Path | None = None) -> tuple[str, dict[str, Any], list[Path]]:
     """Check everything and build ``(tag, manifest, files)``; touches nothing outside this machine.
     ``playlist`` is a playlist title (``--playlist``), ``topic`` the video's topic file (see :func:`choose_playlist`).
     ``text`` (``--description-file``) replaces the built long description. A description that lacks a required part
     is refused unless ``allow_thin_description``; ``notes`` collects what fell back to a default. ``video_id`` is the
-    long video's YouTube id for the Shorts' "Full video" line (default: ``<job>/upload.json``, else the title only)."""
+    long video's YouTube id for the Shorts' "Full video" line (default: ``<job>/upload.json``, else the title only).
+    ``thumbnail`` is the long video's picture."""
     video = Path(video)
     job_name, lang = video_parts(video)
     job = video.resolve().parent
@@ -480,6 +483,13 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
               "captions": srt.name, "title": title, "description": desc, "tags": tags, "language": lang,
               "publish_at": when.isoformat(), "synthetic_media": True}]
     files = [_asset(job / video.name), srt]
+    if thumbnail is not None:
+        try:
+            thumbs.check_image(thumbnail)
+        except (thumbs.ThumbnailError, OSError) as exc:
+            raise PublishError(f"thumbnail refused, nothing staged: {exc}") from exc
+        files.append(_asset(Path(thumbnail)))
+        items[0]["thumbnail"] = Path(thumbnail).name
     if shorts:
         more, more_files = short_items(job, job_name, lang, title, tags, when, shorts_every_days, scenes.doc,
                                        timeline, playlist_title, video_id or full_video_id(job, video), thin, notes)
@@ -520,12 +530,13 @@ def stage(video: Path, scenes_file: Path, publish_at: str, gh: Gh | None = None,
           text: str | None = None, tags: list[str] | None = None, shorts: bool = False, shorts_every_days: float = 1.0,
           allow_gate_limits: bool = False, now: _dt.datetime | None = None, playlist: str | None = None,
           topic: Path | None = None, allow_thin_description: bool = False, video_id: str | None = None,
-          notes: list[str] | None = None) -> Staged:
+          notes: list[str] | None = None, thumbnail: Path | None = None) -> Staged:
     """Build the manifest and put the batch on a draft release; write ``<job>.<lang>.staged.json`` on success."""
     gh = gh or Gh()
     repo = repo_name(repo)
     tag, manifest, files = build(video, scenes_file, publish_at, text, tags, shorts, shorts_every_days,
-                                 allow_gate_limits, now, playlist, topic, allow_thin_description, video_id, notes)
+                                 allow_gate_limits, now, playlist, topic, allow_thin_description, video_id, notes,
+                                 thumbnail)
     job = Path(video).resolve().parent
     with workdir.active_job(job):  # the cap or a cleanup must not delete the files while they go up
         release = _release(gh, tag, repo)

@@ -162,6 +162,12 @@ gate video scenes *args:
 shorts video *args:
     python3 -m motion_studio shorts "{{video}}" {{args}}
 
+# Draw a long video's thumbnail (1280x720, two lines, one character; styles night, poster, desk, window), e.g.
+# just thumbnail --line1 "0.86" --line2 "is not 86%" --style poster --out ~/.cache/nghiep-motion-studio/work/rag/rag.en.thumb.png
+[positional-arguments]
+thumbnail *args:
+    @python3 -m motion_studio thumbnail "$@"
+
 # Stage a gated video on a draft release of lab-to-prod for the youtube-upload workflow (private, scheduled), e.g.
 # just stage-upload ~/.cache/nghiep-motion-studio/work/rag/rag.en.mp4 --scenes samples/rag/scenes.json --publish-at 2026-12-01T19:00:00+07:00 --shorts
 stage-upload video *args:

@@ -9,7 +9,7 @@ cloned voice in both languages with VieNeu and Chatterbox, and a voice per
 scene or speaker with a `voice_mix` policy; see [docs/voices.md](docs/voices.md)),
 generated visuals (Manim diagrams and scenes, animated code, VHS terminal
 recordings), subtitles, loudness normalisation, a quality gate for rendered videos, Shorts cut from
-each video, a work dir with a size cap that is cleaned after upload, the hand-off to YouTube as
+each video, thumbnails, a work dir with a size cap that is cleaned after upload, the hand-off to YouTube as
 private, scheduled drafts, one command that runs every step from a topic file, the English lesson as a dialogue,
 and the daily explainer of a lab-to-prod post (or a study lesson) with code, output and chart cards.
 
@@ -175,6 +175,18 @@ just shorts ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 --scenes samples
 
 Each clip is 1080x1920 with the chapter title, large burned-in subtitles and audio normalised to -14 LUFS.
 A video too short for three clips is reported (exit 1), never padded.
+
+Thumbnail (1280x720, two short lines and one character; see "Thumbnails" in [docs/spec.md](docs/spec.md)):
+
+```sh
+just thumbnail --line1 "0.86" --line2 "is not 86%" --style poster --out ~/.cache/nghiep-motion-studio/work/demo/demo.en.thumb.png
+```
+
+Styles: `night`, `poster`, `desk`, `window`; take another one than the last videos had. `--accent 1|2` colours a line,
+`--host` and `--pose` pick the character. A line over 22 characters, or too long to read at 168 px, is refused. Pass the
+file to `stage-upload --thumbnail`.
+
+![One thumbnail in each style](docs/thumbnail-styles.jpg)
 
 Upload to YouTube (private and scheduled; see "Upload to YouTube" in [docs/spec.md](docs/spec.md)):
 
