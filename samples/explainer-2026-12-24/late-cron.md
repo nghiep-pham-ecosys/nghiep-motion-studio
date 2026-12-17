@@ -17,7 +17,8 @@ The first week is also in a blog article of the same project, "Build log #2: whe
 ## Worked example
 
 1. Monday 16 November: the post for 08:15 was not there at 09:20, so the workflow was started by
-   hand. The diagnosis was "GitHub skipped the run". The run list showed later that a scheduled run did start, at 14:55. A backup cron, 45 minutes later, was added (pull request 29).
+   hand. The diagnosis was "GitHub skipped the run". The run list shows a scheduled run that started at
+   14:55, most likely the one for 08:15: not skipped, only very late. A backup cron, 45 minutes later, was added (pull request 29).
 2. Tuesday 17 November: the run for 08:15 started at 16:09, 7 hours and 54 minutes late. The backup was 8 hours late.
 3. The measurement (issue 32), runs of 12 to 17 November: publish 6.3 to 7.9 hours late, blog 6.3 to 7.9, metrics 4.5 to
    8.5. Not one run was on time.
@@ -28,13 +29,14 @@ The first week is also in a blog article of the same project, "Build log #2: whe
 5. 18, 19 and 20 November: the post went out at 08:15 three times.
 
 `runs.csv` lists all 100 scheduled runs of the workflow from 17 November to 17 December. `mornings.py` counts the 26
-mornings after the fix, Monday to Saturday: 15 ok, 11 late. From 8 to 15 December, 7 mornings in a row were late
+mornings after the fix, Monday to Saturday: 15 ok, 11 late. "ok" means that the run was on time, not that a post went
+out. From 8 to 15 December, 7 mornings in a row were late
 (Sunday is not in the cron line). The first run of 8 December came at 12:45, of 15 December at 20:25. On 2 and 12 December
 a run started at 00:20 and 00:28: too early, so the script skipped it. It can wait only for a start from 02:45 on.
 On 7 of the 11 late mornings the post went out because the workflow was started by hand (published.json and the list
-of manual runs); on 3 a late scheduled run did it; one was a Saturday without a post on that channel.
+of manual runs; it was started by hand on 8 of them); on 3 a late scheduled run did it; one was a Saturday without a post on that channel.
 
-`run_log.txt` holds lines from the logs of 4 runs, without the time stamps and with shortened line ends:
+`run_log.txt` holds lines from the logs of 4 runs, without the time stamps (not every line of each log):
 https://github.com/nghiep-pham-ecosys/lab-to-prod/actions/runs/44203428305 (18 November), 49637403328 (16 December),
 48836640811 (12 December) and 47996741913 (8 December).
 

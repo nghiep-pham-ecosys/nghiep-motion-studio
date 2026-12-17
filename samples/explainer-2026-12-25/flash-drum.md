@@ -13,7 +13,7 @@ density, K and the height to diameter ratio are illustrative. The library is a s
   https://en.wikipedia.org/wiki/Souders%E2%80%93Brown_equation
 - Then: area = gas volume flow / u_max, diameter = sqrt(4 x area / pi), height = ratio x diameter. The library expects a
   ratio of usually 3 to 5.
-- K is not a constant of nature. The library notes give about 0.07 m/s for a drum with a mesh pad (Towler and Sinnott).
+- K is not a constant of nature. The example uses 0.07. The library notes give about 0.07 m/s for a drum with a mesh pad (Towler and Sinnott).
   Wikipedia quotes 0.107 m/s from the GPSA data book for a drum with a mesh pad at low pressure, and half of that
   without a pad.
 

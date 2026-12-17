@@ -25,7 +25,7 @@ Sources:
 
 ## Same question, two prices
 Short: The same question can cost 100 times more | With the same cap, one model costs up to 5 cents and another a twentieth of a cent. | Cùng một giới hạn token, model này tốn tới 5 cent, model kia chỉ một phần hai mươi cent.
-[chart The most that 1024 output tokens can cost, in dollars | Fable 5.1 = 0.0512 (0.0512) | Haiku 5.5 = 0.000512 (0.000512)]
+[chart The most that 1024 output tokens can cost, in cents | Fable 5.1 = 5.12 (5.12) | Haiku 5.5 = 0.0512 (0.05)]
 Host: How much does one call to a language model cost?
 Host: Take the same question, and the same limit on the answer.
 Host: On one model, the answer costs up to 5 cents.
@@ -35,17 +35,17 @@ Host: And most of what you pay for can be text that you never see.
 Host: So we read one bill, line by line.
 Host: Then we put a ceiling on a call before we send it.
 Host: And then we let a chat run for 10 turns, and watch the input.
-Host: The code comes from a course module that I wrote and merged in November.
+Host: Part of the code comes from a course module that I merged in November.
 
 ## What the bill counts
 [flow One call | tokens in, tokens out -> times the price -> your bill]
 Host: You pay for tokens. A token is a piece of a word.
 Host: There are two kinds: the tokens you send, and the tokens you get.
 Host: Each kind has its own price, for one million tokens.
-[output cost_estimate.expected 1-7 | Prices and caps, from my course script]
-Host: This is the output of my script.
+[output cost_estimate.expected 1-7 | Prices and caps, from the course script]
+Host: This is the output of a script from the course.
 Host: The first two columns are dollars for one million tokens.
-Host: I checked them on the pricing page on 17 December.
+Host: They are from the pricing page, read on 17 December.
 Host: Look at Opus 5.5: 4 dollars in, and 20 dollars out.
 Host: On all 5 models, output costs 5 times as much as input.
 Host: So a long answer hurts more than a long question.
@@ -87,7 +87,7 @@ Host: The cap, times the output price, divided by one million.
 Host: The names are Vietnamese, because the course started in Vietnamese.
 Host: "Gia" means price. The long name means: cap on the output cost.
 Host: The price is not typed into the code. It comes from a config file.
-Host: Prices change. I want to change them in one place.
+Host: Prices change. With one file, you change them in one place.
 Host: And if a model has no price in that file, the result is "not a number".
 Host: The script does not guess. A missing price should look like a hole.
 [output cost_estimate.expected 1-7 | The last column: the cap]
@@ -100,7 +100,7 @@ Host: You know this before you send anything.
 Short: An empty answer that still costs money | A very small max_tokens can be used up by thinking: no answer, and a price. | Đặt max_tokens quá nhỏ: phần suy nghĩ dùng hết, câu trả lời rỗng, vẫn mất tiền.
 [code tight_cap.py 11-17 | tight_cap.py: one question, two caps]
 Host: So let's make the cap very small, and save money. Right?
-Host: I tried it on the mock client of the course.
+Host: The script on screen tries it on the mock client of the course.
 Host: A mock is a stand-in for the API. It costs nothing.
 Host: The token counts are invented, but it follows the same rule.
 Host: The same question, once with 1024 tokens, and once with 10.
@@ -115,7 +115,7 @@ Host: So a cap is a safety belt. It is not a way to save money.
 ## The setting that does save money
 [output cost_estimate.expected 13-15 hl 14-15 | Course script: low and high effort, from the mock]
 Host: To spend less, ask for less thinking. That setting is called effort.
-Host: This is the last part of my course script, again with the mock.
+Host: This is the last part of the course script, again with the mock.
 Host: It asks one question twice: with low effort, and with high effort.
 Host: The input is the same: 28 tokens.
 Host: The output grows from 14 to 24 tokens, and all of that is thinking.
@@ -134,13 +134,13 @@ Host: Effort is soft. It moves the average, and it promises no number.
 
 ## Ten turns later
 Short: Why a long chat gets expensive | Each turn sends the whole history again, so turn 10 sends 3,700 tokens for a question of 100. | Mỗi lượt gửi lại cả lịch sử, nên lượt 10 gửi 3.700 token cho câu hỏi chỉ 100 token.
-[flow Every turn sends everything | turn 1: question -> turn 2: question, answer, question -> turn 3: all of it, and more]
+[flow Every turn sends everything | turn 1: the question -> turn 2: the history and a question -> turn 3: a longer history and a question]
 Host: One call is cheap. So where do the big bills come from?
 Host: From many calls. And from one habit of chat.
-Host: The API has no memory of your last call.
+Host: By default, the API has no memory of your last call.
 Host: So in the simple setup, every turn sends the whole history again.
 [code one_call.py 26-33 hl 29-31 | one_call.py: an example chat]
-Host: Here is an example, with sizes that I made up.
+Host: Here is an example, with made-up sizes.
 Host: A question is 100 tokens, and an answer is 300.
 Host: There is no thinking here, and no cache. We run 10 turns.
 [chart Input tokens in one turn (example) | Turn 1 = 100 (100) | Turn 10 = 3700 (3,700) | source one_call.py]
@@ -159,7 +159,7 @@ Host: Prompt caching attacks exactly this part. I made another video about it.
 ## What I take from this
 Short: A cost estimate is for blocking | Work out the worst case before the call, and refuse it when it is over budget. | Ước tính trước khi gọi là để chặn, không phải để báo cáo.
 [points My view | Before the call: a ceiling, to block | After the call: the usage numbers, to learn | Never judge a price by one call | source my course module 06]
-Host: Here is my view after I wrote this module.
+Host: Here is my view.
 Host: An estimate before the call is for blocking, not for reporting.
 Host: If the worst case is over the budget, don't send it.
 Host: After the call, read the real numbers, and learn from them.
@@ -171,7 +171,7 @@ Host: The input comes on top. The API can count it for you first.
 Host: And it holds for one request. An agent that loops needs its own budget.
 Host: Watch the fine print too. Haiku 5.5 has a second price list.
 Host: Over 100,000 tokens in the prompt, every token costs 5 times more.
-Host: My example never gets near that. A chat with a big document can.
+Host: This example never gets near that. A chat with a big document can.
 Host: One more: the cheap model was 100 times cheaper per token.
 Host: That does not make your bill 100 times smaller.
 Host: Models do not think the same amount, and some need a second try.
@@ -188,4 +188,4 @@ Host: What is the most that the output can cost?
 Host: About 1 cent. You can do it in your head: a thousandth of 10 dollars.
 Host: The code, the prices and the fact check are linked below.
 Host: The voice is my own, cloned by a local AI model.
-Host: And now I am curious: what does one call cost in your project?
+Host: And your turn: what does one call cost in your project?

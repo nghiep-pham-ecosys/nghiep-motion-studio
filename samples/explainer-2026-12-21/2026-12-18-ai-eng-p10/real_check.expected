@@ -14,5 +14,5 @@ ERROR: content/calendar.yaml: 2026-12-14: work 'psl-robot-arm' is not in content
 $ python tools/validate.py
 23 post folder(s) checked, 0 error(s), 3 warning(s)
 
-# 4. The ledger and the parked list, counted on 2026-12-17
+# 4. The ledger and the parked list, counted on 17 December (2026-12-17)
 35 entries, 66 parked

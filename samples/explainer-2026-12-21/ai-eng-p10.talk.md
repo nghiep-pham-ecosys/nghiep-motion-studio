@@ -24,11 +24,11 @@ Host: I had 66 posts planned, and an AI agent to draft them.
 Host: Then I asked one question: is there finished work behind each post?
 Host: The answer was 0 of 66.
 Host: So I wrote a check that fails, and all 66 went back on the shelf.
-[points What you will see | How a plan drifts away from the work | The list that the agent has to answer to | The real check, on a calendar I broke on purpose | A false post that still passes]
+[points What you will see | How a plan drifts away from the work | The list that the agent has to answer to | The real check, on a calendar broken on purpose | A false post that still passes]
 Host: I will show you how the plan got there.
 Host: Then the list that fixed it, and the check that reads the list.
-Host: I will break my own calendar, and run the real check on it.
-Host: And then I will get a false post through, with 0 errors.
+Host: Then we break a copy of my calendar, and run the real check on it.
+Host: And then we get a false post through, with 0 errors.
 
 ## A topic is not proof
 [flow Before the check | a list of topics -> the agent writes a draft -> a post about my work]
@@ -42,8 +42,8 @@ Host: A topic is only a plan. "An agent with tools", for example.
 Host: A language model can write a good post about that plan.
 Host: And it can write it in the first person: "I built this."
 Host: The text will look the same, whether it is true or not.
-Host: And I would have to remember, for each post, what I really did.
-Host: With one post, that is easy. With 66, I don't trust my memory.
+Host: So somebody has to remember, for each post, what was really done.
+Host: With one post, that is easy. With 66, memory is not enough.
 Host: To be clear, this is not a story about a fake post that went out.
 Host: The problem is that nothing would have stopped one.
 
@@ -54,10 +54,10 @@ Host: It has one entry for each piece of merged work.
 Host: Each entry has an ID, a link to the change, and a merge date.
 Host: And it has a sentence or two about what the work does.
 Host: In November it started with 11 entries.
-Host: Today it has 35. I write an entry after the merge, not before.
+Host: By 17 December it had 35. I write an entry after the merge, not before.
 Host: The file also lists the repositories that may be a source.
 Host: If a repository is not on that list, its work can't become a post.
-Host: That matters to me. Some of my work is private, and it stays private.
+Host: So work that is not on the list stays out of the posts.
 [flow After the check | merged work -> ledger entry -> calendar item -> draft -> post]
 Host: Now the order is turned around.
 Host: First the work is merged. Then it gets an entry.
@@ -106,29 +106,29 @@ Host: That is the point. It gives the same answer every time.
 Host: The script also compares each post with its calendar item.
 Host: If the two name different work, that is an error too.
 
-## I broke my own calendar
-Short: I broke my own calendar to test the check | One deleted line, and the real validator stops the pull request. | Xóa một dòng trong lịch, và bộ kiểm tra thật báo lỗi ngay.
+## A broken copy of my calendar
+Short: A broken calendar, to test the check | One deleted line, and the real validator stops the pull request. | Xóa một dòng trong lịch, và bộ kiểm tra thật báo lỗi ngay.
 [output real_check.expected 1-4 hl 3-3 | The real check: no work]
-Host: A toy is easy. So I ran the real check too.
-Host: I made a scratch copy of my repository, and I broke it.
-Host: First, I deleted one line: the work of the post for 14 December.
+Host: A toy is easy. So this video runs the real check too.
+Host: We take a scratch copy of my repository, and we break it.
+Host: First, we delete one line: the work of the post for 14 December.
 Host: The validator says: every item needs work, with an ID from the ledger.
-Host: It reports 2 errors. I show you one of them.
+Host: It reports 2 errors. One of them is on the screen.
 Host: The other says that the post no longer matches the calendar.
 Host: And an error here is not a hint. It blocks the merge.
 [output real_check.expected 6-9 hl 8-8 | The real check: work that does not exist]
-Host: Second, I put the line back, with an ID that I made up.
-Host: "Robot arm". That would be a nice project. I have not built it.
+Host: Second, we put the line back, with an ID that does not exist.
+Host: "Robot arm" is an invented name, only for this test.
 Host: The validator looks for it, and does not find it.
 Host: So the agent can't invent an ID either.
 
 ## The false post that passes
 Short: This false post passes my check | A real work ID with a false topic gives 0 errors, because the check compares IDs, not meaning. | Mã việc thật nhưng chủ đề sai vẫn qua với 0 lỗi, vì máy chỉ so mã, không đọc nghĩa.
 [output real_check.expected 11-15 hl 13-13 | The real check: a false topic with a real ID]
-Host: Now the part that I like less.
-Host: Third run. I keep a real ID, and I change only the topic.
+Host: Now the weak side.
+Host: Third run. The ID is real, and only the topic is changed.
 Host: It now says: I trained my own language model in one weekend.
-Host: I did not. But look at the last line.
+Host: That topic is invented too, only for this test. Look at the last line.
 Host: 0 errors.
 Host: The check compares IDs and dates. It does not read.
 Host: It knows that some work exists. It can't know if the post is about it.
@@ -138,8 +138,8 @@ Host: The fact check now opens the merged change itself.
 Host: If a post says that I built, measured or fixed something, it looks for it.
 Host: It must be in the code, in a test, or in the pull request text.
 Host: If it is not there, the sentence is cut.
-[points It caught a sentence about itself | The draft: every post points to a merged pull request | The ledger also accepts a commit | So the sentence was changed before the post went out | source content/2026-W51/fact-check.md]
-Host: Here is a real case, and it is a little funny.
+[points It caught a sentence about itself | The draft: every post points to a merged pull request | The ledger also accepts a commit | So the sentence was changed before the post went out | source the fact check of week 51 in lab-to-prod]
+Host: Here is a real case.
 Host: The review read the post that this video is based on.
 Host: The short version said: every post points to a merged pull request.
 Host: But the ledger also accepts a commit. So the sentence was wrong.
@@ -161,7 +161,7 @@ Host: So let code check what code can check: an ID, a date, a link.
 Host: And keep a careful reader for the meaning.
 [points The price | Less merged work means fewer posts | An empty day stays empty | Counted on 2026-12-17: 66 items still parked | source post.md and the calendar]
 Host: It has a price. A week with less merged work gets fewer posts.
-Host: One month later, 66 items are still on the parked list.
+Host: One month later, on 17 December, all 66 were still parked.
 Host: I think that is fine. An empty day costs me very little.
 Host: One false post about my own work would cost me much more.
 Host: This view has a limit. My work leaves a trace: a pull request.

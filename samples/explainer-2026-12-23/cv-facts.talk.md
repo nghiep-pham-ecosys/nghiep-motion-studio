@@ -6,18 +6,19 @@ Job: en-2026-12-23-cv-facts-explainer
 Lang: en
 Narrator: Nghiep | @host
 Hook: Resume as code means that the CV is built from a file of facts, and a checker refuses a number with no source. Mine
-  let "5k users" through, and I show why, with a made-up person and a possible fix of one line.
+  let "5k users" through. I show why, with a made-up person, and a fix of one line.
 Bullets:
 - A checker that said ok to "5k users"
 - Facts with an ID, and a CV that is only a list of IDs
 - Three mistakes that the checker stops
-- Why a regular expression reads 40ms as the number 4
+- Why a regular expression read 40ms as the number 4, and the fix
 - What a check like this can never know: if the number is true
 SummaryVI: CV được dựng từ một file dữ kiện, mỗi con số phải nằm trong một dữ kiện có mã. Nhưng bộ kiểm tra của tôi bỏ lọt
-  "5k users" và đọc 40ms thành số 4. Video chạy thử với một người hư cấu, giải thích lỗi biểu thức chính quy, thử một cách
+  "5k users" và đọc 40ms thành số 4. Video chạy thử với một người hư cấu, giải thích lỗi biểu thức chính quy, cách
   sửa một dòng, và nói rõ điều máy không biết, đó là con số có đúng hay không.
 Links:
 - The merged work: https://github.com/nghiep-pham-ecosys/ecosys/pull/53
+- The fix: https://github.com/nghiep-pham-ecosys/ecosys/pull/135
 - The CV tool: https://github.com/nghiep-pham-ecosys/ecosys/tree/main/tools/cv
 Sources:
 - Python, regular expressions: https://docs.python.org/3/library/re.html
@@ -25,15 +26,15 @@ Sources:
 
 ## It said ok
 Short: My CV checker said ok to a number with no source | The rule is simple, every number needs a fact behind it, and "5k users" walked past it. | Luật là số nào cũng phải có nguồn, vậy mà "5k users" vẫn lọt qua.
-[output try_it.expected 14-15 hl 15-15 | The checker, on a CV with a number from nowhere]
+[output try_it.expected 14-15 hl 15-15 | The checker before the fix, on a number from nowhere]
 Host: I wrote a checker for CVs. It has one important rule.
 Host: Every number needs a source, or the CV is not built.
-Host: Then I typed "served 5k users", with no source at all.
+Host: This run gives it "served 5k users", with no source at all.
 Host: And it said: ok.
-[points The plan | What the checker is for | Three mistakes that it catches | Why it missed this one | What no checker can know]
-Host: So this is a story about a good rule with a hole in it.
-Host: I will show you the idea first, because I still like it.
-Host: Then the things that it catches, and then the hole.
+[points The plan | What the checker is for | Three mistakes that it catches | The hole, and the fix | What no checker can know]
+Host: So this is a story about a good rule that had a hole in it.
+Host: First the idea, and the things that the checker catches.
+Host: Then the hole, the cause, and the fix.
 Host: The person on the screen is made up. His name is Alex Example.
 
 ## Facts first, pages later
@@ -79,7 +80,7 @@ Host: Two facts with the same ID. Then nobody knows which one is meant.
 Host: A CV that points to a fact that is missing, or retired.
 Host: And a number that sits outside any fact.
 [output try_it.expected 9-12 hl 10-10,12-12 | Two copies of the file, one mistake in each]
-Host: Let me show two of them. I made copies, with one mistake in each.
+Host: Let me show two of them. These are copies, with one mistake in each.
 Host: First, a loose note: "saved 50 hours a week."
 Host: The error says: number 50 is not inside a fact with an ID.
 Host: Second, the CV uses the retired fact. That is an error too.
@@ -91,7 +92,7 @@ Host: How does it know which fact owns a number? With one small function.
 Host: It walks through the whole file, from the top down.
 Host: When it meets a block with an ID, it remembers that ID.
 Host: When it meets a text, it looks for numbers in it.
-Host: Each number is written down with the last ID that it saw.
+Host: Each number is written down with the ID of the block around it.
 Host: So the owner is always the nearest fact around the number.
 [code cvlib_excerpt.py 22-25 | The rule (excerpt)]
 Host: And this is the rule itself.
@@ -99,62 +100,70 @@ Host: If a number has no owner, that is an error.
 Host: Look at what the message prints: the place, and the number.
 Host: It never prints the text around it.
 Host: A CV file is full of private things, and logs travel.
-Host: So the tool names IDs and places, and nothing else.
+Host: So the tool names IDs, places and numbers, and nothing else.
 Host: One of its tests feeds it a bad file with a sentence in it.
 Host: Then it checks that the sentence is not in the error message.
 
 ## The hole
-Short: Why my regex reads 40ms as 4 | The pattern allows no letter after a number, so it steps back one digit and is happy with the 4. | Mẫu không cho phép chữ cái đứng sau số, nên nó lùi lại một chữ số và nhận số 4.
-[output try_it.expected 14-17 hl 15-15,17-17 | Two more copies]
+Short: Why my regex read 40ms as 4 | My old pattern allowed no letter after a number, so it stepped back one digit and took the 4. | Mẫu cũ của tôi không cho phép chữ cái đứng sau số, nên nó lùi lại một chữ số và lấy số 4.
+[output try_it.expected 14-17 hl 15-15,17-17 | Two more copies, before the fix]
 Host: Now back to the start. "Served 5k users", in a loose note.
-Host: The checker says ok. It still counts 5 numbers, so it saw nothing new.
-Host: I tried one more: "answers in 40ms", without a space.
-Host: This time there is an error. But read it.
-Host: It complains about the number 4. There is no 4 in my text.
-[code cvlib_excerpt.py 3-4 hl 4-4 | The pattern that finds numbers]
-Host: The reason is this one line. It is a regular expression.
-Host: It says: find digits, with no letter before them.
+Host: The checker said ok. It still counted 5 numbers, so it saw nothing new.
+Host: The second copy says "answers in 40ms", without a space.
+Host: This time there was an error. But read it.
+Host: It complained about the number 4. There is no 4 in the text.
+[code cvlib_excerpt.py 3-4 hl 4-4 | The pattern that finds numbers, before the fix]
+Host: The reason was this one line. It is a regular expression.
+Host: It said: find digits, with no letter before them.
 Host: And with no letter after them.
-Host: There is a good reason for that. Think of S3, or B2B.
+Host: There was a good reason for that. Think of S3, or B2B.
 Host: Those have digits, but they are names, not numbers.
-[flow What happens to 40ms | take 40 -> a letter follows: no -> step back to 4 -> a digit follows: ok]
-Host: But look at what it does with 40ms.
-Host: It takes 40. A letter comes next, so that is not allowed.
-Host: Then it does what these patterns do. It steps back, and tries less.
-Host: It takes only the 4. The next character is a zero, not a letter.
-Host: So the rule is happy, and the number is 4.
-Host: With 5k, there is no digit to give back. So it finds nothing.
+[flow What happened to 40ms | take 40 -> a letter follows: no -> step back to 4 -> a digit follows: ok]
+Host: But look at what it did with 40ms.
+Host: It took 40. A letter came next, so that was not allowed.
+Host: Then it did what these patterns do. It stepped back, and tried less.
+Host: It took only the 4. The next character is a zero, not a letter.
+Host: So the rule was met, and the number was 4.
+Host: With 5k, there was no digit to give back. So it found nothing.
 Host: This is called backtracking, and it is easy to forget.
-Host: The bad part is not the wrong number. An error makes you look.
-Host: The bad part is the silent one. "5k" gave no error at all.
+Host: The bad part was not the wrong number. An error makes you look.
+Host: The bad part was the silent one. "5k" gave no error at all.
 
-## Why that is worse than it looks
-[output try_it.expected 19-22 | The audit list, with "5k users" in a fact]
+## Worse than it looks, and the fix
+[output try_it.expected 19-22 | The audit list before the fix, with "5k users" in a fact]
 Host: You may say: who writes a loose note in a CV file?
-Host: Fair. So I put the 5k where it belongs, inside a fact.
+Host: Fair. So in this copy, the 5k is where it belongs, inside a fact.
 Host: Here is the audit list again.
-Host: 2024, 50 and 30. The 5k is not there.
-Host: That list is the safety net. A person reads it before the CV goes out.
-Host: And the biggest number on the page is missing from it.
-[code fix_try.py 8-9 | fix_try.py: today, and a possible fix]
-Host: Here is a possible fix. It is one line.
+Host: 2024, 50 and 30. The 5k was not there.
+Host: That list is the safety net. A person should read it before sending the CV.
+Host: And the biggest number on the page was missing from it.
+[code fix_try.py 7-8 | fix_try.py: the old pattern, and a first fix]
+Host: Here is how I fixed it, in a first version. It is one line.
 Host: Don't forbid the letters after the digits. Keep them.
 Host: Then 5k stays 5k, and 40ms stays 40ms.
 [output fix_try.expected 1-6 hl 3-4 | fix_try.py: the output]
-Host: I tried both patterns on five short texts.
+Host: This script tries both patterns on five short texts.
 Host: The new one finds 5k and 40ms.
 Host: And in the last line, it still skips B2B and S3.
-Host: This is an experiment for the video. It is not merged yet.
-Host: When it is, it needs a test for each of these lines.
-Host: The old test has S3 and B2B in it. I had not thought of 5k.
+Host: I made this one for the video. A close version is now merged.
+Host: It came with two new tests.
+Host: One reads short texts, like 5k, 40ms and 99.9 percent.
+Host: The other puts 5k outside a fact, and expects an error.
+Host: The old test has S3 and B2B in it, but not 5k.
+[output try_after.expected 14-17 hl 15-15,17-17 | The same two copies, after the fix]
+Host: And here is the merged version, on the same two copies.
+Host: Now both are errors, and both name the whole number: 5k, and 40ms.
+[output try_after.expected 19-23 hl 23-23 | The audit list, after the fix]
+Host: And in the audit list, the 5k has its own line.
+Host: So the person who reads the list can ask about it.
 
 ## What I take from this
-Short: A number with an owner can still be false | I changed 12 pipelines to 900, and the checker said ok. | Tôi sửa 12 thành 900, bộ kiểm tra vẫn báo ok. Có nguồn không có nghĩa là đúng.
-[output try_it.expected 24-25 hl 25-25 | 900 pipelines a day, in place of 12]
-Host: One last run. I changed 12 pipelines a day to 900.
-Host: That is a lie, and the checker says ok.
+Short: A number with an owner can still be false | With 900 pipelines in place of 12, the checker still says ok. | Sửa 12 thành 900, bộ kiểm tra vẫn báo ok. Có nguồn không có nghĩa là đúng.
+[output try_after.expected 25-26 hl 26-26 | 900 pipelines a day, in place of 12]
+Host: One last run, with the fixed version. 12 pipelines a day are now 900.
+Host: That is false, and the checker says ok.
 Host: Of course it does. The number has an owner. It is just not true.
-[output try_it.expected 27-28 hl 28-28 | "Managed a team of twelve", in a loose note]
+[output try_after.expected 28-29 hl 29-29 | "Managed a team of twelve", in a loose note]
 Host: And there is one more way around it. Write the number as a word.
 Host: "Managed a team of twelve", with no source. The checker says ok.
 Host: It looks for digits. It can't read.

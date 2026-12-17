@@ -1,5 +1,6 @@
 # Runs tools/cv/cv of the ecosys repository on alex.yaml (a made-up person) and on copies with one change each.
-# From the root of ecosys:  bash try_it.sh /path/to/this/folder   -> the lines of try_it.expected
+# From the root of ecosys:  bash try_it.sh /path/to/this/folder   -> with the tool at commit 8bb4c74: try_it.expected
+# (before the fix); at 5c2cb98: try_after.expected (after the fix).
 src=$1; tmp=$(mktemp -d)
 run() { echo "\$ cv $1 $2"; shift; f=$1; shift; python3 tools/cv/cv "$@" --profile "$tmp/$f" 2>&1 | expand -t 17,25; }
 cp "$src/alex.yaml" "$tmp/alex.yaml"

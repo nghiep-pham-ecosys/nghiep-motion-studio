@@ -16,8 +16,8 @@ Every other number comes from a run of the files next to this one, or is marked 
 - Output tokens include the thinking of the model, also when the thinking text is hidden.
   https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#pricing
 - `max_tokens` is a hard cap on thinking plus answer, so the largest output cost is known before the call:
-  max_tokens x output price / 1,000,000. With 1024 tokens: $0.0512 on Fable 5.1 (about 5 cents), $0.000512 on Haiku 5.5
-  (about a twentieth of a cent).
+  max_tokens x output price / 1,000,000. With 1024 tokens: $0.0512 on Fable 5.1 (5.12 cents, about 5), $0.000512 on
+  Haiku 5.5 (0.0512 cents, about 0.05 or a twentieth of a cent).
 - `effort` is a soft signal: it changes how much the model thinks, and promises no number.
 
 ## Worked example

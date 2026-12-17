@@ -25,16 +25,17 @@ Sources:
 - GitHub docs, limits: https://docs.github.com/en/actions/reference/limits
 
 ## Set for 08:15, ran at 16:09
-Short: My 08:15 job ran at 16:09 | GitHub started my scheduled job almost 8 hours late, and my fix worked on 15 of 26 mornings. | Job đặt 08:15 nhưng chạy lúc 16:09, và cách sửa của tôi chỉ đúng 15 trên 26 buổi sáng.
+Short: My 08:15 job ran at 16:09 | GitHub started my scheduled job almost 8 hours late; with my fix, the run was on time on 15 of 26 mornings. | Job đặt 08:15 nhưng chạy lúc 16:09; với cách sửa của tôi, job chạy đúng giờ 15 trên 26 buổi sáng.
 [points Tuesday, 17 November | The plan: 08:15 | The real start: 16:09 | 7 hours and 54 minutes late | source issue 32 and the blog article]
 Host: I set a job for a quarter past eight in the morning.
 Host: GitHub started it after four in the afternoon.
-Host: So I built a fix, and the next three mornings were perfect.
-Host: Then I counted a whole month. 15 mornings worked, and 11 did not.
+Host: So I built a fix, and the next three mornings were on time.
+Host: Then comes a count of a whole month.
+Host: On 15 mornings the run was on time, and on 11 it was not.
 [points What happened, in order | A wrong guess | A measurement | A fix that sleeps | A count after one month]
 Host: This is the full story, with the part that went wrong again.
-Host: The job is small. It publishes a post every morning.
-Host: Nobody gets hurt when it is late. But I want to know why.
+Host: The job is small. It publishes my morning posts.
+Host: Nothing breaks when it is late. But why is it late?
 
 ## Monday: the wrong guess
 [flow What I believed | 08:15: no run -> GitHub skipped it -> add a second cron]
@@ -43,28 +44,28 @@ Host: I started the job by hand, and looked for a reason.
 Host: The GitHub docs say that a scheduled job may be dropped under high load.
 Host: So I had my answer: GitHub skipped my run.
 Host: And I added a backup. A second cron line, 45 minutes later.
-[points What the run list said later | The Monday run was not skipped | It started in the afternoon | The backup on Tuesday: 8 hours late | source the blog article and issue 32]
-Host: But the run was not skipped. It was only very late.
-Host: I found it later in the run list, at five to three in the afternoon.
+[points What the run list said later | Most likely not skipped, only very late | One run started at 14:55 | The backup on Tuesday: 8 hours late | source the blog article and issue 32]
+Host: But the run was most likely not skipped, only very late.
+Host: The run list shows one that started at five to three in the afternoon.
 Host: And on Tuesday, the backup was 8 hours late too.
 Host: Of course. I had fixed "one run is missing".
 Host: The real problem was "every run is late".
 Host: A backup with the same weakness is not a backup.
 
 ## Measure first
-[chart Longest delay, runs of 12 to 17 November, in hours | publish = 7.9 (7.9) | blog = 7.9 (7.9) | metrics = 8.5 (8.5) | source issue 32]
+[chart Longest delay, runs of 12 to 17 November, in hours | publish, the 08:15 line = 7.9 (7.9) | blog = 7.9 (7.9) | metrics = 8.5 (8.5) | source issue 32]
 Host: So I did what I should have done on Monday. I measured.
 Host: One command lists every scheduled run, with its real start.
-Host: Publish was up to 7.9 hours late. The blog build, the same.
+Host: The 08:15 line was up to 7.9 hours late. The blog build, the same.
 Host: The job for metrics was up to 8.5 hours late.
 Host: The shortest delay that I found was 4.5 hours.
 Host: Not one run was on time.
 [points What the docs promise | Scheduled runs can be delayed under high load | Some queued jobs may be dropped | No promise about the minute | source GitHub docs: events that trigger workflows]
-Host: The size surprised me. I had expected minutes, not a working day.
-Host: Is that a bug? I don't think so.
+Host: That is a working day, not a few minutes.
+Host: Is that a bug? The docs leave room for it.
 Host: The docs say that scheduled runs can be delayed.
 Host: They do not say for how long.
-Host: My own notes said "several minutes late". That was my guess, not theirs.
+Host: My own notes said "several minutes late". That was my number, not theirs.
 
 ## Start early, then sleep
 [flow The idea | start far too early -> the first job sleeps -> 08:15: go -> publish]
@@ -76,7 +77,7 @@ Host: Then its first job does nothing but wait, until the right minute.
 Host: These are the cron lines in the workflow.
 Host: The two early ones are new. The two late ones stay, as a fallback.
 Host: And there is a small trap in the days.
-Host: The times are in UTC, and I live 7 hours ahead of it.
+Host: The times are in UTC, and my local time is 7 hours ahead.
 Host: My Monday, half past midnight, is still Sunday in UTC.
 Host: So the early lines say: days 0 to 5. The late ones say: 1 to 6.
 Host: Get that wrong, and you lose the early run on Monday.
@@ -91,9 +92,9 @@ Host: If not, sleep, and then go.
 Host: And this is the log of the next morning.
 Host: The run started at 06:54. It waited one hour and twenty minutes.
 Host: The post was out at a quarter past eight.
-Host: The same on Thursday. The same on Friday. I was happy.
-Host: I closed the issue, and I wrote an article about it.
-Host: That was true, for the days that I had seen.
+Host: The same on Thursday. The same on Friday.
+Host: I had closed the issue after the first one, and I wrote an article.
+Host: The article was right, for the mornings that it had seen.
 
 ## Testing a night in a millisecond
 [code test_excerpt.py 3-18 hl 3-6 | Three of the ten tests (excerpt)]
@@ -112,7 +113,7 @@ Host: The line for half past three would still work. That one is the honest half
 ## Three traps in a sleeping job
 Short: Three traps in a job that sleeps | The 6 hour limit, two runs at the same time, and old code after a long wait. | Giới hạn 6 tiếng, hai lượt chạy cùng lúc, và code cũ sau khi ngủ dậy.
 [points Three traps | A job may run for 6 hours at most | Two runs can wait at the same time | After the sleep, the code can be old | source pull request 33 and the GitHub docs]
-Host: A sleeping job has three traps. A review found two of them for me.
+Host: A sleeping job has three traps. A review caught my mistakes in two.
 Host: One. GitHub stops a job after 6 hours.
 Host: So my script refuses to wait longer than five and a half.
 Host: Two. Two runs can start close together.
@@ -121,11 +122,11 @@ Host: Three is the dangerous one. The run remembers its commit.
 Host: If I merge a fix while it sleeps, it wakes up with the old code.
 Host: So after the wait, it fetches the newest commit of the main branch.
 
-## Then I counted a month
-Short: My fix worked on 15 of 26 mornings | Three good mornings looked like a fix, and a month of data looked different. | Ba buổi sáng đẹp trông như đã sửa xong, dữ liệu một tháng nói khác.
-[code mornings.py 19-21 | mornings.py: what counts as "ok"]
-Host: For this video, I took the list of all runs since the fix.
-Host: And I asked a simple question about every morning.
+## Counting a month
+Short: On time on 15 of 26 mornings | Three good mornings looked like a fix, and a month of data looked different. | Ba buổi sáng đẹp trông như đã sửa xong, dữ liệu một tháng nói khác.
+[code mornings.py 18-20 | mornings.py: what counts as "ok"]
+Host: For this video, we take the list of all runs since the fix.
+Host: And we ask one simple question about every morning.
 Host: Was there a run that waited, and finished at 08:15?
 [output mornings.expected 1-7 | 26 mornings after the fix]
 Host: Here is the answer. One row is one week.
@@ -143,9 +144,9 @@ Host: On the fifteenth, it came in the evening, at 20:25.
 Host: My script can wait for a time. It can't go back to it.
 Host: Why are some weeks worse? I don't know.
 Host: It may be the load on their side, the time of day, or my account.
-Host: I can't see that from the outside, so I won't guess a second time.
+Host: I can't see that from the outside, so this video does not guess.
 [output run_log.txt 11-15 hl 12-12 | Two runs that could not help]
-Host: And on two mornings, a run came too early.
+Host: And on two of these late mornings, a run came too early.
 Host: This one started at 00:28. That is more than 7 hours to wait.
 Host: The script skipped it, because of the 6 hour limit.
 Host: So there is a window. The run must start between 02:45 and 08:15.
@@ -158,7 +159,7 @@ Host: Here is what I take from this.
 Host: A cron line on a shared service is a wish. It is not a clock.
 Host: My fix made the wish more likely. It did not make it a promise.
 Host: And I stopped measuring too early.
-Host: Three good mornings felt like a proof. They were three mornings.
+Host: Three good mornings are not a proof. They are three mornings.
 [points When is it good enough? | A post, a report, a cleanup: yes | A bill, an alert, a deadline: no | Somebody must notice when it is late | source my own view]
 Host: Would I still use it? For a post or a nightly report, yes.
 Host: It is free, and a late post hurts nobody.
@@ -166,14 +167,15 @@ Host: For a bill, an alert or a deadline, no.
 Host: Then I want a scheduler that I run, or one that I pay for.
 Host: I chose not to do that here. No new service, no new secret, no cost.
 Host: That was a choice, and 11 late mornings are its price.
-[points What I could try next | More early lines, one for each hour of the night | Then count again | Not tested yet | source my own view]
+[points What I could try next | More early lines, one for each hour of the night | Then count again | Not tested on 17 December | source my own view]
 Host: What could I try next? More early lines, maybe one for each hour.
 Host: Then there are more chances that one run lands in the window.
 Host: The script already handles that, because only one run waits.
-Host: But I have not tested it. And this time I would count a full month.
+Host: On 17 December I had not tested it.
+Host: This time I would count a full month.
 Host: One more thing from the list of late mornings.
-Host: On 7 of them, the job was started by hand.
-Host: So the real safety net was a person with a checklist.
+Host: On 7 of them, the post went out because the job was started by hand.
+Host: So the real safety net was a person, and one line in a runbook.
 
 ## Check your own
 [points Try this today | List your scheduled runs with the gh command | Compare the start with the cron line | Count a month, not three days]

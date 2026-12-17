@@ -1,4 +1,4 @@
-"""Excerpts of tools/cv/_cvlib.py in ecosys at 8bb4c74, unchanged: lines 31-32, 79-91 and 123-125. Not meant to run alone."""
+"""Excerpts of tools/cv/_cvlib.py in ecosys at 8bb4c74 (before the fix), unchanged: lines 31-32, 79-91 and 123-125. Not meant to run alone."""
 
 ID_RX = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 NUMBER_RX = re.compile(r"(?<![A-Za-z])\d+(?:[.,]\d+)*\+?(?![A-Za-z])")

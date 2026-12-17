@@ -5,8 +5,8 @@ Title: Size a Flash Drum in Python (Souders-Brown)
 Job: en-2026-12-25-flash-drum-explainer
 Lang: en
 Narrator: Nghiep | @host
-Hook: Size a flash drum in Python with the Souders-Brown equation, and the answer is 21 cm wide. Then I checked the liquid,
-  and it would fill that drum in 58 seconds.
+Hook: Size a flash drum in Python with the Souders-Brown equation, and the answer is 21 cm wide. But the
+  liquid would fill that drum in 58 seconds.
 Bullets:
 - The one question behind the size of a drum, how fast may the gas rise
 - The Souders-Brown equation by hand, then the same numbers in Python
@@ -33,11 +33,11 @@ Host: But the liquid would fill this drum in 58 seconds.
 [points The way there | One question about the gas | The equation, by hand | The same thing in Python | One input at a time | The part that the code does not check]
 Host: We get to the 21 centimetres step by step.
 Host: First by hand, then with my small library for process simulation.
-Host: Then I change the inputs, one at a time.
+Host: Then we change the inputs, one at a time.
 Host: And then we ask the liquid.
 
 ## How fast may the gas rise?
-[flow What "flash" means | hot liquid under pressure -> the pressure drops -> a part of it boils -> gas and liquid, mixed]
+[flow What "flash" means | hot liquid under pressure -> the pressure drops -> a part of it boils -> gas mixed with liquid]
 Host: First, the name. Take a hot liquid under pressure, and let the pressure drop.
 Host: A part of it boils at once. That is called a flash.
 Host: Now you have gas and liquid, mixed together, in one pipe.
@@ -79,12 +79,12 @@ Host: So we have a drum of 82 centimetres, with 27 litres inside.
 Host: This is the code from my library, unchanged.
 Host: You can read it next to the hand calculation.
 Host: First the density, from the ideal gas law.
-Host: Then a check that I like: the liquid must be heavier than the gas.
+Host: Then an important check: the liquid must be heavier than the gas.
 Host: If it is not, the drum makes no sense, and the code stops.
 Host: Then the flow, the speed, and the diameter. One line for each.
 [output unit_slip.expected 1 | unit_slip.py: grams in place of kilograms]
-Host: That check looks trivial. But I tried a classic mistake on it.
-Host: I gave the molar masses in grams, and the library wants kilograms.
+Host: That check looks trivial. But this run has a classic mistake in it.
+Host: The molar masses are in grams, and the library wants kilograms.
 Host: The gas is now 1000 times too heavy. Heavier than the liquid.
 Host: And the code stops, with both numbers in the message.
 Host: It was not written to catch a wrong unit. It catches this one anyway.
@@ -96,7 +96,7 @@ Host: The library has a test for exactly this case.
 Host: The comment lines are the hand calculation, step by step.
 Host: Under them, the test compares the code with those numbers.
 Host: If I change the equation by accident, this turns red.
-Host: A test like that is boring, and I trust it more than a clever one.
+Host: A test like that is boring, and that is fine.
 
 ## A size that a program can read
 [output json_check.txt 1-9 hl 2-2 | The size of the drum in the JSON result]
@@ -107,22 +107,22 @@ Host: It is plain JSON, so a drawing script could read it later.
 [output json_check.txt 11-16 hl 16-16 | The checker on a good file, and on a broken copy]
 Host: And there is a checker for that file.
 Host: The real result is valid.
-Host: Then I made a broken copy, with a width below zero.
+Host: Then comes a broken copy, with a width below zero.
 Host: The checker refuses it, and names the exact place.
 Host: Remember this word: valid. It will look different in a minute.
 
 ## Change one input
 Short: Twice the gas, but not twice the drum | The area doubles, so the diameter grows only 1.41 times. | Lưu lượng khí gấp đôi, đường kính chỉ tăng 1,41 lần.
 [chart Width of the drum, in cm | The example = 20.6 (20.6) | Twice the gas flow = 29.1 (29.1) | Half the pressure = 24.5 (24.5) | K of 0.107 = 16.6 (16.6) | source drum_demo.expected]
-Host: Now I change one thing at a time.
+Host: Now we change one thing at a time.
 Host: Twice the gas flow. Does the drum get twice as wide?
 Host: No. It goes from 20.6 to 29.1 centimetres.
 Host: The area doubles. The width grows with the square root.
 Host: That is 1.41 times.
 Host: Half the pressure also makes it wider: 24.5.
 Host: The gas is thinner, so it takes more space.
-Host: And then there is K. This one bothers me.
-Host: My library uses 0.07, from a design book.
+Host: And then there is K. This one needs care.
+Host: My example uses 0.07, from a design book.
 Host: Another well-known source gives 0.107, for the same kind of drum.
 Host: With that number, the drum is only 16.6 centimetres wide.
 Host: Same equation, same gas, and a different drum.
@@ -162,7 +162,7 @@ Host: And the result file was valid. Valid means: the form is right.
 Host: It does not mean that the drum is big enough.
 Host: All of them test the equation. None of them tests the question.
 Host: A right answer to half of the question can still hurt you.
-Host: I did one thing well. The notes in the code say it openly.
+Host: To be fair, the notes in the code say it openly.
 Host: They say: the liquid hold-up is not checked.
 Host: But a note does not stop anybody. A second number next to it might.
 Host: So I would print both: the width for the gas, and for the liquid.
