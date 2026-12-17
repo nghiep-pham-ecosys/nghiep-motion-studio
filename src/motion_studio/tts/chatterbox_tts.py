@@ -123,7 +123,9 @@ class ChatterboxTTS(TTSAdapter):
         self._worker: subprocess.Popen[str] | None = None
         self._tmp: Path | None = None
         self._log: IO[str] | None = None
-        if python is None and importlib.util.find_spec("chatterbox") is not None:
+        # In-process only when nobody named a venv: an explicit $MOTION_STUDIO_CLONE_EN_VENV (for example a bridge to a
+        # GPU worker outside WSL) always gets the worker, even when this venv could import Chatterbox itself.
+        if python is None and not os.environ.get(VENV_ENV) and importlib.util.find_spec("chatterbox") is not None:
             self._backend = _load_backend(backend)(device=self.device, models_dir=self.models_dir, ref_wav=self.ref_wav)
             return
         python = Path(python) if python else default_venv() / "bin" / "python"

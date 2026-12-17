@@ -158,6 +158,12 @@ and `MOTION_STUDIO_MODELS_DIR` move them. The other commands keep running in the
 `clone-en`, they start a small worker in the clone venv and talk to it over a pipe, so Kokoro, VieNeu and the English
 clone can read scenes of one video in one run.
 
+When `MOTION_STUDIO_CLONE_EN_VENV` is set, `clone-en` always uses the worker in that venv, even if the TTS venv
+could import Chatterbox itself (without the variable it runs in process there). Its `bin/python` only has to speak
+the worker's line protocol, so it can be a bridge to a worker elsewhere: on a WSL machine whose GPU must not be used
+from inside WSL, a bridge can start the worker in a Windows venv on the GPU while the rest of the run stays on the
+CPU in WSL.
+
 Tested versions: torch 2.11.0+cu128, kokoro 0.9.4, misaki 0.9.4, vieneu 3.8.4, transformers 4.57.6,
 faster-whisper 1.2.1. `vieneu[cuda]` would pin torch 2.8; the plain `vieneu` package runs on the torch above.
 
