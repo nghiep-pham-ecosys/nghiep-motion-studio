@@ -302,6 +302,8 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
     fm = re.search(r"\*\*([^*]*→[^*]*)\*\*", c)
     frame = [x.strip() for x in fm.group(1).split("→")] if fm else []
     scene_line = next((lab[1] for lab in map(_labelled, c.splitlines()) if lab and lab[0] == "Scene"), "")
+    if len(re.findall(r"\*\*\s*scene\s*:?\s*\*\*", c, re.I)) != bool(scene_line):
+        raise LessonError("(c): write '**Scene:** line' once, outside the quote, with text after it")
     answer = []
     for para in _blockquote_paragraphs(c):
         lab = _labelled(para)
@@ -377,24 +379,38 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
 def lesson_opening(lines: list[str]) -> tuple[str, list[tuple[str, str]]]:
     """The optional ``Title:`` and ``Open:`` of the header: the video title, and the lines played before the intro."""
     who = {name: key for key, name in NAMES.items()}
-    title, opening, reading = "", [], False
+    title, opening, reading, seen = "", [], False, False
     for line in lines:
         if re.match(r"^###\s*\(", line):
             break
-        if m := re.match(r"^Title:\s*(.+)$", line):
-            title = " ".join(m.group(1).split())
-            if len(title) > MAX_TITLE:
-                raise LessonError(f"Title: at most {MAX_TITLE} characters (got {len(title)})")
-        elif re.match(r"^Open:\s*$", line):
-            reading = True
+        if m := re.match(r"^(title|open)\s*:\s*(.*)$", line, re.I):
+            key, value = m.group(1), m.group(2).strip()
+            if key not in ("Title", "Open"):
+                raise LessonError(f"write 'Title:' or 'Open:' with a capital letter ({line.strip()!r})")
+            if key == "Title":
+                if title or not value:
+                    raise LessonError("Title: write it once, with text after it")
+                title, reading = " ".join(value.split()), False
+                if len(title) > MAX_TITLE:
+                    raise LessonError(f"Title: at most {MAX_TITLE} characters (got {len(title)})")
+            else:
+                if seen or value:
+                    raise LessonError("Open: write it once, with the lines under it")
+                reading = seen = True
             continue
-        elif reading and line.strip():
-            m = re.match(r"^\s*-\s+(\w+):\s*(.+)$", line)
-            if not m or m.group(1) not in who:
-                raise LessonError(f"Open: write '- {NAMES[HER]}: line' or '- {NAMES[HIM]}: line' ({line.strip()!r})")
+        m = re.match(r"^\s*-\s+(\w+):\s*(.+)$", line)
+        if m and m.group(1) in who and not reading:
+            raise LessonError(f"a spoken line outside 'Open:' ({line.strip()!r})")
+        if not reading or not line.strip():
+            continue
+        if m and m.group(1) in who:
             opening.append((who[m.group(1)], m.group(2).strip()))
-            continue
-        reading = False
+        elif opening and re.match(r"^([A-Z]\w*( [\w-]+)?:|<!--|Listening )", line):
+            reading = False  # the next field of the header
+        else:
+            raise LessonError(f"Open: write '- {NAMES[HER]}: line' or '- {NAMES[HIM]}: line' ({line.strip()!r})")
+    if seen and not opening:
+        raise LessonError("Open: no lines under it")
     return title, opening
 
 

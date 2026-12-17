@@ -201,11 +201,63 @@ class OpeningTests(unittest.TestCase):
         self.assertIn("Now a call with a customer.", lines)
         self.assertFalse(any("job interview" in line for line in lines))
 
-    def test_a_wrong_field_is_refused(self) -> None:
-        with self.assertRaisesRegex(L.LessonError, "Open: write"):
-            L.parse_lesson(self.OWN.replace("- Minh: No widget", "- Bob: No widget"))
-        with self.assertRaisesRegex(L.LessonError, "at most 100"):
-            L.parse_lesson(self.OWN.replace("Say No to a Widget", "x" * 101))
+    def refused(self, message: str, *edits: tuple[str, str]) -> None:
+        text = self.OWN
+        for old, new in edits:
+            self.assertIn(old, text)
+            text = text.replace(old, new, 1)
+        with self.assertRaisesRegex(L.LessonError, message):
+            L.parse_lesson(text)
+
+    def test_blank_lines_in_the_opening_are_fine(self) -> None:
+        want = L.parse_lesson(self.OWN).opening
+        for old, new in (("Open:\n", "Open:\n\n"), ("- Lan: Try", "\n- Lan: Try")):
+            self.assertEqual(L.parse_lesson(self.OWN.replace(old, new, 1)).opening, want)
+
+    def test_the_next_header_field_ends_the_opening(self) -> None:
+        lesson = L.parse_lesson(self.OWN.replace("### (a)", "Hook: One widget.\nBullets:\n- A widget\n\n### (a)", 1))
+        self.assertEqual(len(lesson.opening), 2)
+        self.assertEqual(lesson.copy["bullets"], ["A widget"])
+
+    def test_an_opening_line_of_nobody_is_refused(self) -> None:
+        self.refused("Open: write '- Lan", ("- Minh: No widget", "- Bob: No widget"))
+
+    def test_an_opening_on_one_line_is_refused(self) -> None:
+        self.refused("Open: write it once", ("Open:\n- Minh:", "Open: Minh:"))
+
+    def test_an_opening_without_lines_is_refused(self) -> None:
+        self.refused("Open: no lines", ("- Minh: No widget. Sorry.\n", ""),
+                     ("- Lan: Try this. We can ship it on Friday.\n", ""))
+
+    def test_a_second_opening_is_refused(self) -> None:
+        self.refused("Open: write it once", ("- Lan: Try", "Open:\n- Lan: Try"))
+
+    def test_a_small_letter_is_refused(self) -> None:
+        self.refused("capital letter", ("Open:", "open:"))
+        self.refused("capital letter", ("Title:", "title:"))
+
+    def test_a_title_between_the_opening_lines_is_refused(self) -> None:
+        self.refused("outside 'Open:'", ("Title: Say No to a Widget\n", ""),
+                     ("- Lan: Try", "Title: Say No\n- Lan: Try"))
+
+    def test_an_empty_title_is_refused(self) -> None:
+        self.refused("Title: write it once", ("Title: Say No to a Widget", "Title:"))
+
+    def test_a_second_title_is_refused(self) -> None:
+        self.refused("Title: write it once", ("Title: Say No", "Title: One\nTitle: Say No"))
+
+    def test_a_long_title_is_refused(self) -> None:
+        self.refused("at most 100", ("Say No to a Widget", "x" * 101))
+
+    def test_an_empty_scene_is_refused(self) -> None:
+        self.refused("outside the quote", ("**Scene:** Now a call with a customer.", "**Scene:**"))
+
+    def test_a_small_letter_scene_is_refused(self) -> None:
+        self.refused("outside the quote", ("**Scene:**", "**scene:**"))
+
+    def test_a_scene_inside_the_quote_is_refused(self) -> None:
+        self.refused("outside the quote", ("**Scene:**", "> **Scene:**"))
+        self.refused("outside the quote", ("> **Approach:**", "> **Scene:** A call.\n>\n> **Approach:**"))
 
 
 class BuilderTests(unittest.TestCase):
