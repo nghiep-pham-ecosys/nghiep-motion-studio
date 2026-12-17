@@ -270,7 +270,7 @@ process-sim-lab, one topic file and one scenes file per language).
 |---|------|-----------|--------|
 | 1 | `script` | read the topic file and the scenes file; write `<job>/script.md` (who says what, by chapter) and print the length at 150 words per minute; check the tools the later steps need | system |
 | 2 | `scenes` | copy the scenes file (as `scenes.json`), every file it names and `factcheck.md` into `<job>/`; cast the voices; validate; check the fact check against the narration (when the gate will run) | system |
-| 3 | `voice` | `narrate <job>/scenes.json --lang <lang>`, one process per language, so each model is closed before the next | TTS venv |
+| 3 | `voice` | `narrate <job>/scenes.json --lang <lang> --device <d>`, one process per language, so each model is closed before the next; `--device cpu` hides every GPU from torch before the first import (`cpuonly.py`), because asking torch about a GPU opens the device under WSL | TTS venv |
 | 4 | `visuals` | `visuals --jobs <n>`: 3 clip builds at a time, 2 when less than 5 GB of memory is available as the step starts, or `--visual-jobs` (skipped when no scene has a generated visual) | system |
 | 5 | `render` | first the planned length from the narration audio: outside the gate's window it stops here, with how many words to add or cut; then `render --metadata comment=<cast>` | system |
 | 6 | `subtitles` | `subtitles <video> --check-drift --device <d>` (faster-whisper; `--device auto` by default: the GPU when ctranslate2 sees one, else the CPU; model and windows per language, see "Subtitles") | TTS venv |

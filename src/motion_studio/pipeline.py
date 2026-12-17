@@ -508,7 +508,7 @@ class Pipeline:
         self.memory = memory or available_mb  # MB available now (tests pass a fake)
         if device not in DEVICES:
             raise PipelineError(f"device {device!r} must be one of {', '.join(DEVICES)}")
-        self.device = device  # faster-whisper device of the subtitles step; auto falls back to the CPU without a GPU
+        self.device = device  # voice and subtitles steps; "cpu" keeps both away from the GPU, auto uses it when found
         self.from_step, self.until_step = from_step, until_step
         self.out, self.err = out, err
         self.requested_langs = list(langs) if langs else None
@@ -583,7 +583,7 @@ class Pipeline:
     def commands(self, step: str, job: Path, scenes_file: Path, lang: str, cast: Cast) -> list[str]:
         video = str(self.video(job, lang))
         if step == "voice":
-            return self._module(self.tts_python, "narrate", str(scenes_file), "--lang", lang)
+            return self._module(self.tts_python, "narrate", str(scenes_file), "--lang", lang, "--device", self.device)
         if step == "visuals":
             return self._module(self.python, "visuals", str(scenes_file), "--lang", lang, "--jobs",
                                 str(self.visual_jobs or auto_visual_jobs(self.memory())))

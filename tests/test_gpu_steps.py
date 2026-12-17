@@ -53,15 +53,17 @@ class PipelineArgsTest(Fixture):
         self.assertNotIn("--encoder", by_cmd["visuals"])
         self.assertEqual(by_cmd["render"][-2:], ["--encoder", "h264_nvenc"])
 
-    def test_device_auto_reaches_the_subtitles_step(self):
+    def test_device_auto_reaches_the_voice_and_subtitles_steps(self):
         by_cmd = self.commands()
         self.assertEqual(by_cmd["subtitles"][-3:], ["--check-drift", "--device", "auto"])
-        for step in ("narrate", "visuals", "render", "gate", "shorts"):
+        self.assertEqual(by_cmd["narrate"][-2:], ["--device", "auto"])
+        for step in ("visuals", "render", "gate", "shorts"):
             self.assertNotIn("--device", by_cmd[step], step)
 
     def test_device_choice_and_a_bad_device(self):
         for device in ("cpu", "cuda"):
-            self.assertEqual(self.commands(device=device)["subtitles"][-1], device)
+            by_cmd = self.commands(device=device)
+            self.assertEqual((by_cmd["subtitles"][-1], by_cmd["narrate"][-1]), (device, device))
         with self.assertRaisesRegex(PipelineError, "device 'tpu'"):
             self.pipeline(device="tpu")
 
