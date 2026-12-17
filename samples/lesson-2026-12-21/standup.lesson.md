@@ -18,7 +18,7 @@ Bullets:
 - IELTS Speaking and Writing samples about changed plans and bad news
 SummaryVI: Tiếng Anh cho buổi standup khi chính bước kiểm tra của bạn chặn cả kế hoạch. Bạn nghe cùng một tin nói theo hai
   cách, học 10 cụm từ, shadowing một câu chuyện ngắn rồi luyện trả lời câu hỏi "Có gì phải lo không?". Con số trong bài
-  là thật, 66 mục dự kiến và không mục nào có việc đã xong phía sau. Cuối bài có mẫu IELTS nhắm band 7.
+  là thật, 66 mục dự kiến và không mục nào gắn với việc đã hoàn thành. Cuối bài có mẫu IELTS nhắm band 7.
 Links:
 - Blog note: https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/2026-12-18-ai-eng-p10/
 - The change behind the story: https://github.com/nghiep-pham-ecosys/lab-to-prod/pull/41
@@ -80,13 +80,13 @@ https://www.youtube.com/watch?v=HAnw168huqA (English subtitles; opened on 2026-1
 
 Câu hỏi: *"Your check is red on sixty-six items. Should we be worried?"* Khung trả lời: **ý chính → lý do → bước tiếp → điều tôi cần**.
 
-**Scene:** Back to the standup. I'm the team lead. The company is made up, the numbers are real.
+**Scene:** Back to the standup. I'm the team lead. The company is made up, but the numbers are real.
 
 > **Headline:** No. Nothing is broken. The check found a gap in the plan, and that's its job.
 >
 > **Reason:** Every planned post must point to finished work. I went through all sixty-six items. None of them had any.
 >
-> **Next step:** I've moved all of them to a parked list, without dates. Now I'm planning again, and I start from work that is done.
+> **Next step:** I've moved all of them to a parked list, without dates. Now I'm replanning, and this time I'm starting from finished work.
 >
 > **What I need:** Nothing urgent. But please don't fill the empty days with new topics. An empty day costs us very little. A false post would cost us much more.
 
@@ -118,12 +118,12 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 >
 > So I took every date off the list. After that, I started with the work I had really finished, and planned from there. It was a much shorter plan.
 >
-> Looking at it now, I think it was the right call. I publish less, but I know what is behind each post. If nobody had asked the question, I wouldn't have noticed.
+> Looking at it now, I think it was the right call. I publish less, but I know what is behind each post. If I hadn't asked that question, I would never have noticed.
 
 **Part 3** (thảo luận, trả lời 4–5 câu)
 
 > **Q: Why do people avoid giving bad news at work?**
-> Mostly because they're afraid of the reaction. They hope the problem will go away before anyone notices. The trouble is that it usually gets bigger. A good manager thanks people for early bad news, so they do it again.
+> Mostly because they're afraid of the reaction. They hope the problem will go away before anyone notices. The trouble is that it usually gets bigger. A good manager thanks people for early bad news, so that they'll speak up again next time.
 >
 > **Q: Is it better to plan in detail or to stay flexible?**
 > I'd say you need a bit of both. A detailed plan is useful for the next week or two. Beyond that, things change too quickly. So I'd plan the near future in detail, and keep the rest open.

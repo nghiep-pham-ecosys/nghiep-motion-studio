@@ -17,7 +17,7 @@ Bullets:
 - How to answer "Can you promise it won't happen again?"
 - IELTS Speaking and Writing samples about being late and saying sorry
 SummaryVI: Cách viết và nói một incident update bằng tiếng Anh khi job chạy trễ. Giờ trong bài là thật, job đặt lúc 08:15
-  nhưng chạy lúc 16:09, và một tháng sau vẫn trễ 11 trên 26 buổi sáng. Bạn học 10 cụm từ, ba bản cập nhật ngắn, cách nói
+  nhưng chạy lúc 16:09, và trong 26 buổi sáng sau khi sửa, job vẫn chạy trễ 11 buổi. Bạn học 10 cụm từ, ba bản cập nhật ngắn, cách nói
   chuyện với khách hàng và cách trả lời khi họ đòi một lời hứa. Cuối bài có mẫu IELTS nhắm band 7.
 Links:
 - The measurement: https://github.com/nghiep-pham-ecosys/lab-to-prod/issues/32
@@ -45,18 +45,18 @@ both opened on 2026-12-17).
 
 | Từ / cụm | Nghĩa | Câu mẫu |
 | --- | --- | --- |
-| to be delayed | bị trễ, bị hoãn | The morning job is delayed. |
+| to be delayed | bị trễ, bị chậm | The morning job is delayed. |
 | so far | cho tới lúc này | The impact so far: one post is late. |
 | to look into | tìm hiểu, điều tra | We're looking into it. |
 | to rule out | loại trừ | We can't rule out another late start. |
-| due to | vì, do | The post went out late due to a slow start. |
-| a workaround | cách xử lý tạm | The workaround helped on some mornings. |
+| due to | vì, do | The post went out late due to a scheduling delay. |
+| a workaround | cách xử lý tạm | The workaround is to start the job at night. |
 | to keep someone posted | báo tin đều đặn cho ai | I'll keep you posted. |
 | to be affected | bị ảnh hưởng | Who is affected? |
 | as of | tính tới (thời điểm) | As of noon, the job hasn't started. |
 | resolved | đã xử lý xong | It's better, but it's not resolved. |
 
-### (b) Script thu âm (\~190 từ) — ba bản cập nhật
+### (b) Script thu âm (\~200 từ) — ba bản cập nhật
 
 `/` = ngắt ngắn, `//` = ngắt dài, **in đậm** = nhấn.
 
@@ -66,7 +66,7 @@ both opened on 2026-12-17).
 >
 > **Number two**. // The job started / at nine minutes past **four**. // That's almost **eight** hours late. // The post is **out**. // We don't know the **cause** yet, / so we can't rule out / another **late** start. // Next update / **tomorrow** morning. //
 >
-> **Number three** / is the one that people **forget**. // One month **later**, / we counted. // The job starts at **night** now, / and waits. // This workaround helped / on **fifteen** of twenty-six mornings. // **Eleven** were still late. // So this is **not** resolved. //
+> **Number three** / is the one that people **forget**. // One month **later**, / we counted. // The job starts at **night** now, / and waits. // The run was on **time** / on **fifteen** of twenty-six mornings. // On **eleven**, / it was still late. // So this is **not** resolved. //
 >
 > Look at what is **missing**. // There is no **guess**, / and no **excuse**. // You only read what **happened**, / who is **affected**, / and when you will **hear** from us. //
 
@@ -80,15 +80,15 @@ both opened on 2026-12-17).
 
 Câu hỏi: *"The morning post came out eight hours late. What happened?"* Khung trả lời: **chuyện gì → ảnh hưởng → đã làm gì → tiếp theo**.
 
-**Scene:** Now a call. I'm a customer from Acme. The call is made up, the times are real.
+**Scene:** Now a call. I'm a customer from Acme. The call is made up, but the times are real.
 
 > **What happened:** The job was set for a quarter past eight. The service that starts it was almost eight hours late. So your post went out at nine minutes past four.
 >
-> **Impact:** One post was late. The text itself was fine.
+> **Impact:** That day, one post was late. The text itself was fine.
 >
-> **What we did:** First, we guessed, and we were wrong. We added a backup, and the backup was late too. Then we measured every start, and not one was on time. So now the job starts at night, and waits until a quarter past eight.
+> **What we did:** First, we guessed that the service had skipped a run. That was most likely wrong. We added a backup, and the backup was late too. Then we measured every start, and not one was on time. So now the job starts at night, and waits until a quarter past eight.
 >
-> **What's next:** It's better, but it's not resolved. In the first month, it worked on fifteen of twenty-six mornings. If you need the exact minute, we need a clock of our own. I'd like to talk about that option with you.
+> **What's next:** It's better, but it's not resolved. In the first month, the run was on time on fifteen of twenty-six mornings. If you need the exact minute, we'd need to run our own scheduler. I'd like to talk about that option with you.
 
 Câu follow-up nên chuẩn bị: *"Can you promise it won't happen again?"* → answer: "No, I can't promise that. The service itself says that a start can be delayed. But I can promise you this. If your post isn't out by half past eight, you'll hear from me. You won't have to ask first."; gợi ý: không hứa điều mình không kiểm soát; chính dịch vụ nói có thể trễ; hứa điều làm được là báo tin trước 8 giờ 30
 
@@ -112,11 +112,11 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 
 > I'd like to talk about a computer job that started almost eight hours late.
 >
-> It's a small program that publishes a post for me every morning. It should run at a quarter past eight. One Monday it wasn't there, so I started it by hand. I thought the service had skipped it.
+> It's a small program that publishes a post for me every morning. It should run at a quarter past eight. One Monday the post wasn't there, so I started it by hand. I thought the service had skipped it.
 >
-> I was too quick. On Tuesday it started by itself, but not until four in the afternoon. The backup that I had added was just as late. So it wasn't skipped at all. It was slow.
+> I was too quick. On Tuesday it started by itself, but not until four in the afternoon. The backup that I had added was just as late. So on Monday it most likely wasn't skipped either. It was just very late.
 >
-> Then I did what I should have done on the first day. I looked at the real start times, and I changed the plan. Now it starts in the night, and it waits for the right minute. It still fails on some mornings.
+> Then I did what I should have done on the first day. I looked at the real start times, and I changed the plan. Now it starts in the night, and it waits for the right minute. On some mornings, it's still late.
 >
 > What I learned is to measure first and guess later. A quick answer feels good, but it can cost you another day.
 
@@ -125,7 +125,7 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 > **Q: Why do some companies hide their problems?**
 > I suppose they're worried about losing customers. They hope that nobody will notice, and sometimes nobody does. But when the truth comes out, it looks much worse. People forgive a mistake more easily than a lie.
 >
-> **Q: Do people expect everything to be too fast nowadays?**
+> **Q: Do people expect things to happen too quickly nowadays?**
 > In some ways, yes. We're used to getting an answer in seconds, so a day feels like a long time. Still, I think most people can wait, if they know how long it will take. It's the not knowing that makes them angry.
 
 **Từ/cụm hay:** what annoys me is · in the meantime · just as late · I was too quick · measure first and guess later · when the truth comes out · in some ways · it's the not knowing.
@@ -138,7 +138,7 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 >
 > It is easy to see why an apology may be enough. Most customers are busy, and they only want the service to work again. A long technical report does not help them. Moreover, the company may not know the cause during the first hours. If it explains too early, it may have to correct itself later.
 >
-> On the other hand, an apology without any facts feels empty. A passenger whose train is late needs to know how late it will be. With that information, he or she can make another plan. An explanation also shows that the company has understood the problem. If customers hear only the word sorry, they will expect the same thing to happen again.
+> On the other hand, an apology without any facts feels empty. A passenger whose train is late needs to know how late it will be. With that information, he or she can make another plan. An explanation also shows that the company has understood the problem. If customers hear only the word "sorry", they will expect the same thing to happen again.
 >
 > In my view, the best answer comes in two steps. The first message should be short. It should say what is affected and when the next message will come. After the problem has been solved, the company should publish what went wrong and what it has changed. Those who are interested can read it, and the others can ignore it.
 >

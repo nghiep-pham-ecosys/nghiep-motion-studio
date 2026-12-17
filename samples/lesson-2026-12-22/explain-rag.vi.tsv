@@ -2,7 +2,8 @@
 So, does our help bot work?	Vậy con bot hỗ trợ của mình có chạy tốt không?
 Well, recall at five is zero point three three.	À, recall@5 là 0,33.
 Sorry, what?	Xin lỗi, là sao?
-For two of our three test questions, the bot never saw the right page.	Với hai trên ba câu hỏi thử, bot chưa từng thấy trang đúng.
+For two of our three test questions, the bot never saw the right page.	Với hai trên ba câu hỏi thử, bot không hề nhận được trang đúng.
+Better. Engineers call this RAG: the bot searches first, then it answers.	Hay hơn rồi. Dân kỹ thuật gọi cách này là RAG: bot tìm trước, rồi mới trả lời.
 The bot gives wrong answers. Should we buy a bigger AI model?	Bot trả lời sai. Mình có nên mua model AI lớn hơn không?
 One report says seventy-one percent, and you say thirty-three. Which one is right?	Một báo cáo ghi 71 %, còn bạn nói 33 %. Con số nào đúng?
 You have one minute to prepare. You can make notes.	Bài mẫu này dài khoảng 1 phút. Khi thi, hãy nói tới 2 phút: thêm chi tiết hoặc ví dụ cho mỗi ý.

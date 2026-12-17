@@ -50,7 +50,7 @@ https://dev.to/goobar-podcast/how-to-prepare-for-yearly-performance-reviews-as-a
 | in hindsight | giờ nghĩ lại mới thấy | In hindsight, I asked only half of the question. |
 | to turn out | hoá ra | The drum turned out to be too small. |
 | to fall short | chưa đạt | The fix fell short on eleven mornings. |
-| to take credit for | nhận công về | Take credit for your own part. |
+| to take credit for | nhận công lao về mình | Take credit for your own part. |
 | room for improvement | chỗ còn làm tốt hơn được | There is room for improvement in my tests. |
 | to carry over | chuyển sang (kỳ sau) | One task will carry over into January. |
 | to set a goal | đặt mục tiêu | Set a goal that you can check. |
@@ -63,7 +63,7 @@ https://dev.to/goobar-podcast/how-to-prepare-for-yearly-performance-reviews-as-a
 >
 > Step one: / what I **shipped**. // My small Python library / can now write the **size** of a drum / into its result file. // Another program / can **read** it. // That change was merged / in **November**. //
 >
-> Step two: / what it **showed** me. // For the **gas**, / the drum must be / **twenty-one** centimetres wide. // All the tests were **green**. // Then I asked / about the **liquid**. // It would fill that drum / in fifty-eight **seconds**. // To hold **five** minutes of liquid, / the drum must be / **forty-five** centimetres wide. //
+> Step two: / what it **showed** me. // In my **example**, / the gas needs a drum / **twenty-one** centimetres wide. // All the tests were **green**. // Then I asked / about the **liquid**. // It would fill that drum / in fifty-eight **seconds**. // To hold **five** minutes of liquid, / the drum must be / **forty-five** centimetres wide. //
 >
 > Step three: / what I **learned**. // Green tests check the **code**. // They don't check the **question**. // So I want to print **both** numbers, / one for the gas, / and one for the **liquid**. //
 >
@@ -79,15 +79,15 @@ https://dev.to/goobar-podcast/how-to-prepare-for-yearly-performance-reviews-as-a
 
 Câu hỏi: *"What are you proud of this year, and what didn't go well?"* Khung trả lời: **điểm nổi bật → việc chưa tốt → bài học → năm sau**.
 
-**Scene:** Now the review itself. I'm the manager at Example Co. The company is made up, the projects are real.
+**Scene:** Now the review itself. I'm the manager at Example Co. The company is made up, but the projects are real.
 
-> **Highlight:** I added a check to our content plan. Every planned post must now point to finished work. When I added it, none of the sixty-six planned posts passed. Now we plan from work that is done.
+> **Highlight:** I added a check to our content plan. Every planned post must now point to finished work. When I added it, none of the sixty-six planned posts passed. Now we only plan posts about finished work.
 >
-> **What didn't go well:** A morning job kept starting hours late. I built a fix, and it worked three mornings in a row. A month later, I counted again. Eleven of twenty-six mornings were still late.
+> **What didn't go well:** A morning job kept starting hours late. I built a fix, and the job was on time three mornings in a row. A month later, I counted again. The job was still late on eleven of twenty-six mornings.
 >
 > **What I learned:** I stopped measuring too early. Three good days looked like proof, but they were only three days.
 >
-> **Next year:** When I fix something, I want to pick the date for the second look on the same day. And I want to count a full month before I call it done.
+> **Next year:** Whenever I fix something, I want to set a date for a second check right away. And I want to count a full month before I call it done.
 
 Câu follow-up nên chuẩn bị: *"What do you need from me?"* → answer: "One small thing. Most of our plans end on the day we ship. I'd like half a day, one month later, to check if the fix still works. This year, that would have shown us the late mornings sooner. And I'd share the numbers with the team, good or bad."; gợi ý: xin một điều nhỏ và cụ thể; nửa ngày sau một tháng để kiểm lại; nói rõ nó sẽ thay đổi điều gì
 
@@ -111,9 +111,9 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 
 > I'd like to talk about something that sounds like school maths. If you double the flow through a drum, you don't need a drum that is twice as wide.
 >
-> I learned it from a small program that I wrote. It works out how wide a drum must be, so that the gas in it doesn't rise too fast. When I doubled the gas, the drum didn't get twice as wide. It was only about one point four times wider.
+> I learned it from a small program that I wrote. It works out how wide a drum must be, so that the gas in it doesn't rise too fast. When I doubled the gas, the drum didn't get twice as wide. It was only about one point four times as wide.
 >
-> That sounds wrong at first, although the reason is simple. The gas needs space, and space is an area. You can see the same thing with a pizza. A pizza that is twice as big is not twice as wide.
+> That sounds wrong at first, although the reason is simple. It's the area that has to double, not the width. You can see the same thing with a pizza. A pizza that is twice as big is not twice as wide.
 >
 > It's useful because I check my first guess now. When something doubles, I ask what exactly is doubling. It takes a few seconds, and it can save me from a wrong size.
 
@@ -131,7 +131,7 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 
 *Đề (discuss both views):* **Some companies review their employees once a year. Others prefer to give feedback all the time. Discuss both views and give your own opinion.**
 
-> In many companies, December is the month of the yearly review. Other companies have stopped this tradition, and they give feedback every week. In my opinion, regular feedback should do most of the work. However, one longer talk each year is still worth keeping.
+> In many companies, December is the month of the yearly review. Other companies have dropped this tradition and give feedback every week. In my opinion, regular feedback should do most of the work. However, one longer talk each year is still worth keeping.
 >
 > The yearly review has some clear advantages. Firstly, it gives both sides time to prepare. An employee can collect results, and a manager can think about the next step. Secondly, it looks at the whole picture. During a normal week, people talk about small tasks. They rarely discuss where someone wants to be in three years.
 >

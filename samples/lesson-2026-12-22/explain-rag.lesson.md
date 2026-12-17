@@ -8,6 +8,7 @@ Open:
 - Minh: Well, recall at five is zero point three three.
 - Lan: Sorry, what?
 - Minh: For two of our three test questions, the bot never saw the right page.
+- Lan: Better. Engineers call this RAG: the bot searches first, then it answers.
 
 Hook: Explain RAG to a non-technical manager in English, without hiding the number. "Recall at 5 is 0.33" says nothing
   to her. "For two of three questions, the bot never saw the right page" says everything.
@@ -18,12 +19,12 @@ Bullets:
 - Why 71 % and 33 % can both be right, and how to say it
 - IELTS Speaking and Writing samples about simple language
 SummaryVI: Giải thích RAG cho sếp không rành kỹ thuật bằng tiếng Anh. Thay vì nói "recall@5 bằng 0,33", bạn học cách nói
-  "hai trên ba câu hỏi, bot chưa từng thấy trang đúng". Bài có 10 cụm từ, một câu chuyện ngắn để shadowing và câu trả lời
+  "hai trên ba câu hỏi, bot không hề nhận được trang đúng". Bài có 10 cụm từ, một câu chuyện ngắn để shadowing và câu trả lời
   mẫu khi sếp hỏi có nên mua model lớn hơn không. Công ty và bài thử ba câu hỏi là ví dụ hư cấu. Cuối bài có mẫu IELTS nhắm band 7.
 Links:
 - The course module about RAG: https://github.com/nghiep-pham-ecosys/claude-for-everyone-vi/tree/main/en/modules/04-rag
 Sources:
-- Precision and recall (Introduction to Information Retrieval): https://nlp.stanford.edu/IR-book/html/htmledition/evaluation-of-unranked-retrieval-sets-1.html
+- Precision and recall: https://en.wikipedia.org/wiki/Precision_and_recall
 - IELTS Speaking format: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-speaking
 
 Short intro: "Recall at five is 0.33." Sorry, what? | The same number, in words that a manager can use. | Cùng một con số, nói bằng lời mà sếp hiểu được.
@@ -55,7 +56,7 @@ the whole talk, https://www.ted.com/talks/melissa_marshall_talk_nerdy_to_me (Eng
 | roughly speaking | nói đại khái | Roughly speaking, recall is how much of the useful text we found. |
 | the bottom line | điều quan trọng nhất | The bottom line is: fix the search first. |
 
-### (b) Script thu âm (\~180 từ) — chiếc bàn và năm trang giấy
+### (b) Script thu âm (\~190 từ) — chiếc bàn và năm trang giấy
 
 `/` = ngắt ngắn, `//` = ngắt dài, **in đậm** = nhấn.
 
@@ -63,7 +64,7 @@ the whole talk, https://www.ted.com/talks/melissa_marshall_talk_nerdy_to_me (Eng
 >
 > My first answer is **correct**, / and **useless**. // Recall at five / is zero point three **three**. // She smiles, / and she looks at her **phone**. //
 >
-> So I tell her / about an **assistant**. // He answers questions / from a room full of **files**. // For each question, / he can take only **five** pages / to his desk. // If the right page stays in the **room**, / he can't **use** it. // He says: / I don't know. // Or he **guesses**. //
+> So I tell her / about an **assistant**. // He answers questions / by looking in a room full of **files**. // For each question, / he can take only **five** pages / to his desk. // If the right page stays in the **room**, / he can't **use** it. // He says: / I don't know. // Or he **guesses**. //
 >
 > Recall asks **one** thing. // Did the right pages / make it to the **desk**? // We tried **three** questions. // For the **first** one, / all the right pages were there. // For the other **two**, / the right page / never **arrived**. //
 >

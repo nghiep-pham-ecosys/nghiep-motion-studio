@@ -22,6 +22,7 @@ SummaryVI: Tiếng Anh phỏng vấn để kể về một dự án bằng con s
   câu trả lời mẫu về một công cụ có thật, và cách nói về lỗi mà công cụ đó bỏ lọt. Cuối bài có mẫu IELTS nhắm band 7.
 Links:
 - The tool in the model answer: https://github.com/nghiep-pham-ecosys/ecosys/pull/53
+- The fix: https://github.com/nghiep-pham-ecosys/ecosys/pull/135
 Sources:
 - IELTS Speaking format: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-speaking
 
@@ -85,11 +86,11 @@ Câu hỏi: *"Tell me about a project of yours. How do you know it works?"* Khun
 >
 > **How it works:** Each fact has an ID, and a CV is only a list of those IDs. When I correct a fact, the next build of every CV has it right.
 >
-> **Proof:** It came with thirteen tests. Then I ran it on seven copies of a made-up CV, with one change in each. It stopped a loose number and an old fact. But it missed one that said five k users.
+> **Proof:** It came with thirteen tests. Then I ran it on seven copies of a made-up CV, with one change in each. It stopped a number without a source, and a fact that I had retired. But it missed one that said five k users. I've fixed that since.
 >
-> **Limit:** So it doesn't prove that a number is true. It only finds where the number comes from. A person still has to read the page.
+> **Limit:** It doesn't prove that a number is true. It only finds where the number comes from. A person still has to read the page.
 
-Câu follow-up nên chuẩn bị: *"Your tool missed five k users. How did that happen?"* → answer: "My pattern didn't allow a letter after the digits. I did that on purpose, so that names like S3 don't count as numbers. I just didn't think of five k. I tried a fix of one line on five short texts, and it found the number. Before I merge it, it needs its own tests."; gợi ý: mẫu tìm số không cho chữ cái đứng sau; lý do là để bỏ qua tên như S3; đã thử cách sửa một dòng trên năm đoạn ngắn; cần thêm test trước khi merge
+Câu follow-up nên chuẩn bị: *"Your tool missed five k users. How did that happen?"* → answer: "My pattern didn't allow a letter next to the digits. I did that on purpose, so that names like S3 and B2B don't count as numbers. I just didn't think of five k. It's fixed now. The new pattern keeps the letters, so five k stays five k. I also added two new tests, and one of them checks exactly this case."; gợi ý: mẫu tìm số không cho chữ cái đứng sát chữ số; lý do là để bỏ qua tên như S3, B2B; giờ đã sửa, mẫu mới giữ lại chữ cái; có thêm hai test mới
 
 ### (d) IELTS Speaking — bài mẫu nhắm band 7 (chủ đề: con số và chi tiết nhỏ)
 
@@ -117,12 +118,12 @@ Band 7 cần: trả lời dài, tự nhiên, có ví dụ; dùng được vài c
 >
 > It mattered because the tool was silent. If it had shown a strange error, I would have looked at once. Silence is easy to trust.
 >
-> So I tried a small change, and then it could read the k. What I took from it is this. A tool only looks for the things that I thought of.
+> So I fixed the tool, and now it reads the k. What I took from it is this. A tool only looks for the things that I thought of.
 
 **Part 3** (thảo luận, trả lời 4–5 câu)
 
 > **Q: Do people exaggerate when they talk about their achievements?**
-> I think many people do, at least a little. It isn't always a lie. Sometimes they say we did it, when they mean the whole team did. Other people do the opposite, and they hide good work because they don't want to sound proud.
+> I think many people do, at least a little. It isn't always a lie. Sometimes they say "I did it", when they mean the whole team did. Other people do the opposite, and they hide good work because they don't want to sound proud.
 >
 > **Q: Why do people trust numbers so easily?**
 > A number looks exact, so it feels like a fact. Very few people stop and ask who counted it. I fall for it myself, especially when the number supports what I already believe.
