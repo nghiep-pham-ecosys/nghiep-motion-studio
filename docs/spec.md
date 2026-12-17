@@ -399,6 +399,13 @@ essay, `- **Label:** note` bullets). An optional `<lesson>.vi.tsv`
 (`English<TAB>Vietnamese` per sentence) adds a Vietnamese line under those
 sentences.
 
+Three optional fields: `Title: ...` in the header is the video title as
+written (without it: "English for engineers: <topic>"); `Open:` in the header,
+with `- Lan: line` and `- Minh: line` under it, plays those lines first, then
+a short intro without a welcome, and the AI voice line moves to the end;
+`**Scene:** line` in (c) replaces "Now a job interview. I ask, and Minh
+answers." when the question is not a job interview.
+
 **Parts, in order** (one chapter each): Intro, Words, Listen, Shadowing,
 Listen again, Model answer, Follow-up, IELTS Speaking (band 7), IELTS Writing
 (band 7), Recap. Every scene is one line of one of two original characters

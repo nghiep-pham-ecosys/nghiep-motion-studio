@@ -16,6 +16,11 @@ sections, each a ``### (a)`` ... ``### (e)`` heading:
 * (e) IELTS Writing Task 2: the prompt (bold), the essay paragraphs, and the
   "why band 7" bullets ``- **Label:** note``.
 
+Optional, all in the header except the last: ``Title: ...`` is the video title as written (without it the title is
+"English for engineers: <topic>"); ``Open:`` with ``- Lan: ...`` and ``- Minh: ...`` lines under it plays those lines
+first, before anyone says who they are, and moves the AI voice line to the end; ``**Scene:** line`` in (c) replaces
+"Now a job interview. I ask, and Minh answers." when the question is not a job interview.
+
 ``build_scenes`` turns it into one scenes.json of ten parts, played by two
 original characters (``samples/characters``): Lan (her: teacher, interviewer,
 examiner; Kokoro ``af_heart``) and Minh (him: learner, candidate; Kokoro
@@ -69,6 +74,7 @@ LOOKS = ("flat", "illustrated")
 PLACES = {"intro": "classroom", "words": "classroom", "listen": "cafe", "shadowing": "cafe", "listen-again": "cafe",
           "answer": "interview", "follow-up": "interview", "speaking": "exam", "writing": "desk", "recap": "classroom"}
 SAMPLE_LINE = "This is a band 7 sample."  # a lesson can say it more carefully: ``**Sample:** ...`` in section (d)
+MAX_TITLE = 100  # characters, YouTube's limit
 GATE_WINDOW = (1200.0, 1800.0)  # 20-30 minutes
 CHARACTER_FILES = ("her.svg", "him.svg", "classroom.svg", "interview.svg", "exam.svg", "desk.svg")
 PARTS = (  # (key, chapter, scenery)
@@ -148,6 +154,9 @@ class Lesson:
     prompt: str
     essay: list[str]
     essay_notes: list[tuple[str, str]]
+    video_title: str = ""  # the video title as written (``Title: ...`` in the header)
+    opening: list[tuple[str, str]] = field(default_factory=list)  # (her/him, line) played first (``Open:``)
+    scene_line: str = ""  # introduces a question that is not a job interview (``**Scene:** ...`` in (c))
     sample_line: str = SAMPLE_LINE  # what the examiner says about the sample (``**Sample:** ...`` in (d))
     follow_up_answer: str = ""  # optional English hint answer (``→ answer: "..."``)
     translations: dict[str, str] = field(default_factory=dict)  # English sentence -> Vietnamese line
@@ -266,6 +275,7 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
     source = _quoted(title) if "post" in title.lower() else ""
     sec = _sections(text)
     copy, shorts = lesson_copy(lines)
+    own_title, opening = lesson_opening(lines)
     missing = [k for k in "abcde" if k not in sec]
     if missing:
         raise LessonError(f"missing section(s) {', '.join(f'(' + k + ')' for k in missing)}")
@@ -291,6 +301,9 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
         raise LessonError("model answer (c): no question in *\"...\"*")
     fm = re.search(r"\*\*([^*]*→[^*]*)\*\*", c)
     frame = [x.strip() for x in fm.group(1).split("→")] if fm else []
+    scene_line = next((lab[1] for lab in map(_labelled, c.splitlines()) if lab and lab[0] == "Scene"), "")
+    if len(re.findall(r"\*\*\s*scene\s*:?\s*\*\*", c, re.I)) != bool(scene_line):
+        raise LessonError("(c): write '**Scene:** line' once, outside the quote, with text after it")
     answer = []
     for para in _blockquote_paragraphs(c):
         lab = _labelled(para)
@@ -358,8 +371,47 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
                   question=question, frame=frame, answer=answer, follow_up=follow_up, hint=hint,
                   speaking_notes=speaking_notes, part1=part1, cue_card=cue_card, part2=part2, part3=part3,
                   phrases=phrases, prompt=prompt, essay=essay, essay_notes=essay_notes,
-                  sample_line=sample_line, follow_up_answer=follow_up_answer, translations=dict(translations or {}),
+                  video_title=own_title, opening=opening, scene_line=scene_line, sample_line=sample_line,
+                  follow_up_answer=follow_up_answer, translations=dict(translations or {}),
                   copy=copy, shorts=shorts)
+
+
+def lesson_opening(lines: list[str]) -> tuple[str, list[tuple[str, str]]]:
+    """The optional ``Title:`` and ``Open:`` of the header: the video title, and the lines played before the intro."""
+    who = {name: key for key, name in NAMES.items()}
+    title, opening, reading, seen = "", [], False, False
+    for line in lines:
+        if re.match(r"^###\s*\(", line):
+            break
+        if m := re.match(r"^(title|open)\s*:\s*(.*)$", line, re.I):
+            key, value = m.group(1), m.group(2).strip()
+            if key not in ("Title", "Open"):
+                raise LessonError(f"write 'Title:' or 'Open:' with a capital letter ({line.strip()!r})")
+            if key == "Title":
+                if title or not value:
+                    raise LessonError("Title: write it once, with text after it")
+                title, reading = " ".join(value.split()), False
+                if len(title) > MAX_TITLE:
+                    raise LessonError(f"Title: at most {MAX_TITLE} characters (got {len(title)})")
+            else:
+                if seen or value:
+                    raise LessonError("Open: write it once, with the lines under it")
+                reading = seen = True
+            continue
+        m = re.match(r"^\s*-\s+(\w+):\s*(.+)$", line)
+        if m and m.group(1) in who and not reading:
+            raise LessonError(f"a spoken line outside 'Open:' ({line.strip()!r})")
+        if not reading or not line.strip():
+            continue
+        if m and m.group(1) in who:
+            opening.append((who[m.group(1)], m.group(2).strip()))
+        elif opening and re.match(r"^([A-Z]\w*( [\w-]+)?:|<!--|Listening )", line):
+            reading = False  # the next field of the header
+        else:
+            raise LessonError(f"Open: write '- {NAMES[HER]}: line' or '- {NAMES[HIM]}: line' ({line.strip()!r})")
+    if seen and not opening:
+        raise LessonError("Open: no lines under it")
+    return title, opening
 
 
 def lesson_copy(lines: list[str]) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
@@ -501,6 +553,27 @@ def _paragraph_board(title: str, paragraph: str, current: str) -> dict[str, Any]
     return _board(title, ("body", _bold_part(paragraph, current)))
 
 
+def _full_intro(b: Builder, n_words: int, outline: dict[str, Any]) -> None:
+    lesson = b.lesson
+    b.say(HER, f"Hello, and welcome to English for engineers. I'm {NAMES[HER]}.", board=outline)
+    b.say(HIM, f"And I'm {NAMES[HIM]}. I'm learning with you.", board=outline)
+    if lesson.source:
+        b.say(HER, f"Today's lesson comes from the post: {lesson.source}.", board=outline)
+    else:
+        b.say(HER, f"Today's topic: {plain(lesson.title)}.", board=outline)
+    b.say(HER, f"You will learn {number(n_words)} words, shadow a short story, and practise an interview answer.",
+          board=outline)
+    b.say(HIM, "Then we do IELTS speaking and writing, with band 7 samples.", board=outline)
+    b.say(HER, "Both of our voices are AI voices. Let's start.", board=outline)
+
+
+def _short_intro(b: Builder, n_words: int, outline: dict[str, Any]) -> None:
+    """After an ``Open:``: no welcome, and the AI voice line waits for the end (the chip stays on every scene)."""
+    b.say(HER, f"Let's practise that. I'm {NAMES[HER]}, and this is {NAMES[HIM]}.", board=outline)
+    b.say(HER, f"You get {number(n_words)} words, a short story to shadow, and an answer to practise.", board=outline)
+    b.say(HIM, "After that, the same topic in IELTS speaking and writing.", board=outline)
+
+
 def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "flat",
                  library: Library | None = None, stills: str = "library", seed: str = "") -> dict[str, Any]:
     """The scenes.json of the whole lesson: ten parts, two characters, one line per scene.
@@ -514,21 +587,17 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
         raise LessonError("the illustrated look needs the image library")
     b = Builder(lesson, characters)
     n_words = len(lesson.words)
-    her_name, his_name = NAMES[HER], NAMES[HIM]
+    his_name = NAMES[HIM]
     outline = _board("Today", *(("bullet", f"{k + 1}. {PARTS[k][1]}") for k in range(len(PARTS))))
 
     # 1. Intro
     b.part(0)
-    b.say(HER, f"Hello, and welcome to English for engineers. I'm {her_name}.", board=outline)
-    b.say(HIM, f"And I'm {his_name}. I'm learning with you.", board=outline)
-    if lesson.source:
-        b.say(HER, f"Today's lesson comes from the post: {lesson.source}.", board=outline)
+    for who, line in lesson.opening:
+        b.say(who, line, tag="open")
+    if lesson.opening:
+        _short_intro(b, n_words, outline)
     else:
-        b.say(HER, f"Today's topic: {plain(lesson.title)}.", board=outline)
-    b.say(HER, f"You will learn {number(n_words)} words, shadow a short story, and practise an interview answer.",
-          board=outline)
-    b.say(HIM, "Then we do IELTS speaking and writing, with band 7 samples.", board=outline)
-    b.say(HER, "Both of our voices are AI voices. Let's start.", board=outline)
+        _full_intro(b, n_words, outline)
 
     # 2. Words: she teaches, he repeats
     b.part(1)
@@ -576,9 +645,11 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
     b.part(5)
     labels = [label for label, _ in lesson.answer]
     frame_vi = lesson.frame if len(lesson.frame) == len(labels) else [""] * len(labels)
-    b.say(HER, f"Now a job interview. I ask, and {his_name} answers.",
-          board=_board("Interview", ("body", f"Frame: {' → '.join(labels)}"), ("vi", " → ".join(lesson.frame))))
-    question_board = _board("Interview question", ("body", f"“{lesson.question}”"))
+    b.say(HER, lesson.scene_line or f"Now a job interview. I ask, and {his_name} answers.",
+          board=_board("The situation" if lesson.scene_line else "Interview",
+                       ("body", f"Frame: {' → '.join(labels)}"), ("vi", " → ".join(lesson.frame))))
+    question_board = _board("The question" if lesson.scene_line else "Interview question",
+                            ("body", f"“{lesson.question}”"))
     b.say(HER, lesson.question, board=question_board, tag="question")
     for label, para in lesson.answer:
         for s in sentences(para):
@@ -667,6 +738,8 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
         term = w.term.rstrip(".")
         b.say(HER, f"{term}.", board=_word_card(lesson, i), sub=w.gloss, tag="word")
         b.say(HIM, f"{term}.", board=_word_card(lesson, i), sub=w.gloss, tag="repeat")
+    if lesson.opening:
+        b.say(HER, "Both of our voices are AI voices.")
     b.say(HER, "That's all for today. See you in the next lesson.")
     b.say(HIM, "Bye, and keep practising.")
 
@@ -720,6 +793,8 @@ def stills_used(doc: dict[str, Any]) -> list[str]:
 
 
 def video_title(lesson: Lesson) -> str:
+    if lesson.video_title:
+        return lesson.video_title
     topic = lesson.source or plain(lesson.title)
     title = f"English for engineers: {topic}"
     return title if len(title) <= 100 else title[:97].rstrip() + "..."
