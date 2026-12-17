@@ -386,7 +386,8 @@ about 130 words, so a 10-minute Vietnamese script needs about 2,400 words
 ## English lesson as a dialogue (issue 31)
 
 `motion-studio lesson <file>` (or `just lesson <file>`) turns one daily
-English lesson into one 20-30 minute video, an audio-only file and Shorts.
+English lesson into one 20-30 minute video (9-15 minutes without the IELTS
+parts), an audio-only file and Shorts.
 The lesson file is public-safe Markdown copied from the study book
 (`samples/lesson-2026-11-26/ai-eng-p3.lesson.md`): (a) a words table, (b) a
 script marked with `/` (short pause), `//` (long pause) and `**bold**`, (c) a
@@ -398,6 +399,12 @@ band 7 sample."), (e) IELTS Writing Task 2 (the prompt in bold, the
 essay, `- **Label:** note` bullets). An optional `<lesson>.vi.tsv`
 (`English<TAB>Vietnamese` per sentence) adds a Vietnamese line under those
 sentences.
+
+**Short lesson.** (d) and (e) are optional together. A lesson without both
+plays eight parts (no IELTS Speaking or Writing), says nothing about IELTS in
+the intro, the description or the fact check, and its gate window is 9-15
+minutes (aimed at 10-12). Writing only one of the two is an error, and so is a
+`Short speaking:` or `Short writing:` line in a short lesson.
 
 Three optional fields: `Title: ...` in the header is the video title as
 written (without it: "English for engineers: <topic>"); `Open:` in the header,

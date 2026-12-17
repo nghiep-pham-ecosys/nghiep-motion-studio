@@ -1,7 +1,8 @@
 """One daily English lesson -> one long video, an audio file and Shorts (``motion-studio lesson``).
 
 A lesson file (Markdown, public-safe, copied from the study book) holds five
-sections, each a ``### (a)`` ... ``### (e)`` heading:
+sections, each a ``### (a)`` ... ``### (e)`` heading. (d) and (e) go together: a
+lesson without both is a short lesson (no IELTS parts, 8 chapters, 9-15 minutes):
 
 * (a) words: a table ``| word | Vietnamese meaning | example |``;
 * (b) a script in a blockquote, marked with ``/`` (short pause), ``//`` (long
@@ -76,6 +77,8 @@ PLACES = {"intro": "classroom", "words": "classroom", "listen": "cafe", "shadowi
 SAMPLE_LINE = "This is a band 7 sample."  # a lesson can say it more carefully: ``**Sample:** ...`` in section (d)
 MAX_TITLE = 100  # characters, YouTube's limit
 GATE_WINDOW = (1200.0, 1800.0)  # 20-30 minutes
+SHORT_GATE_WINDOW = (540.0, 900.0)  # 9-15 minutes: a lesson without (d) and (e), aimed at 10-12
+IELTS_PARTS = ("speaking", "writing")
 CHARACTER_FILES = ("her.svg", "him.svg", "classroom.svg", "interview.svg", "exam.svg", "desk.svg")
 PARTS = (  # (key, chapter, scenery)
     ("intro", "Intro", "classroom"),
@@ -145,15 +148,15 @@ class Lesson:
     answer: list[tuple[str, str]]  # (label, paragraph)
     follow_up: str
     hint: str  # Vietnamese hint after the arrow
-    speaking_notes: str
-    part1: list[QA]
-    cue_card: str
-    part2: list[str]
-    part3: list[QA]
-    phrases: list[str]
-    prompt: str
-    essay: list[str]
-    essay_notes: list[tuple[str, str]]
+    speaking_notes: str = ""  # (d) and (e) are optional together: empty in a short lesson
+    part1: list[QA] = field(default_factory=list)
+    cue_card: str = ""
+    part2: list[str] = field(default_factory=list)
+    part3: list[QA] = field(default_factory=list)
+    phrases: list[str] = field(default_factory=list)
+    prompt: str = ""
+    essay: list[str] = field(default_factory=list)
+    essay_notes: list[tuple[str, str]] = field(default_factory=list)
     video_title: str = ""  # the video title as written (``Title: ...`` in the header)
     opening: list[tuple[str, str]] = field(default_factory=list)  # (her/him, line) played first (``Open:``)
     scene_line: str = ""  # introduces a question that is not a job interview (``**Scene:** ...`` in (c))
@@ -162,6 +165,11 @@ class Lesson:
     translations: dict[str, str] = field(default_factory=dict)  # English sentence -> Vietnamese line
     copy: dict[str, Any] = field(default_factory=dict)  # the YouTube copy fields of the header (ytcopy)
     shorts: dict[str, dict[str, str]] = field(default_factory=dict)  # part key -> its Short (``Short words: ...``)
+
+    @property
+    def has_ielts(self) -> bool:
+        """True when the lesson has the IELTS sections (d) and (e)."""
+        return bool(self.part1 or self.essay)
 
     def script_text(self) -> list[str]:
         """The script's paragraphs as plain text with ``**bold**`` kept and the pause marks removed."""
@@ -265,6 +273,58 @@ def _qa(lines: list[str]) -> list[QA]:
     return out
 
 
+def _parse_ielts(d: str, e: str) -> dict[str, Any]:
+    """Sections (d) IELTS Speaking and (e) IELTS Writing as Lesson fields."""
+    # (d)
+    blocks = re.split(r"^\*\*Part\s+([123])\*\*.*$", d, flags=re.M)
+    sample_line, notes = SAMPLE_LINE, []
+    for ln in blocks[0].splitlines():
+        lab = _labelled(ln)
+        if lab and lab[0] == "Sample" and lab[1]:
+            sample_line = lab[1]
+        elif ln.strip() and not ln.lstrip().startswith(">"):
+            notes.append(ln.strip())
+    speaking_notes = " ".join(notes)
+    parts = {blocks[k]: blocks[k + 1] for k in range(1, len(blocks) - 1, 2)}
+    if set(parts) != {"1", "2", "3"}:
+        raise LessonError("IELTS speaking (d): needs **Part 1**, **Part 2** and **Part 3**")
+    part1 = _qa(_blockquote_lines(parts["1"]))
+    cue = next((ln.strip() for ln in parts["2"].splitlines()
+                if ln.strip().startswith("*") and not ln.strip().startswith("**")), "")
+    cue_card = cue.strip("*").strip()
+    if not cue_card:
+        raise LessonError("IELTS speaking (d): Part 2 needs the cue card as an italic paragraph")
+    part2 = _blockquote_paragraphs(parts["2"])
+    p3_text = parts["3"]
+    part3 = _qa(_blockquote_lines(p3_text))
+    phrases = []
+    for line in p3_text.splitlines():
+        lab = _labelled(line)
+        if lab and "·" in lab[1]:
+            phrases = [x.strip().rstrip(".") for x in lab[1].split("·") if x.strip()]
+    if not (part1 and part2 and part3):
+        raise LessonError("IELTS speaking (d): every part needs questions and answers")
+
+    # (e)
+    pm = None
+    for line in e.splitlines():
+        if not line.lstrip().startswith(">") and (pm := re.search(r"\*\*([^*]{20,})\*\*", line)):
+            break
+    if not pm:
+        raise LessonError("IELTS writing (e): no prompt in **bold**")
+    prompt = pm.group(1).strip()
+    essay = _blockquote_paragraphs(e)
+    essay_notes = []
+    for line in e.splitlines():
+        if re.match(r"^\s*[-*]\s+", line):
+            lab = _labelled(line)
+            essay_notes.append(lab if lab else ("", re.sub(r"^\s*[-*]\s+", "", line).strip()))
+    if not essay:
+        raise LessonError("IELTS writing (e): no essay paragraphs")
+    return {"speaking_notes": speaking_notes, "part1": part1, "cue_card": cue_card, "part2": part2, "part3": part3,
+            "phrases": phrases, "prompt": prompt, "essay": essay, "essay_notes": essay_notes, "sample_line": sample_line}
+
+
 def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesson:
     lines = text.splitlines()
     head = next((ln for ln in lines if ln.startswith("# ")), "")
@@ -276,9 +336,14 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
     sec = _sections(text)
     copy, shorts = lesson_copy(lines)
     own_title, opening = lesson_opening(lines)
-    missing = [k for k in "abcde" if k not in sec]
+    missing = [k for k in "abc" if k not in sec]
     if missing:
         raise LessonError(f"missing section(s) {', '.join(f'(' + k + ')' for k in missing)}")
+    if ("d" in sec) != ("e" in sec):
+        raise LessonError("write both IELTS sections (d) and (e), or neither for a short lesson")
+    bad = [k for k in IELTS_PARTS if k in shorts and "d" not in sec]
+    if bad:
+        raise LessonError(f"Short {', '.join(bad)}: a short lesson has no IELTS part")
 
     words = parse_words(sec["a"])
 
@@ -321,59 +386,12 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
     follow_up_answer = am.group(1).strip() if am else ""
     hint = re.sub(r"^(gợi ý|hint)\s*:\s*", "", re.sub(r"answer:\s*\".+?\"\s*;?", "", after), flags=re.I).strip()
 
-    d = sec["d"]
-    blocks = re.split(r"^\*\*Part\s+([123])\*\*.*$", d, flags=re.M)
-    sample_line, notes = SAMPLE_LINE, []
-    for ln in blocks[0].splitlines():
-        lab = _labelled(ln)
-        if lab and lab[0] == "Sample" and lab[1]:
-            sample_line = lab[1]
-        elif ln.strip() and not ln.lstrip().startswith(">"):
-            notes.append(ln.strip())
-    speaking_notes = " ".join(notes)
-    parts = {blocks[k]: blocks[k + 1] for k in range(1, len(blocks) - 1, 2)}
-    if set(parts) != {"1", "2", "3"}:
-        raise LessonError("IELTS speaking (d): needs **Part 1**, **Part 2** and **Part 3**")
-    part1 = _qa(_blockquote_lines(parts["1"]))
-    cue = next((ln.strip() for ln in parts["2"].splitlines()
-                if ln.strip().startswith("*") and not ln.strip().startswith("**")), "")
-    cue_card = cue.strip("*").strip()
-    if not cue_card:
-        raise LessonError("IELTS speaking (d): Part 2 needs the cue card as an italic paragraph")
-    part2 = _blockquote_paragraphs(parts["2"])
-    p3_text = parts["3"]
-    part3 = _qa(_blockquote_lines(p3_text))
-    phrases = []
-    for line in p3_text.splitlines():
-        lab = _labelled(line)
-        if lab and "·" in lab[1]:
-            phrases = [x.strip().rstrip(".") for x in lab[1].split("·") if x.strip()]
-    if not (part1 and part2 and part3):
-        raise LessonError("IELTS speaking (d): every part needs questions and answers")
-
-    e = sec["e"]
-    pm = None
-    for line in e.splitlines():
-        if not line.lstrip().startswith(">") and (pm := re.search(r"\*\*([^*]{20,})\*\*", line)):
-            break
-    if not pm:
-        raise LessonError("IELTS writing (e): no prompt in **bold**")
-    prompt = pm.group(1).strip()
-    essay = _blockquote_paragraphs(e)
-    essay_notes = []
-    for line in e.splitlines():
-        if re.match(r"^\s*[-*]\s+", line):
-            lab = _labelled(line)
-            essay_notes.append(lab if lab else ("", re.sub(r"^\s*[-*]\s+", "", line).strip()))
-    if not essay:
-        raise LessonError("IELTS writing (e): no essay paragraphs")
+    ielts = _parse_ielts(sec["d"], sec["e"]) if "d" in sec else {}
     return Lesson(date=date, title=title, source=source, words=words, script=script, script_notes=script_notes,
                   question=question, frame=frame, answer=answer, follow_up=follow_up, hint=hint,
-                  speaking_notes=speaking_notes, part1=part1, cue_card=cue_card, part2=part2, part3=part3,
-                  phrases=phrases, prompt=prompt, essay=essay, essay_notes=essay_notes,
-                  video_title=own_title, opening=opening, scene_line=scene_line, sample_line=sample_line,
+                  video_title=own_title, opening=opening, scene_line=scene_line,
                   follow_up_answer=follow_up_answer, translations=dict(translations or {}),
-                  copy=copy, shorts=shorts)
+                  copy=copy, shorts=shorts, **ielts)
 
 
 def lesson_opening(lines: list[str]) -> tuple[str, list[tuple[str, str]]]:
@@ -484,11 +502,21 @@ def _bold_part(paragraph: str, part: str) -> str:
     return f"{flat[:i]}**{target}**{flat[i + len(target):]}"
 
 
+def lesson_parts(lesson: Lesson) -> tuple[tuple[str, str, str], ...]:
+    """The parts the lesson plays: all of PARTS, or PARTS without the IELTS parts for a short lesson."""
+    return PARTS if lesson.has_ielts else tuple(p for p in PARTS if p[0] not in IELTS_PARTS)
+
+
+def gate_window(lesson: Lesson) -> tuple[float, float]:
+    return GATE_WINDOW if lesson.has_ielts else SHORT_GATE_WINDOW
+
+
 class Builder:
     """Collects scenes part by part; every scene is one line of one character."""
 
     def __init__(self, lesson: Lesson, characters: str = "characters") -> None:
         self.lesson = lesson
+        self.plan = lesson_parts(lesson)
         self.characters = characters
         self.scenes: list[dict[str, Any]] = []
         self.parts: list[str] = []  # the part key of each scene
@@ -497,14 +525,14 @@ class Builder:
         self.counter: dict[str, int] = {}
         self._chapter_pending = ""
 
-    def part(self, index: int) -> None:
-        self.part_index = index
-        self.part_key = PARTS[index][0]
-        self._chapter_pending = PARTS[index][1]
+    def part(self, key: str) -> None:
+        self.part_index = next(k for k, p in enumerate(self.plan) if p[0] == key)
+        self.part_key = key
+        self._chapter_pending = self.plan[self.part_index][1]
 
     def say(self, who: str, text: str, *, slow: bool = False, board: dict[str, Any] | None = None,
             sub: str | None = None, pause: str | None = None, tag: str = "line") -> dict[str, Any]:
-        key, chapter, scenery = PARTS[self.part_index]
+        key, chapter, scenery = self.plan[self.part_index]
         n = self.counter.get(f"{key}-{tag}", 0) + 1
         self.counter[f"{key}-{tag}"] = n
         caption: dict[str, str] = {"text": " ".join(text.split())}
@@ -563,7 +591,8 @@ def _full_intro(b: Builder, n_words: int, outline: dict[str, Any]) -> None:
         b.say(HER, f"Today's topic: {plain(lesson.title)}.", board=outline)
     b.say(HER, f"You will learn {number(n_words)} words, shadow a short story, and practise an interview answer.",
           board=outline)
-    b.say(HIM, "Then we do IELTS speaking and writing, with band 7 samples.", board=outline)
+    if lesson.has_ielts:
+        b.say(HIM, "Then we do IELTS speaking and writing, with band 7 samples.", board=outline)
     b.say(HER, "Both of our voices are AI voices. Let's start.", board=outline)
 
 
@@ -571,113 +600,14 @@ def _short_intro(b: Builder, n_words: int, outline: dict[str, Any]) -> None:
     """After an ``Open:``: no welcome, and the AI voice line waits for the end (the chip stays on every scene)."""
     b.say(HER, f"Let's practise that. I'm {NAMES[HER]}, and this is {NAMES[HIM]}.", board=outline)
     b.say(HER, f"You get {number(n_words)} words, a short story to shadow, and an answer to practise.", board=outline)
-    b.say(HIM, "After that, the same topic in IELTS speaking and writing.", board=outline)
+    if b.lesson.has_ielts:
+        b.say(HIM, "After that, the same topic in IELTS speaking and writing.", board=outline)
 
 
-def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "flat",
-                 library: Library | None = None, stills: str = "library", seed: str = "") -> dict[str, Any]:
-    """The scenes.json of the whole lesson: ten parts, two characters, one line per scene.
-
-    ``look="illustrated"`` swaps each scene's flat ``dialogue`` visual for an
-    ``illustrated`` one with a still of ``library`` (referenced under ``stills/``).
-    """
-    if look not in LOOKS:
-        raise LessonError(f"unknown look {look!r}: use {' or '.join(LOOKS)}")
-    if look == "illustrated" and library is None:
-        raise LessonError("the illustrated look needs the image library")
-    b = Builder(lesson, characters)
-    n_words = len(lesson.words)
-    his_name = NAMES[HIM]
-    outline = _board("Today", *(("bullet", f"{k + 1}. {PARTS[k][1]}") for k in range(len(PARTS))))
-
-    # 1. Intro
-    b.part(0)
-    for who, line in lesson.opening:
-        b.say(who, line, tag="open")
-    if lesson.opening:
-        _short_intro(b, n_words, outline)
-    else:
-        _full_intro(b, n_words, outline)
-
-    # 2. Words: she teaches, he repeats
-    b.part(1)
-    b.say(HER, f"Part one: {number(n_words)} words. Listen, then repeat after {his_name}.",
-          board=_board("Words", *(("bullet", w.term) for w in lesson.words[:8]),
-                       ("small", "..." if n_words > 8 else "")))
-    for i, w in enumerate(lesson.words):
-        term = w.term.rstrip(".")
-        b.say(HER, f"{term}.", board=_word_card(lesson, i), sub=w.gloss, tag="word")
-        b.say(HIM, f"{term}.", board=_word_card(lesson, i), sub=w.gloss, pause="word", tag="repeat")
-        b.say(HER, w.example, board=_word_card(lesson, i, True), tag="example")
-        b.say(HIM, w.example, slow=True, board=_word_card(lesson, i, True), pause="example", tag="slow")
-
-    # 3. Listen: he reads his story at normal speed
-    paragraphs = lesson.script_text()
-    b.part(2)
-    b.say(HER, f"Now listen to {his_name}'s story. Just listen, there are no pauses.",
-          board=_board("Listen", *(("dim", plain(p)) for p in paragraphs[:3])))
-    for k, para in enumerate(paragraphs):
-        for s in sentences(para):
-            b.say(HIM, s, board=_paragraph_board(f"Story, paragraph {k + 1} of {len(paragraphs)}", para, s),
-                  tag="sentence")
-
-    # 4. Shadowing: he reads slowly phrase by phrase, she gives the cue in the pauses
-    b.part(3)
-    notes = [("bullet", f"**{label}:** {text}") for label, text in lesson.script_notes]
-    b.say(HER, "Now shadow the story. Repeat each phrase in the pause: short pauses inside a sentence, "
-               "longer ones after it.", board=_board("Shadowing", *notes) if notes else None)
-    for k, para in enumerate(lesson.script):
-        whole = " ".join(p.text for p in para)
-        for phrase in para:
-            b.say(HIM, phrase.text, slow=True, pause=phrase.mark,
-                  board=_paragraph_board(f"Shadowing, paragraph {k + 1} of {len(lesson.script)}", whole, phrase.text),
-                  tag="phrase")
-
-    # 5. Listen again
-    b.part(4)
-    b.say(HER, "Listen once more, at normal speed.")
-    for k, para in enumerate(paragraphs):
-        for s in sentences(para):
-            b.say(HIM, s, board=_paragraph_board(f"Story, paragraph {k + 1} of {len(paragraphs)}", para, s),
-                  tag="sentence")
-
-    # 6. Model answer: she interviews, he answers
-    b.part(5)
-    labels = [label for label, _ in lesson.answer]
-    frame_vi = lesson.frame if len(lesson.frame) == len(labels) else [""] * len(labels)
-    b.say(HER, lesson.scene_line or f"Now a job interview. I ask, and {his_name} answers.",
-          board=_board("The situation" if lesson.scene_line else "Interview",
-                       ("body", f"Frame: {' → '.join(labels)}"), ("vi", " → ".join(lesson.frame))))
-    question_board = _board("The question" if lesson.scene_line else "Interview question",
-                            ("body", f"“{lesson.question}”"))
-    b.say(HER, lesson.question, board=question_board, tag="question")
-    for label, para in lesson.answer:
-        for s in sentences(para):
-            b.say(HIM, s, board=_paragraph_board(f"Model answer · {label}", para, s), tag="answer")
-    b.say(HER, f"Let's look at the frame of this answer. It has {number(len(labels))} steps.",
-          board=_board("The frame", *(("bullet", f"**{lab}** {vi}".strip()) for lab, vi in zip(labels, frame_vi))))
-    for n, ((label, para), vi) in enumerate(zip(lesson.answer, frame_vi), 1):
-        b.say(HER, f"Step {_ordinal(n)}: {label}.", sub=vi or None, pause="read", tag="step",
-              board=_board(f"Step {n} of {len(labels)}", ("big", label), ("vi", vi), ("dim", para)))
-    b.say(HER, f"Now repeat the answer after {his_name}, sentence by sentence.", board=question_board)
-    for label, para in lesson.answer:
-        for s in sentences(para):
-            b.say(HIM, s, pause="sentence", board=_paragraph_board(f"Repeat · {label}", para, s), tag="repeat")
-
-    # 7. Follow-up
-    b.part(6)
-    follow_board = _board("Follow-up question", ("body", f"“{lesson.follow_up}”"))
-    b.say(HER, lesson.follow_up, board=follow_board, pause="answer", tag="question")
-    hints = [h.strip() for h in re.split(r"[;；]", lesson.hint) if h.strip()]
-    hint_board = _board("Hints", ("body", f"“{lesson.follow_up}”"), *(("bullet", h) for h in hints))
-    if lesson.follow_up_answer:
-        for s in sentences(lesson.follow_up_answer):
-            b.say(HIM, s, board=hint_board, tag="answer")
-    else:
-        b.say(HIM, "These are the points I would make.", board=hint_board, pause="hints", tag="answer")
-
+def _ielts_parts(b: Builder, lesson: Lesson, his_name: str) -> None:
+    """Parts 8 and 9 of a full lesson: IELTS Speaking (she examines, he answers) and IELTS Writing."""
     # 8. IELTS Speaking: she is the examiner, he the candidate
-    b.part(7)
+    b.part("speaking")
     b.say(HER, f"Now IELTS Speaking. I am the examiner, and {his_name} is the candidate. "
                + lesson.sample_line, board=_board("IELTS Speaking · band 7", ("vi", lesson.speaking_notes)))
     b.say(HER, "Let's begin with Part 1.", board=_board("Part 1", *(("bullet", qa.question) for qa in lesson.part1)))
@@ -714,7 +644,7 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
                   board=_paragraph_board(f"Repeat Part 2 · paragraph {k + 1} of {len(lesson.part2)}", para, s))
 
     # 9. IELTS Writing: he reads the essay, she explains the band 7 notes
-    b.part(8)
+    b.part("writing")
     prompt_board = _board("IELTS Writing Task 2", ("body", lesson.prompt))
     b.say(HER, "Now IELTS Writing, Task 2. Here is the question.", board=prompt_board)
     for s in sentences(lesson.prompt):
@@ -731,8 +661,114 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
         b.say(HER, line, pause="read", tag="note",
               board=_board(f"Why band 7 · {n} of {len(lesson.essay_notes)}", ("big", label), ("vi", text)))
 
+
+def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "flat",
+                 library: Library | None = None, stills: str = "library", seed: str = "") -> dict[str, Any]:
+    """The scenes.json of the whole lesson: ten parts (eight in a short lesson), two characters, one line per scene.
+
+    ``look="illustrated"`` swaps each scene's flat ``dialogue`` visual for an
+    ``illustrated`` one with a still of ``library`` (referenced under ``stills/``).
+    """
+    if look not in LOOKS:
+        raise LessonError(f"unknown look {look!r}: use {' or '.join(LOOKS)}")
+    if look == "illustrated" and library is None:
+        raise LessonError("the illustrated look needs the image library")
+    b = Builder(lesson, characters)
+    n_words = len(lesson.words)
+    his_name = NAMES[HIM]
+    outline = _board("Today", *(("bullet", f"{k + 1}. {p[1]}") for k, p in enumerate(b.plan)))
+
+    # 1. Intro
+    b.part("intro")
+    for who, line in lesson.opening:
+        b.say(who, line, tag="open")
+    if lesson.opening:
+        _short_intro(b, n_words, outline)
+    else:
+        _full_intro(b, n_words, outline)
+
+    # 2. Words: she teaches, he repeats
+    b.part("words")
+    b.say(HER, f"Part one: {number(n_words)} words. Listen, then repeat after {his_name}.",
+          board=_board("Words", *(("bullet", w.term) for w in lesson.words[:8]),
+                       ("small", "..." if n_words > 8 else "")))
+    for i, w in enumerate(lesson.words):
+        term = w.term.rstrip(".")
+        b.say(HER, f"{term}.", board=_word_card(lesson, i), sub=w.gloss, tag="word")
+        b.say(HIM, f"{term}.", board=_word_card(lesson, i), sub=w.gloss, pause="word", tag="repeat")
+        b.say(HER, w.example, board=_word_card(lesson, i, True), tag="example")
+        b.say(HIM, w.example, slow=True, board=_word_card(lesson, i, True), pause="example", tag="slow")
+
+    # 3. Listen: he reads his story at normal speed
+    paragraphs = lesson.script_text()
+    b.part("listen")
+    b.say(HER, f"Now listen to {his_name}'s story. Just listen, there are no pauses.",
+          board=_board("Listen", *(("dim", plain(p)) for p in paragraphs[:3])))
+    for k, para in enumerate(paragraphs):
+        for s in sentences(para):
+            b.say(HIM, s, board=_paragraph_board(f"Story, paragraph {k + 1} of {len(paragraphs)}", para, s),
+                  tag="sentence")
+
+    # 4. Shadowing: he reads slowly phrase by phrase, she gives the cue in the pauses
+    b.part("shadowing")
+    notes = [("bullet", f"**{label}:** {text}") for label, text in lesson.script_notes]
+    b.say(HER, "Now shadow the story. Repeat each phrase in the pause: short pauses inside a sentence, "
+               "longer ones after it.", board=_board("Shadowing", *notes) if notes else None)
+    for k, para in enumerate(lesson.script):
+        whole = " ".join(p.text for p in para)
+        for phrase in para:
+            b.say(HIM, phrase.text, slow=True, pause=phrase.mark,
+                  board=_paragraph_board(f"Shadowing, paragraph {k + 1} of {len(lesson.script)}", whole, phrase.text),
+                  tag="phrase")
+
+    # 5. Listen again
+    b.part("listen-again")
+    b.say(HER, "Listen once more, at normal speed.")
+    for k, para in enumerate(paragraphs):
+        for s in sentences(para):
+            b.say(HIM, s, board=_paragraph_board(f"Story, paragraph {k + 1} of {len(paragraphs)}", para, s),
+                  tag="sentence")
+
+    # 6. Model answer: she interviews, he answers
+    b.part("answer")
+    labels = [label for label, _ in lesson.answer]
+    frame_vi = lesson.frame if len(lesson.frame) == len(labels) else [""] * len(labels)
+    b.say(HER, lesson.scene_line or f"Now a job interview. I ask, and {his_name} answers.",
+          board=_board("The situation" if lesson.scene_line else "Interview",
+                       ("body", f"Frame: {' → '.join(labels)}"), ("vi", " → ".join(lesson.frame))))
+    question_board = _board("The question" if lesson.scene_line else "Interview question",
+                            ("body", f"“{lesson.question}”"))
+    b.say(HER, lesson.question, board=question_board, tag="question")
+    for label, para in lesson.answer:
+        for s in sentences(para):
+            b.say(HIM, s, board=_paragraph_board(f"Model answer · {label}", para, s), tag="answer")
+    b.say(HER, f"Let's look at the frame of this answer. It has {number(len(labels))} steps.",
+          board=_board("The frame", *(("bullet", f"**{lab}** {vi}".strip()) for lab, vi in zip(labels, frame_vi))))
+    for n, ((label, para), vi) in enumerate(zip(lesson.answer, frame_vi), 1):
+        b.say(HER, f"Step {_ordinal(n)}: {label}.", sub=vi or None, pause="read", tag="step",
+              board=_board(f"Step {n} of {len(labels)}", ("big", label), ("vi", vi), ("dim", para)))
+    b.say(HER, f"Now repeat the answer after {his_name}, sentence by sentence.", board=question_board)
+    for label, para in lesson.answer:
+        for s in sentences(para):
+            b.say(HIM, s, pause="sentence", board=_paragraph_board(f"Repeat · {label}", para, s), tag="repeat")
+
+    # 7. Follow-up
+    b.part("follow-up")
+    follow_board = _board("Follow-up question", ("body", f"“{lesson.follow_up}”"))
+    b.say(HER, lesson.follow_up, board=follow_board, pause="answer", tag="question")
+    hints = [h.strip() for h in re.split(r"[;；]", lesson.hint) if h.strip()]
+    hint_board = _board("Hints", ("body", f"“{lesson.follow_up}”"), *(("bullet", h) for h in hints))
+    if lesson.follow_up_answer:
+        for s in sentences(lesson.follow_up_answer):
+            b.say(HIM, s, board=hint_board, tag="answer")
+    else:
+        b.say(HIM, "These are the points I would make.", board=hint_board, pause="hints", tag="answer")
+
+    if lesson.has_ielts:
+        _ielts_parts(b, lesson, his_name)
+
     # 10. Recap: she says each word, he repeats
-    b.part(9)
+    b.part("recap")
     b.say(HER, f"Let's recap the {number(n_words)} words.")
     for i, w in enumerate(lesson.words):
         term = w.term.rstrip(".")
@@ -835,7 +871,7 @@ def topic_file(job: str, lesson: Lesson, shorts: int = 3) -> dict[str, Any]:
         "cast": {"en": {"preset": "lesson"}},
         "voices": "voices.json",
         "shorts": shorts,
-        "gate": {"min_s": GATE_WINDOW[0], "max_s": GATE_WINDOW[1]},
+        "gate": {"min_s": gate_window(lesson)[0], "max_s": gate_window(lesson)[1]},
     }
 
 
@@ -845,8 +881,9 @@ def draft_factcheck(lesson: Lesson, doc: dict[str, Any]) -> str:
            f"Narration: {narration_hash(doc)[:12]}", "",
            "Check each claim, add a source (a dictionary or ielts.org link) and tick it.", ""]
     out += [f"- [ ] {w.term} means: {w.gloss}" for w in lesson.words]
-    out += ["- [ ] IELTS Speaking Part 2: one minute to prepare, then one to two minutes of speaking",
-            "- [ ] IELTS Writing Task 2: at least 250 words in about 40 minutes"]
+    if lesson.has_ielts:
+        out += ["- [ ] IELTS Speaking Part 2: one minute to prepare, then one to two minutes of speaking",
+                "- [ ] IELTS Writing Task 2: at least 250 words in about 40 minutes"]
     return "\n".join(out) + "\n"
 
 
@@ -927,9 +964,11 @@ def with_copy(doc: dict[str, Any], lesson: Lesson, lesson_path: Path | None = No
 def description_intro(lesson: Lesson, illustrated: bool = False) -> str:
     n = len(lesson.words)
     lines = [
-        f"A full English lesson for engineers, played as a conversation between two {'illustrated' if illustrated else 'animated'} characters, "
-        f"{NAMES[HER]} and {NAMES[HIM]}: {n} words with Vietnamese meanings, a short story to listen to and shadow, "
-        "a model interview answer, and IELTS band 7 samples for speaking and writing. Repeat in the pauses.",
+        f"A {'full' if lesson.has_ielts else 'short'} English lesson for engineers, played as a conversation between "
+        f"two {'illustrated' if illustrated else 'animated'} characters, {NAMES[HER]} and {NAMES[HIM]}: {n} words with "
+        "Vietnamese meanings, a short story to listen to and shadow, "
+        + ("a model interview answer, and IELTS band 7 samples for speaking and writing." if lesson.has_ielts
+           else "and a model interview answer.") + " Repeat in the pauses.",
     ]
     if lesson.source:
         lines.append(f"Material: the post \"{lesson.source}\".")
