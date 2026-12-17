@@ -356,6 +356,23 @@ class CloneEnWorkerTest(unittest.TestCase):
         self.assertAlmostEqual(line.duration_s, 0.1)
         self.assertNotIn(str(self.private), str(caught.exception))
 
+    def test_a_named_venv_gets_the_worker_even_when_chatterbox_is_importable(self):
+        fake = types.ModuleType("chatterbox")
+        fake.__spec__ = importlib.machinery.ModuleSpec("chatterbox", None)
+        venv = self.tmp / "named-venv"
+        (venv / "bin").mkdir(parents=True)
+        (venv / "bin" / "python").symlink_to(sys.executable)
+        with mock.patch.dict(sys.modules, {"chatterbox": fake}), \
+                mock.patch.dict(os.environ, {"MOTION_STUDIO_CLONE_EN_VENV": str(venv)}):
+            tts = get_adapter("clone-en", ref_wav=self.ref, backend="fake_chatterbox_backend:Fake")
+            try:
+                self.assertIsNone(tts._backend)
+                self.assertIsNotNone(tts._worker)
+                line = tts.synthesize("Hello.", "clone", "en", self.tmp / "a.wav")
+            finally:
+                tts.close()
+        self.assertAlmostEqual(line.duration_s, 0.1)
+
     def test_models_pin_a_revision_and_live_in_the_studio_cache(self):
         for spec in MODELS.values():
             self.assertRegex(spec.revision, r"^[0-9a-f]{40}$")
