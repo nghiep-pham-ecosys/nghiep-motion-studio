@@ -1,0 +1,6 @@
+text              now         fix
+12 pipelines      ['12']      ['12']
+5k users          []          ['5k']
+40ms              ['4']       ['40ms']
+120+ jobs         ['120+']    ['120+']
+B2B, S3, Python 3 ['3']       ['3']
