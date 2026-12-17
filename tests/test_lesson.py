@@ -490,5 +490,54 @@ class PilotLessonTests(unittest.TestCase):
             self.assertIn(f"Narration: {narration_hash(doc)[:12]}", reviewed.read_text(encoding="utf-8"))
 
 
+class ShortLessonTests(unittest.TestCase):
+    """A lesson without (d) and (e): no IELTS parts, eight chapters, a 9-15 minute gate."""
+
+    SHORT = LESSON.split("### (d)")[0]
+
+    def test_parses_without_ielts(self) -> None:
+        lesson = L.parse_lesson(self.SHORT)
+        self.assertFalse(lesson.has_ielts)
+        self.assertEqual((lesson.part1, lesson.essay, lesson.prompt), ([], [], ""))
+        self.assertTrue(L.parse_lesson(LESSON).has_ielts)
+
+    def test_eight_chapters_numbered_in_order(self) -> None:
+        doc = L.build_scenes(L.parse_lesson(self.SHORT))
+        chapters = [s["chapter"]["en"] for s in doc["scenes"] if s.get("chapter")]
+        self.assertEqual(chapters, ["Intro", "Words", "Listen", "Shadowing", "Listen again", "Model answer",
+                                    "Follow-up", "Recap"])
+        labels = list(dict.fromkeys(s["visual"]["part"] for s in doc["scenes"]))
+        self.assertEqual(labels[0], "1 · Intro")
+        self.assertEqual(labels[-1], "8 · Recap")
+        spoken = " ".join(s["narration"]["en"] for s in doc["scenes"])
+        self.assertNotIn("IELTS", spoken)
+        outline = doc["scenes"][0]["visual"]["board"]["lines"]
+        self.assertEqual(len(outline), 8)
+        from_dict(doc, Path("."), check_files=False)
+
+    def test_full_lesson_keeps_ten_chapters(self) -> None:
+        doc = L.build_scenes(L.parse_lesson(LESSON))
+        self.assertEqual(len([s for s in doc["scenes"] if s.get("chapter")]), 10)
+
+    def test_gate_fact_check_and_description_follow_the_length(self) -> None:
+        short, full = L.parse_lesson(self.SHORT), L.parse_lesson(LESSON)
+        self.assertEqual(L.topic_file("job", short)["gate"], {"min_s": 540.0, "max_s": 900.0})
+        self.assertEqual(L.topic_file("job", full)["gate"], {"min_s": 1200.0, "max_s": 1800.0})
+        doc = L.build_scenes(short)
+        self.assertNotIn("IELTS", L.draft_factcheck(short, doc))
+        intro = L.description_intro(short)
+        self.assertTrue(intro.startswith("A short English lesson"))
+        self.assertNotIn("IELTS", intro)
+
+    def test_one_ielts_section_alone_is_refused(self) -> None:
+        with self.assertRaisesRegex(L.LessonError, "both IELTS sections"):
+            L.parse_lesson(LESSON.split("### (e)")[0])
+
+    def test_a_short_cannot_start_in_a_missing_part(self) -> None:
+        head, rest = self.SHORT.split("\n", 1)
+        with self.assertRaisesRegex(L.LessonError, "no IELTS part"):
+            L.parse_lesson(f"{head}\n\nShort speaking: a title | a line | một dòng\n{rest}")
+
+
 if __name__ == "__main__":
     unittest.main()
