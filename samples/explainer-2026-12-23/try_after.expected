@@ -1,0 +1,29 @@
+$ cv check alex.yaml
+cv: ok · 8 facts · 1 variants · 5 numbers, all tied to a fact id
+$ cv audit alex.yaml
+work-acme        2024    work[0].start
+ach-acme-speed   50      work[0].highlights[0].text
+ach-acme-speed   30      work[0].highlights[0].text
+ach-acme-jobs    12      work[0].highlights[1].text
+
+$ cv check loose.yaml
+cv: error: notes: number 50 is not inside a fact with an id
+$ cv check retired.yaml
+cv: error: variant data: ach-acme-old is retired
+
+$ cv check short.yaml
+cv: error: notes: number 5k is not inside a fact with an id
+$ cv check unit.yaml
+cv: error: notes: number 40ms is not inside a fact with an id
+
+$ cv audit fact5k.yaml
+work-acme        2024    work[0].start
+ach-acme-speed   50      work[0].highlights[0].text
+ach-acme-speed   30      work[0].highlights[0].text
+ach-acme-jobs    5k      work[0].highlights[1].text
+
+$ cv check false.yaml
+cv: ok · 8 facts · 1 variants · 5 numbers, all tied to a fact id
+
+$ cv check words.yaml
+cv: ok · 8 facts · 1 variants · 5 numbers, all tied to a fact id

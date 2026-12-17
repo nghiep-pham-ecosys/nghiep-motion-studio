@@ -1,0 +1,7 @@
+one call: input $0.00010 + output $0.00696 = $0.00706
+  inside the output: 312 thinking, 36 other
+  wrong, thinking added twice: $0.01330
+turn 1: 100 tokens in, 300 out
+turn 10: 3700 tokens in, 300 out
+10 turns: 19000 in, 3000 out: input $0.038 + output $0.030 = $0.068
+1,000 such chats a day: $68

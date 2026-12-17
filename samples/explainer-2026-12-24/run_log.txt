@@ -1,0 +1,15 @@
+# 18 November, run 44203428305
+started 06:54: wait 1:20:11 until 08:15
+still waiting, 50 min left
+still waiting, 20 min left
+still waiting, 0 min left
+go=true · started 06:54: wait 1:20:11 until 08:15
+
+# 16 December, run 49637403328
+started 03:16: wait 4:58:26 until 08:15
+
+# 12 December, run 48836640811
+started 00:28, 08:15 is 7:46:19 away (> 5:30:00): skip, a later run covers it
+
+# 8 December, run 47996741913
+started 12:45 after 08:15: go now

@@ -1,0 +1,18 @@
+# 1. One "work:" line deleted from content/calendar.yaml (14 December)
+$ python tools/validate.py
+ERROR: content/calendar.yaml: 2026-12-14: from 2026-W48 every item needs work: <id> from content/work.yaml
+23 post folder(s) checked, 2 error(s), 3 warning(s)
+
+# 2. The work id changed to one that does not exist
+$ python tools/validate.py
+ERROR: content/calendar.yaml: 2026-12-14: work 'psl-robot-arm' is not in content/work.yaml
+23 post folder(s) checked, 2 error(s), 3 warning(s)
+
+# 3. A real work id, but a false topic
+-        topic: "A tool call that raises nothing can still return NaN: ..."
++        topic: "I trained my own language model in one weekend"
+$ python tools/validate.py
+23 post folder(s) checked, 0 error(s), 3 warning(s)
+
+# 4. The ledger and the parked list, counted on 17 December (2026-12-17)
+35 entries, 66 parked

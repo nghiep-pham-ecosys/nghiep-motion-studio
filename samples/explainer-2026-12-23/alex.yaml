@@ -1,0 +1,25 @@
+version: 1
+basics: {id: basics, name: Alex Example, email: alex@example.com}
+headlines:
+  - {id: head-data, text: Data Engineer}
+summaries:
+  - {id: sum-data, text: Builds data pipelines for a mid-size shop.}
+skills:
+  - {id: skill-code, area: Code, items: "Python, SQL"}
+work:
+  - id: work-acme
+    org: Acme
+    role: Data Engineer
+    start: Jan 2024
+    end: present
+    highlights:
+      - {id: ach-acme-speed, text: "Cut the nightly job from 50 to 30 minutes."}
+      - {id: ach-acme-jobs, text: "Runs 12 pipelines a day."}
+      - {id: ach-acme-old, text: "Managed a team of 4.", retired: true}
+variants:
+  data:
+    headline: head-data
+    summary: [sum-data]
+    skills: [skill-code]
+    work:
+      - {id: work-acme, highlights: [ach-acme-speed, ach-acme-jobs]}
