@@ -23,10 +23,11 @@ default:
 # Run the local checks (tests + sample validation)
 ci: test validate
 
-# Run the unit and render tests (the render tests take the CPU lock and need 4 GB of memory available, like any
-# heavy step: docs/spec.md, "Heavy-job guard")
+# Run the unit and render tests. The heavy commands they run in process take their locks in a temporary folder (so
+# a real job in another session never makes them wait) and are skipped below the 4 GB memory floor
+# (docs/spec.md, "Heavy-job guard")
 test:
-    python3 -m unittest discover -v -s tests -p 'test_*.py'
+    locks="$(mktemp -d)"; MOTION_STUDIO_LOCK_DIR="$locks" python3 -m unittest discover -v -s tests -p 'test_*.py'; rc=$?; rm -rf "$locks"; exit $rc
 
 # Validate every sample scenes.json (and the per-language scenes.<lang>.json of the pilot)
 validate:

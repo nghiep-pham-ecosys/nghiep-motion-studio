@@ -88,7 +88,7 @@ class DraftFactCheck(Fixture):
 
 
 class VoiceRetry(Fixture):
-    def run_codes(self, codes, environ):
+    def run_codes(self, codes, environ, device=None):
         seq = iter(codes)
         calls = []
 
@@ -102,7 +102,8 @@ class VoiceRetry(Fixture):
         env = {"MOTION_STUDIO_WORK_DIR": str(self.work), "TEST_REF_EN": str(self.topic_dir / "img" / "dot.svg"),
                **environ}
         pipe = Pipeline(load_topic(self.topic), runner=runner, environ=env, tts_python=self.tts, python="py",
-                        out=lambda t: None, err=lambda t: None, device="cuda" if environ else "cpu", **NO_PROBE)
+                        out=lambda t: None, err=lambda t: None, device=device or ("cuda" if guard.ALLOW_GPU_ENV in environ else "cpu"),
+                        **NO_PROBE)
         pipe._length_problem = lambda scenes_file, lang: None
         with mock.patch("motion_studio.pipeline.Pipeline.preflight", return_value=[]):
             report = pipe.run()
@@ -118,7 +119,13 @@ class VoiceRetry(Fixture):
         self.assertFalse(report.ok)
         self.assertEqual(tries, 1 + P.VOICE_RETRIES)
 
-    def test_no_retry_without_the_opt_in_or_for_other_errors(self):
+    def test_a_clone_bridge_is_a_gpu_voice_step_without_the_opt_in(self):
+        # the WSL side runs on the CPU, the named worker venv can be a bridge to a GPU outside WSL
+        report, tries = self.run_codes([P.CUDA_EXIT, 0], {guard.CLONE_VENV_ENV: "/bridge"}, device="cpu")
+        self.assertTrue(report.ok)
+        self.assertEqual(tries, 2)
+
+    def test_no_retry_on_a_cpu_voice_step_or_for_other_errors(self):
         self.assertEqual(self.run_codes([P.CUDA_EXIT, 0], {})[1], 1)
         self.assertEqual(self.run_codes([1, 0], OPT_IN)[1], 1)
 

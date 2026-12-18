@@ -1203,7 +1203,7 @@ def _lock_for(args: argparse.Namespace) -> tuple[str, str] | None:
     if cmd == "narrate":
         return guard.step_kind(device), f"narrate {args.file} [{args.lang}]"
     if cmd == "voices" and not args.mock:
-        return guard.kind_for(device), "voices"
+        return guard.step_kind(device), "voices"
     if cmd == "visuals":
         return guard.CPU, f"visuals {args.file}"
     if cmd == "render":
@@ -1236,7 +1236,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         _resolve_gpu(args)
         lock = _lock_for(args)
-        with contextlib.ExitStack() as stack:
+        with guard.terminate_cleanly(), contextlib.ExitStack() as stack:
             if lock:
                 stack.enter_context(guard.hold(*lock))
             what = _watched(args)

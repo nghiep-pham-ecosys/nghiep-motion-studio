@@ -18,6 +18,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 from motion_studio import cli  # noqa: E402
 from motion_studio.gate import narration_hash  # noqa: E402
@@ -378,6 +381,7 @@ class PilotFilesTest(unittest.TestCase):
 class MockRunTest(Fixture):
     """script -> scenes -> voice (mock engine) -> render for real, in subprocesses, as `just video` runs them."""
 
+    @below_floor
     def test_voice_and_render_with_the_mock_engine(self):
         out = io.StringIO()
         env = {"TEST_REF_EN": str(self.topic_dir / "img" / "dot.svg")}

@@ -59,7 +59,19 @@ class Memory(unittest.TestCase):
         self.assertIsNone(guard.memory_problem(lambda: 6000, lambda: 0))
         self.assertIsNone(guard.memory_problem(lambda: None, lambda: None))  # cannot measure: no refusal
         self.assertIn("3999 MB", guard.memory_problem(lambda: 3999, lambda: 0))
-        self.assertIn("swapping", guard.memory_problem(lambda: 9000, lambda: guard.MAX_SWAP_PAGES + 1))
+        many = guard.MAX_SWAP_PAGES + 1
+        self.assertIsNone(guard.memory_problem(lambda: 9000, lambda: many), "plenty of memory: swap is not sampled")
+        self.assertIn("swapping", guard.memory_problem(lambda: 5000, lambda: many))
+        self.assertIn("unknown MB", guard.memory_problem(lambda: None, lambda: many))
+
+    def test_swap_needs_two_samples_and_memory_under_6000(self):
+        samples = iter([guard.MAX_SWAP_PAGES + 10, 0])
+        self.assertIsNone(guard.memory_problem(lambda: 5000, lambda: next(samples)), "one burst is not a storm")
+        samples = iter([guard.MAX_SWAP_PAGES + 10, guard.MAX_SWAP_PAGES + 5])
+        self.assertIn("then", guard.memory_problem(lambda: 5999, lambda: next(samples)))
+        calls = []
+        guard.memory_problem(lambda: guard.SWAP_CHECK_BELOW_MB, lambda: calls.append(1) or 99)
+        self.assertEqual(calls, [])
 
     def test_swap_activity_reads_twice(self):
         reads = iter([100, 130])
@@ -107,6 +119,23 @@ class Locks(unittest.TestCase):
                 self.fail("must not run")
         with guard.hold(guard.CPU, "again", **self.ok):  # the refused attempt released the lock
             pass
+
+    def test_wait_blocks_until_the_holder_lets_go(self):
+        import threading
+
+        path = guard.lock_path(guard.GPU, self.env)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        lines, order = [], []
+        released = threading.Timer(0.3, lambda: (order.append("released"), os.close(fd)))
+        released.start()
+        self.addCleanup(released.cancel)
+        with guard.hold(guard.GPU, "render", environ=self.env, memory=lambda: 8000, swap=lambda: 0,
+                        err=lines.append):
+            order.append("held")
+        self.assertEqual(order, ["released", "held"])
+        self.assertIn("waiting for the GPU lock", lines[0])
 
     def test_reentry_in_one_process(self):
         with guard.hold(guard.CPU, "outer", **self.ok):
@@ -268,6 +297,75 @@ class Cli(unittest.TestCase):
         for argv in (["narrate", "s.json", "--lang", "en"], ["voices"], ["video", "t.json"], ["lesson", "l.md"],
                      ["explainer", "src"], ["subtitles", "v.mp4"]):
             self.assertEqual(ns(argv).device, "cpu", argv[0])
+
+    def test_watched_commands(self):
+        ns = cli.build_parser().parse_args
+        table = [(["narrate", "s.json", "--lang", "en"], "narrate"), (["voices"], "voices"), (["voices", "--mock"], None),
+                 (["subtitles", "v.en.mp4", "--check-drift"], "subtitles"), (["subtitles", "v.en.mp4", "--align",
+                 "--scenes", "s.json"], "subtitles"), (["subtitles", "v.en.mp4"], None), (["subtitles", "v.en.mp4",
+                 "--burn"], None), (["gate", "v.en.mp4", "--scenes", "s.json", "--check-drift"], "gate"),
+                 (["gate", "v.en.mp4", "--scenes", "s.json"], None), (["render", "s.json"], None), (["visuals", "s.json"],
+                 None), (["video", "t.json"], None)]
+        for argv, want in table:
+            with self.subTest(argv=argv):
+                self.assertEqual(cli._watched(ns(argv)), want)
+
+    def test_voices_picks_its_lock_like_narrate(self):
+        ns = cli.build_parser().parse_args
+        with mock.patch.dict(os.environ, {guard.CLONE_VENV_ENV: "/bridge"}):
+            self.assertEqual(cli._lock_for(ns(["voices"]))[0], guard.GPU)
+        self.assertEqual(cli._lock_for(ns(["voices"]))[0], guard.CPU)
+
+    def test_narrate_with_a_clone_bridge_takes_the_gpu_lock_without_the_opt_in(self):
+        seen = {}
+        parser = cli.build_parser()
+        parser._subparsers._group_actions[0].choices["narrate"].set_defaults(
+            func=lambda args: seen.update(holder=guard.holder(guard.GPU), device=args.device) or 0)
+        with mock.patch.dict(os.environ, {guard.CLONE_VENV_ENV: "/bridge"}), \
+                mock.patch.object(cli, "build_parser", return_value=parser), \
+                mock.patch("motion_studio.guard.memory_problem", return_value=None):
+            code, err = self.main("narrate", "s.json", "--lang", "en")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(seen["holder"]["what"], "narrate s.json [en]")
+        self.assertEqual(seen["device"], "cpu")  # the WSL side stays on the CPU
+        self.assertNotIn(guard.ALLOW_GPU_ENV, err)
+
+    def test_sigterm_ends_the_command_cleanly(self):
+        with mock.patch("motion_studio.guard.descendants", return_value=[11, 12]), \
+                mock.patch("motion_studio.guard.os.kill") as kill:
+            with self.assertRaises(SystemExit) as stop:
+                guard.on_sigterm(15, None)
+        self.assertEqual(stop.exception.code, 143)
+        self.assertEqual([c.args for c in kill.call_args_list], [(11, 15), (12, 15)])
+
+    def test_main_installs_the_handler_and_restores_it(self):
+        import signal
+
+        before = signal.getsignal(signal.SIGTERM)
+        seen = {}
+        parser = cli.build_parser()
+        parser._subparsers._group_actions[0].choices["schema"].set_defaults(
+            func=lambda args: seen.setdefault("handler", signal.getsignal(signal.SIGTERM)) and 0)
+        with mock.patch.object(cli, "build_parser", return_value=parser):
+            self.assertEqual(self.main("schema")[0], 0)
+        self.assertIs(seen["handler"], guard.on_sigterm)
+        self.assertIs(signal.getsignal(signal.SIGTERM), before)
+
+    def test_a_term_signal_releases_the_lock(self):
+        import signal
+
+        parser = cli.build_parser()
+        parser._subparsers._group_actions[0].choices["visuals"].set_defaults(
+            func=lambda args: os.kill(os.getpid(), signal.SIGTERM))
+        with mock.patch.object(cli, "build_parser", return_value=parser), \
+                mock.patch("motion_studio.guard.memory_problem", return_value=None), \
+                mock.patch("motion_studio.guard.descendants", return_value=[]):
+            with self.assertRaises(SystemExit) as stop:
+                self.main("visuals", "s.json")
+        self.assertEqual(stop.exception.code, 143)
+        self.assertIsNone(guard.holder(guard.CPU))  # released by the finally blocks
+        with guard.hold(guard.CPU, "next", wait=False, memory=lambda: 9000, swap=lambda: 0):
+            pass
 
     def test_cuda_errors_are_told_apart(self):
         self.assertTrue(cli.is_cuda_error("clone-en worker failed: CUDA error: unknown error"))

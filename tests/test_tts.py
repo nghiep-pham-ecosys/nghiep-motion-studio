@@ -12,6 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 from motion_studio import cli  # noqa: E402
 from motion_studio.narrate import (  # noqa: E402
@@ -366,6 +369,7 @@ class NarrateTest(unittest.TestCase):
         with self.assertRaises(StaleTiming):
             line_timeline({"scenes": [{"id": "zz", "lines": []}]}, tl)
 
+    @below_floor
     @unittest.skipUnless(ffmpeg_available(), "ffmpeg not installed")
     def test_narrated_sample_renders_with_audio_length_scenes_and_line_clock(self):
         out = io.StringIO()

@@ -46,6 +46,7 @@ LOCK_DIR_ENV = "MOTION_STUDIO_LOCK_DIR"
 CLONE_VENV_ENV = "MOTION_STUDIO_CLONE_EN_VENV"  # a named clone venv may be a bridge to a GPU worker outside WSL
 MIN_AVAILABLE_MB = 4000  # MemAvailable before a heavy step (two heavy jobs fit in 10 GB only above this)
 MAX_SWAP_PAGES = 25  # pages swapped in + out over SWAP_SAMPLE_S (100 KiB/s): more means the machine is thrashing
+SWAP_CHECK_BELOW_MB = 6000  # swap refuses only while MemAvailable is under this (with more, a burst is harmless)
 SWAP_SAMPLE_S = 1.0
 GUARD_EXIT = 3  # exit code of a command the guard refused or stopped
 DXG = Path("/dev/dxg")  # the WSL GPU device
@@ -148,9 +149,15 @@ def memory_problem(memory: Callable[[], int | None] = available_mb,
     if avail is not None and avail < min_mb:
         return (f"only {avail} MB of memory available, {min_mb} MB needed before a heavy step; close other jobs, "
                 "browsers or sessions and run it again")
-    pages = swap()
-    if pages is not None and pages > MAX_SWAP_PAGES:
-        return f"the machine is swapping ({pages} pages in {SWAP_SAMPLE_S:g} s); wait until it settles"
+    if avail is not None and avail >= SWAP_CHECK_BELOW_MB:
+        return None
+    first = swap()
+    if first is None or first <= MAX_SWAP_PAGES:
+        return None
+    second = swap()  # a second sample: one burst (a page-in at start-up) is not a storm
+    if second is not None and second > MAX_SWAP_PAGES:
+        return (f"the machine is swapping ({first} then {second} pages in {SWAP_SAMPLE_S:g} s) with "
+                f"{'unknown' if avail is None else avail} MB available; wait until it settles")
     return None
 
 
@@ -403,6 +410,31 @@ def cpu_selfcheck(python: Path | str, environ: Mapping[str, str] | None = None, 
         return (f"the CPU probe in {python} opened {DXG} with {' '.join(f'{k}={v!r}' for k, v in CPU_ENV.items())}; "
                 "a CPU run would touch the GPU, so it does not start")
     return None
+
+
+TERM_EXIT = 128 + signal.SIGTERM
+
+
+def on_sigterm(signum: int, frame: object) -> None:
+    """SIGTERM handler of the CLI: stop the children, then raise SystemExit so every ``finally`` runs (the lock is
+    released, the watchdog stops, temporary folders go)."""
+    for child in descendants(os.getpid()):
+        with contextlib.suppress(OSError):
+            os.kill(child, signal.SIGTERM)
+    raise SystemExit(TERM_EXIT)
+
+
+@contextlib.contextmanager
+def terminate_cleanly() -> Iterator[None]:
+    """Install ``on_sigterm`` for the block (main thread only), then put the old handler back."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    old = signal.signal(signal.SIGTERM, on_sigterm)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, old)
 
 
 def refusal(exc: GuardError, err: Callable[[str], None] | None = None) -> int:

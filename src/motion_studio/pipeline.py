@@ -69,7 +69,7 @@ VISUAL_JOBS = 3  # parallel clip builds of the visuals step (30 cards: 127 s at 
 VISUAL_JOBS_LOW = 2  # when less than LOW_MEMORY_MB is available (3 card builds peaked at 2.4 GB RSS)
 LOW_MEMORY_MB = 5000
 DEVICES = ("auto", "cuda", "cpu")  # voice and subtitles steps; auto and cuda need the GPU opt-in (guard.py)
-VOICE_RETRIES = 3  # a voice step on the GPU that exits with CUDA_EXIT is run again up to this many times
+VOICE_RETRIES = 3  # a GPU voice step (a GPU device, or a clone bridge) that exits with CUDA_EXIT runs again this often
 CUDA_EXIT = 75  # narrate's exit code for a CUDA error (EX_TEMPFAIL): transient, the finished lines are kept
 VOICES_NAME = "voices.json"
 NARRATOR, GUEST = "narrator", "guest"
@@ -746,8 +746,8 @@ class Pipeline:
                 self.out(f"==> {step} {lang}: {' '.join(cmd)}")
                 code = self.runner(cmd, env)
                 tries = 0
-                while step == "voice" and code == CUDA_EXIT and guard.gpu_allowed(self.environ) \
-                        and tries < VOICE_RETRIES:
+                while step == "voice" and code == CUDA_EXIT and tries < VOICE_RETRIES \
+                        and guard.step_kind(self.device, environ=self.environ) == guard.GPU:
                     tries += 1
                     self.err(f"WARN step voice {lang}: CUDA error; trying again ({tries} of {VOICE_RETRIES}, "
                              "the finished lines are kept)")

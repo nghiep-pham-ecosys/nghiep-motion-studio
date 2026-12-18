@@ -13,6 +13,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 from motion_studio import cli, gate  # noqa: E402
 from motion_studio.render import (  # noqa: E402
@@ -503,6 +506,7 @@ class RenderIntegrationTest(unittest.TestCase):
             render(scenes, "en", out, RenderOptions(preset="no-such-preset"))
         self.assertEqual(list(self.dir.iterdir()), [])
 
+    @below_floor
     def test_cli_render_writes_mp4_and_timeline(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -513,6 +517,7 @@ class RenderIntegrationTest(unittest.TestCase):
         self.assertEqual([s["id"] for s in timeline["scenes"]], ["intro", "pipeline", "robot"])
         self.assertEqual(timeline["duration_s"], 10.0)
 
+    @below_floor
     def test_cli_render_from_inside_the_sample_folder_names_outputs_after_it(self):
         old = os.getcwd()
         os.chdir(SAMPLE.parent)
@@ -617,6 +622,7 @@ class LoudnessIntegrationTest(unittest.TestCase):
         audio = [s for s in ffprobe_json(out)["streams"] if s["codec_type"] == "audio"]
         self.assertEqual(len(audio), 1, "a silent render still has its audio track")
 
+    @below_floor
     def test_cli_reports_loudness_and_the_off_switch(self):
         def run(*extra):
             out, err = io.StringIO(), io.StringIO()

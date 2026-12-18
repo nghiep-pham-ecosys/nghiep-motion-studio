@@ -64,7 +64,7 @@ class FactCheck(unittest.TestCase):
         result = self.check(factcheck(rechecked="", date="2026-12-23"))
         self.assertTrue(result.ok, result.summary)
         self.assertTrue(result.warn)
-        self.assertIn(f"Re-checked: YYYY-MM-DD <who>' line", result.summary)
+        self.assertIn("Re-checked: YYYY-MM-DD <who>' line", result.summary)
         self.assertIn(f"required from {G.STRICT_FROM}", result.summary)
         result = self.check(factcheck(rechecked="", date=G.STRICT_FROM))
         self.assertFalse(result.ok)
@@ -185,7 +185,7 @@ class LessonLint(unittest.TestCase):
         with self.assertRaisesRegex(L.LessonError, "over 120 characters"):
             L.build_checks(doc, (0, 10**6), "2026-12-26")
         notes = L.build_checks(doc, (0, 10**6), "2026-12-23")
-        self.assertIn(f"over 120 characters", notes[0])
+        self.assertIn("over 120 characters", notes[0])
         self.assertIn(f"a refusal from {G.STRICT_FROM}", notes[0])
         long_doc = {"scenes": [dict(doc["scenes"][0], narration={"en": "one two three."})] * 2000}
         with self.assertRaisesRegex(L.LessonError, "shorten it"):

@@ -270,7 +270,7 @@ process-sim-lab, one topic file and one scenes file per language).
 |---|------|-----------|--------|
 | 1 | `script` | read the topic file and the scenes file; write `<job>/script.md` (who says what, by chapter) and print the length at 150 words per minute; check the tools the later steps need | system |
 | 2 | `scenes` | copy the scenes file (as `scenes.json`), every file it names and `factcheck.md` into `<job>/`, with `factcheck.origin.json` (where the reviewed fact check lives); cast the voices; validate; check the fact check against the narration (when the gate will run; with `--draft-factcheck` an unchecked one only warns) | system |
-| 3 | `voice` | first, on the CPU, a probe in the TTS venv (once per run, see "Heavy-job guard"); then `narrate <job>/scenes.json --lang <lang> --device <d>`, one process per language, so each model is closed before the next; `--device cpu` (the default) hides every GPU from torch before the first import (`cpuonly.py`), because asking torch about a GPU opens the device under WSL. On the GPU, a CUDA error (exit 75) runs the step again up to 3 times; the finished lines are kept | TTS venv |
+| 3 | `voice` | first, on the CPU, a probe in the TTS venv (once per run, see "Heavy-job guard"); then `narrate <job>/scenes.json --lang <lang> --device <d>`, one process per language, so each model is closed before the next; `--device cpu` (the default) hides every GPU from torch before the first import (`cpuonly.py`), because asking torch about a GPU opens the device under WSL. On a GPU voice step (a GPU device, or a clone worker named by `MOTION_STUDIO_CLONE_EN_VENV`, which can be a bridge to a GPU outside WSL), a CUDA error (exit 75) runs the step again up to 3 times; the finished lines are kept | TTS venv |
 | 4 | `visuals` | `visuals --jobs <n>`: 3 clip builds at a time, 2 when less than 5 GB of memory is available as the step starts, or `--visual-jobs` (skipped when no scene has a generated visual) | system |
 | 5 | `render` | first the planned length from the narration audio: outside the gate's window it stops here, with how many words to add or cut; then `render --metadata comment=<cast>` | system |
 | 6 | `subtitles` | `subtitles <video> --check-drift --device <d>` (faster-whisper on the CPU by default; model and windows per language, see "Subtitles") | TTS venv |
@@ -1328,10 +1328,17 @@ CLI (`guard.py`), not in a runbook:
   takes the second lock while it holds one (two nested flocks block each
   other); `video`, `lesson` and `explainer` take none, since each step command
   takes its own. Light commands (`validate`, `gate` without `--check-drift`,
-  `stage-upload`, `status`) take none. The render tests take the CPU lock too.
+  `stage-upload`, `status`) take none. The render tests take the CPU lock too (see Tests below).
 - **Memory floor.** Once the lock is held, the command stops (exit 3) when
-  less than 4000 MB is available (`MemAvailable`) or the machine is swapping
-  (more than 25 pages in and out over one second).
+  less than 4000 MB is available (`MemAvailable`), or when less than 6000 MB
+  is available and the machine is swapping: more than 25 pages in and out in
+  each of two one-second samples (one burst is not a storm).
+- **Clean stop.** The CLI turns SIGTERM into a normal exit (code 143): it
+  sends SIGTERM to its children, then every `finally` runs, so the lock is
+  released, the watchdog stops and temporary folders go.
+- **Tests.** `just test` points the locks at a temporary folder, so a real job
+  in another session never makes the suite wait; the tests that run a heavy
+  command in process are skipped below the memory floor, with the reason.
 - **GPU only on opt-in.** `MOTION_STUDIO_ALLOW_GPU=1` turns the GPU on.
   Without it `--device cuda`, the `h264_nvenc` encoder (also from
   `$MOTION_STUDIO_ENCODER`), `images-library` and the pose worker are refused
@@ -1354,7 +1361,7 @@ reviewed for the daily rhythm of 21-25 December, gets the same text as a
 warning (`WARN ... (a refusal from 2026-12-26)`; in the gate a passing
 `fact-check` with `WARN`). The date is the first `YYYY-MM-DD` of: the fact
 check's `Date:` line, else the job folder's name (gate); the lesson's heading
-date (lesson builder); the source's date, else its folder name (explainer).
+date (lesson builder); the source's date, else its file or folder name (explainer).
 Nothing dated counts as strict. The heavy-job guard itself applies at once.
 
 ## Quality gate (issue 10)

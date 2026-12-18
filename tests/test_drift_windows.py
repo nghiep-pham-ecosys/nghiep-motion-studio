@@ -16,6 +16,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 from motion_studio import cli  # noqa: E402
 from motion_studio import subtitles as S  # noqa: E402
@@ -160,6 +163,7 @@ class WhisperRecogniserWindowsTest(unittest.TestCase):
         self.assertGreater(vad["min_silence_duration_ms"], 15_000)  # no pause inside a 15 s window is cut out
 
 
+@below_floor
 class CliDriftSetupTest(unittest.TestCase):
     """subtitles --check-drift and gate --check-drift pick the model and windows per language."""
 
