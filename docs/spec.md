@@ -269,12 +269,12 @@ process-sim-lab, one topic file and one scenes file per language).
 | # | Step | What runs | Python |
 |---|------|-----------|--------|
 | 1 | `script` | read the topic file and the scenes file; write `<job>/script.md` (who says what, by chapter) and print the length at 150 words per minute; check the tools the later steps need | system |
-| 2 | `scenes` | copy the scenes file (as `scenes.json`), every file it names and `factcheck.md` into `<job>/`; cast the voices; validate; check the fact check against the narration (when the gate will run) | system |
-| 3 | `voice` | `narrate <job>/scenes.json --lang <lang> --device <d>`, one process per language, so each model is closed before the next; `--device cpu` hides every GPU from torch before the first import (`cpuonly.py`), because asking torch about a GPU opens the device under WSL | TTS venv |
+| 2 | `scenes` | copy the scenes file (as `scenes.json`), every file it names and `factcheck.md` into `<job>/`, with `factcheck.origin.json` (where the reviewed fact check lives); cast the voices; validate; check the fact check against the narration (when the gate will run; with `--draft-factcheck` an unchecked one only warns) | system |
+| 3 | `voice` | first, on the CPU, a probe in the TTS venv (once per run, see "Heavy-job guard"); then `narrate <job>/scenes.json --lang <lang> --device <d>`, one process per language, so each model is closed before the next; `--device cpu` (the default) hides every GPU from torch before the first import (`cpuonly.py`), because asking torch about a GPU opens the device under WSL. On a GPU voice step (a GPU device, or a clone worker named by `MOTION_STUDIO_CLONE_EN_VENV`, which can be a bridge to a GPU outside WSL), a CUDA error (exit 75) runs the step again up to 3 times; the finished lines are kept | TTS venv |
 | 4 | `visuals` | `visuals --jobs <n>`: 3 clip builds at a time, 2 when less than 5 GB of memory is available as the step starts, or `--visual-jobs` (skipped when no scene has a generated visual) | system |
 | 5 | `render` | first the planned length from the narration audio: outside the gate's window it stops here, with how many words to add or cut; then `render --metadata comment=<cast>` | system |
-| 6 | `subtitles` | `subtitles <video> --check-drift --device <d>` (faster-whisper; `--device auto` by default: the GPU when ctranslate2 sees one, else the CPU; model and windows per language, see "Subtitles") | TTS venv |
-| 7 | `gate` | `gate <video> --scenes <job>/scenes.json` (reads the drift report of step 6; loads no model) | system |
+| 6 | `subtitles` | `subtitles <video> --check-drift --device <d>` (faster-whisper on the CPU by default; model and windows per language, see "Subtitles") | TTS venv |
+| 7 | `gate` | `gate <video> --scenes <job>/scenes.json` (reads the drift report of step 6; loads no model); `--draft-factcheck` is passed on | system |
 | 8 | `shorts` | `shorts <video> --scenes <job>/scenes.json --count <n>` | system |
 
 The issue listed visuals before voice and subtitles before render. Here the
@@ -359,11 +359,33 @@ work; `--jobs N` allows more. The visuals step builds 3 clips at once (30 cards:
 47.5 s at 3, no gain at 4; 3 builds peaked at 2.4 GB), 2 when less than 5 GB
 is available (`--visual-jobs N` sets a number). Its clips stay libx264 whatever `--encoder` says: on a short clip
 an NVENC session costs 0.7-2.4 s to open, more than the encode, and the file is
-about twice as large. `--device` (default `auto`) is the
-faster-whisper device of the drift check; `auto` goes on with the CPU when
-CUDA fails, and the single `subtitles` and `gate` commands stay on `cpu` unless
-asked. The run holds the job's render
-lock, so the size cap never strips the job while it runs.
+about twice as large. `--device` (default `cpu`) is the device of the voice
+step and of the drift check; `cuda` and `auto` need `MOTION_STUDIO_ALLOW_GPU=1`
+("Heavy-job guard"), and `auto` goes on with the CPU when CUDA fails. The run
+holds the job's render lock, so the size cap never strips the job while it
+runs. Each step command takes its own heavy-job lock; the pipeline itself takes
+none.
+
+**A draft fact check.** A video whose fact check is not ticked yet stops at the
+`scenes` step. `--draft-factcheck` (on `video`, `lesson` and `explainer`) runs
+every step instead: the `gate` step gets `--draft-factcheck`, which exits 0
+when the fact check is the only failing check and prints `GATE DRAFT`, but the
+report keeps `"ok": false` (and `"draft_factcheck": true`), so `stage-upload`
+refuses the video. After the claims are ticked, run `gate` again; that report
+can be staged. This replaces the three-step run (`--until subtitles`, `gate`,
+`--from shorts`).
+
+**Status and cleanup.** `motion-studio status <job>` (or `just status <job>`)
+prints where a job stands from its own files: the run report (failed or last
+step), each gate report (`PASS`, `FAIL` or `DRAFT` with the failing checks,
+and whether it is older than the video), the fact check (checked and unchecked
+claims, `Reviewed-by`, `Re-checked`), staged tags, the upload record and the
+videos still on disk. Without a job it prints one line per job.
+`motion-studio pending-cleanup` lists the jobs whose upload record names
+their videos while the files are still on disk (`CLEAN`, with the
+`clean --after-upload` command), the jobs where only some videos are uploaded
+(`WAIT`), and staged batches with no upload record yet (`STAGED`, with the
+`finish-upload` command); `--check` exits 1 when anything is listed.
 
 **Pilot (2026-11-25).** Both pilots ran with `--stand-in`: no reference clip
 was set on the machine, so a preset voice read the narrator's lines (the mp4
@@ -405,6 +427,18 @@ plays eight parts (no IELTS Speaking or Writing), says nothing about IELTS in
 the intro, the description or the fact check, and its gate window is 9-15
 minutes (aimed at 10-12). Writing only one of the two is an error, and so is a
 `Short speaking:` or `Short writing:` line in a short lesson.
+
+**Checks before the voice step (issue 123; refusals from 2026-12-26, warnings before: see the cutover in
+"Heavy-job guard").** The builder refuses a spoken
+line over 120 characters (lessons with 121-199-character lines failed the drift
+gate; lines up to 112 passed it) and warns above 90 (aim at about 80: one cue
+holds about 84). It estimates the length from the words: 0.381 s per word (slow
+lines x 1.25, a repeat pause adds its share of the line) plus 1.19 s per scene
+plus each pause's `add_s`, fitted on 18 rendered lessons (2026-11-26 to
+2026-12-21, within -3.5 % / +5.4 % of the real length). More than 5 % over the
+gate window is refused at build time (`--build-only` too): shorten the script
+(about 190 words); under the window it warns (the planned-length check after the
+voice step stops it before the render). Inside the window it prints the estimate.
 
 Three optional fields: `Title: ...` in the header is the video title as
 written (without it: "English for engineers: <topic>"); `Open:` in the header,
@@ -675,7 +709,16 @@ and specialty videos; `src/motion_studio/explainer.py`.
   sentence with its numbers and the file and line each was found in (the source line that shares most words with
   the sentence), plus one claim per code and output card and one per work entry, all unchecked: the gate's
   fact-check fails until Nghiep reviews it. A reviewed `<talk>.factcheck.md` next to the talk file replaces the
-  draft.
+  draft; the build stops when one of its auto claims (`N at FILE:LINE`) cites a source line that no longer holds
+  that number (the source moved since the review: rebuild a fresh draft and merge the hand-checked claims back).
+  The build writes `factcheck.origin.json` (where the reviewed file lives) for the gate.
+- **Card checks (issue 123; refusals from 2026-12-26, warnings before, as for stale claims).** The build stops on a card the renderer would spoil: a code or output window whose
+  wrapped rows do not fit the panel at the smallest size (long lines and URLs wrap; about 10 lines is safe); a
+  bar whose value text runs past the panel (values from a million up are written with separators, never `1e+06`;
+  give a short text such as `(1.2 M)` or use a points card); a `source NOTE` part that is not the panel's last part
+  (an item starting with "Source" would become the caption); a flow box split by a thousands comma (`10,000`).
+- **Same source.** The build warns when another source under `samples/` shares at least half of all their links
+  with this one (an earlier video of the same lecture or article), unless the title says "part N".
 - **Job.** `en-<post folder>-explainer` (a lesson: `en-<date>-<file>-explainer`, or `Job:` in the talk); gate
   window 480-900 s; 2 Shorts; playlist preset `lab-to-prod-ai-engineering` ("Lab to Prod — AI engineering in
   practice") or `study-notes-explained` for lessons, written into the job's `voices.json`.
@@ -1259,9 +1302,67 @@ against the CPU (`int8`), same code and cues, wall time of the whole
 | d2l unit 2, vi, `large-v3-turbo`, 15 s windows | 100 / 126 / 160 / 2445, 127/175; 943 s (next to an image job; 7-14 min alone) | 100 / 128 / 160 / 2445, 123/175; 95 s | pass, pass |
 | d2l unit 1, en, `base` | 0 / 46 / 50 / 1910, 188/212; 76 s | 0 / 49 / 50 / 2580, 187/212; 57 s | pass, pass |
 
-The SRT is the same file either way. The single `subtitles` and `gate`
-commands still default to `cpu`; `video` and the other pipeline commands use
-`auto`, which now takes the GPU here.
+The SRT is the same file either way. Since issue 123 every command defaults to
+`cpu`, and `cuda` or `auto` take the GPU only with `MOTION_STUDIO_ALLOW_GPU=1`
+("Heavy-job guard"): the GPU is off in WSL until a fix is tested.
+
+## Heavy-job guard (issue 123)
+
+The laptop has 10 GB for WSL. Parallel model loads and renders filled it and
+restarted WSL with every agent session; GPU work inside WSL ended in Windows
+bug checks (0x10E, 0x116), so the GPU stays off there until a fix is tested;
+and a run asked to stay on the CPU still opened the GPU device `/dev/dxg`,
+because libraries ask torch about CUDA at import time. These rules live in the
+CLI (`guard.py`), not in a runbook:
+
+- **One GPU job and one CPU job.** Two `flock` files in
+  `~/.cache/nghiep-motion-studio/locks` (`$MOTION_STUDIO_LOCK_DIR` moves them):
+  `gpu.lock` and `cpu.lock`. Every heavy command holds one while it runs and
+  waits (with a line naming the holder: pid, command, start time) while
+  another process holds it: `narrate` (the GPU lock on a GPU device, or when
+  `MOTION_STUDIO_CLONE_EN_VENV` names a worker venv, which can be a bridge to
+  a GPU outside WSL; else the CPU lock), `visuals` (CPU), `render`, `shorts`
+  and `subtitles --burn` (the GPU lock with NVENC, else CPU), `subtitles
+  --check-drift` / `--align` and `gate --check-drift` (by device), `voices`,
+  `images-library` and the pose worker (`just poses`, GPU). A command never
+  takes the second lock while it holds one (two nested flocks block each
+  other); `video`, `lesson` and `explainer` take none, since each step command
+  takes its own. Light commands (`validate`, `gate` without `--check-drift`,
+  `stage-upload`, `status`) take none. The render tests take the CPU lock too (see Tests below).
+- **Memory floor.** Once the lock is held, the command stops (exit 3) when
+  less than 4000 MB is available (`MemAvailable`), or when less than 6000 MB
+  is available and the machine is swapping: more than 25 pages in and out in
+  each of two one-second samples (one burst is not a storm).
+- **Clean stop.** The CLI turns SIGTERM into a normal exit (code 143): it
+  sends SIGTERM to its children, then every `finally` runs, so the lock is
+  released, the watchdog stops and temporary folders go.
+- **Tests.** `just test` points the locks at a temporary folder, so a real job
+  in another session never makes the suite wait; the tests that run a heavy
+  command in process are skipped below the memory floor, with the reason.
+- **GPU only on opt-in.** `MOTION_STUDIO_ALLOW_GPU=1` turns the GPU on.
+  Without it `--device cuda`, the `h264_nvenc` encoder (also from
+  `$MOTION_STUDIO_ENCODER`), `images-library` and the pose worker are refused
+  (exit 3), `--device auto` runs on the CPU and `--encoder auto` is libx264.
+  Every `--device` defaults to `cpu`.
+- **CPU checked at the device.** On a CPU run of `narrate`, `voices`,
+  `subtitles` with a model and `gate --check-drift`, a watchdog looks every
+  second for a file descriptor of the process or its children that points at
+  the `/dev/dxg` device number, and stops the run at once (exit 3). Before its
+  first CPU voice or subtitles step, the pipeline runs a probe in the TTS venv
+  with the CPU settings (it imports torch, asks `device_count()` and
+  `is_available()`, imports `thinc.api`) and does not start the step when the
+  probe opened the device. Where there is no `/dev/dxg` (not WSL) neither runs.
+
+**Cutover of the issue-123 content checks.** The `Re-checked:` stamp of the
+gate, the line-length and planned-length refusals of the lesson builder, and the
+explainer's card refusals and stale-claim refusal refuse only videos dated on or
+after `STRICT_FROM` (`gate.py`, now `2026-12-26`). An earlier video, already
+reviewed for the daily rhythm of 21-25 December, gets the same text as a
+warning (`WARN ... (a refusal from 2026-12-26)`; in the gate a passing
+`fact-check` with `WARN`). The date is the first `YYYY-MM-DD` of: the fact
+check's `Date:` line, else the job folder's name (gate); the lesson's heading
+date (lesson builder); the source's date, else its file or folder name (explainer).
+Nothing dated counts as strict. The heavy-job guard itself applies at once.
 
 ## Quality gate (issue 10)
 
@@ -1277,13 +1378,13 @@ ffmpeg error, an unreadable report) fails. Only a video with a passing
 | Check | Passes when | Why this limit |
 |-------|-------------|----------------|
 | `duration` | the video has a video and an audio stream whose lengths differ by at most 0.1 s; the video length matches `<name>.<lang>.timeline.json` (written by `render`) within 0.1 s; and it is between 600 and 1200 s | the target is 10-20 minute videos; `--min-s` and `--max-s` change the window (for samples and Shorts). 0.1 s is three frames at 30 fps and covers AAC's 21 ms frames; a cut or a lost scene is longer than that |
-| `loudness` | integrated loudness is -14 LUFS +/- 1 LU and the true peak is at most -1.0 dBTP (ffmpeg `loudnorm` analysis, which measures per EBU R128 / ITU-R BS.1770) | YouTube's playback normalisation turns videos louder than about -14 LUFS down (a third-party measurement; YouTube does not publish the number) and does not turn quieter ones up, so a quieter video sounds weak next to others. +/- 1 LU is the usual delivery tolerance; -1 dBTP leaves room for the lossy re-encode, which raises peaks. Silence fails |
+| `loudness` | integrated loudness is -14 LUFS +/- 1 LU and the true peak is at most -1.0 dBTP (ffmpeg `loudnorm` analysis, which measures per EBU R128 / ITU-R BS.1770). A hot peak is located (the loudest 0.1 s window, 4x oversampled) and mapped through `.lines.json` (else `.timeline.json`) to its line, which the summary names: a clone voice gives the same waveform for the same text, so that line is reworded | YouTube's playback normalisation turns videos louder than about -14 LUFS down (a third-party measurement; YouTube does not publish the number) and does not turn quieter ones up, so a quieter video sounds weak next to others. +/- 1 LU is the usual delivery tolerance; -1 dBTP leaves room for the lossy re-encode, which raises peaks. Silence fails |
 | `black-frames` | ffmpeg `blackdetect` finds no run of 0.1 s or more where 98 % of the pixels have luma below 5 % of the range (`d=0.1:pix_th=0.05:pic_th=0.98`) | no scene is meant to be black; three frames is the shortest flash a viewer notices. The ffmpeg default `pix_th=0.10` (luma 38 in limited range) flags the dark theme background (slate-900, luma 36) as black on a title card; 0.05 (luma 27) does not, and pure black (16) still fails |
 | `subtitle-drift` | `<name>.<lang>.srt` exists, and `<name>.<lang>.drift.json` exists, is newer than the video and the SRT, and passes the drift limits in "Subtitles": median, mean absolute and first-to-second-half change at most 200 ms, 90th percentile at most 350 ms, at least half the cues matched | the limits are re-applied from the code, never read from the report, so an edited report cannot loosen them. The report comes from `just drift <video>` (faster-whisper in the TTS venv) or from `gate --check-drift` where faster-whisper is installed |
 | `static-stretch` | no run of consecutive scenes with the same frame (apart from the subtitle) and no move lasts more than 15 s; scene lengths come from `.timeline.json`. Moving: an illustrated still, a card whose `camera` runs, a clip (video, dialogue, Manim, diagram, code, terminal) and an image with a `motion` (`follow.static_stretches`) | a sentence is 3-8 s, so 15 s is two or three sentences on a frozen frame. With issue 73 every card moves (0 s); before it the card explainers held one frame for 9-41 s (the 2026-12-11 eval explainer: 19.2 s). A long run of title cards or plain images only warns: no builder moves those kinds yet |
 | `camera-moves` | the card and illustrated scenes use at least 3 kinds of move, and the most common covers at most 45 % of them. Card moves count as `push-in`, `pull-out`, `pan-left`, `pan-right` (`none` when the camera does not run); a still without `move` counts as `push-in`. Fewer than 10 such scenes: does not apply | after issues 73 and 74 every lesson and explainer sample uses 4 kinds (6 in an explainer with cards and stills), and the most common move covers 30-35 % (lessons 30-33 %, card-only explainers 26-35 %, mixed explainers 24-34 %). Before them it was 0 or 1 kind on 53-100 % of the scenes |
 | `still-repeats` | against the last 5 jobs in the work dir (other job folders whose `scenes.json` is older and shows at least 10 illustrated stills): at most 20 % of the job's runs of 10 consecutive stills appeared in one of them, and at most 25 % of its stills sit at the same index as in any one of them. Fewer than 10 stills, or no earlier job: does not apply | with the seeded still order of issue 74, the lesson and explainer samples built in date order reach at most 2 % overlap and 18 % same index (7 of the 38 stills of the shortest explainer; lessons at most 14 %). The lessons built before it repeated 41-72 % of their 10-still runs and up to 31 % of their indexes |
-| `fact-check` | `factcheck.md` next to `scenes.json` has a `Reviewed-by:` line, a `Date: YYYY-MM-DD` line, a `Narration:` line with the first 12 hex characters of the narration hash, at least 3 checked claims (`- [x] ...`), each with a source (an `http(s)://` link or `source:`), and no unchecked claim (`- [ ] ...`) | factual claims are reviewed by a person before publishing (see "Quality checks per step"). The narration hash (sha256 over every scene's id and narration in every language) makes the file stale when the script changes, but not when `narrate` writes audio paths. A 10-minute explainer makes more than three factual claims, so fewer means the review was skipped. The gate prints the expected hash when it does not match |
+| `fact-check` | `factcheck.md` next to `scenes.json` has a `Reviewed-by:` line, a `Date: YYYY-MM-DD` line, a `Narration:` line with the first 12 hex characters of the narration hash, a `Re-checked: YYYY-MM-DD <who>` line, at least 3 checked claims (`- [x] ...`), each with a source (an `http(s)://` link or `source:`), and no unchecked claim (`- [ ] ...`). An indented line under a claim that starts no new item continues the claim, so a wrapped `source:` counts | factual claims are reviewed by a person before publishing (see "Quality checks per step"). The narration hash (sha256 over every scene's id and narration in every language) makes the file stale when the script changes, but not when `narrate` writes audio paths. A 10-minute explainer makes more than three factual claims, so fewer means the review was skipped. `Re-checked:` records the independent claim-by-claim check against the sources before ticking: approved fact checks still held narration errors twice (2026-12-09, 2026-12-15). The gate prints the expected hash when it does not match; when it fails and the job has `factcheck.origin.json`, it names the reviewed file (missing, or different from the job's copy, with the `cp` command). A video dated before `STRICT_FROM` (2026-12-26) without the stamp passes with `WARN` ("Heavy-job guard", cutover) |
 
 **Variety and older jobs.** `static-stretch`, `camera-moves` and
 `still-repeats` fail only a scenes.json built with the camera fields: every
@@ -1310,6 +1411,7 @@ all languages is reviewed together. Example:
 Reviewed-by: nghiep
 Date: 2026-11-25
 Narration: 3f2a9c0d41be
+Re-checked: 2026-11-25 independent agent
 
 - [x] RAG retrieves passages before generating - source: https://arxiv.org/abs/2005.11401
 - [x] ...

@@ -9,6 +9,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 
 def fake_torch(initialized: bool) -> types.SimpleNamespace:
@@ -71,6 +74,7 @@ class StayOnCpu(unittest.TestCase):
             self.assertFalse(stay_on_cpu(device, env))
             self.assertEqual(env, {"CUDA_VISIBLE_DEVICES": "0"})
 
+    @below_floor
     def test_narrate_sets_it_before_loading_an_engine(self) -> None:
         from motion_studio import cli
 

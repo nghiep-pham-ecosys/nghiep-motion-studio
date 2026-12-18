@@ -49,12 +49,12 @@ class PipelineArgsTest(Fixture):
             self.pipeline(visual_jobs=0)
 
     def test_clips_stay_libx264_when_render_uses_nvenc(self):
-        by_cmd = self.commands(encoder="h264_nvenc", memory=lambda: 6000)
+        by_cmd = self.commands(encoder="h264_nvenc", memory=lambda: 6000, environ={"MOTION_STUDIO_ALLOW_GPU": "1"})
         self.assertNotIn("--encoder", by_cmd["visuals"])
         self.assertEqual(by_cmd["render"][-2:], ["--encoder", "h264_nvenc"])
 
     def test_device_auto_reaches_the_voice_and_subtitles_steps(self):
-        by_cmd = self.commands()
+        by_cmd = self.commands(device="auto", environ={"MOTION_STUDIO_ALLOW_GPU": "1"})
         self.assertEqual(by_cmd["subtitles"][-3:], ["--check-drift", "--device", "auto"])
         self.assertEqual(by_cmd["narrate"][-2:], ["--device", "auto"])
         for step in ("visuals", "render", "gate", "shorts"):
@@ -62,7 +62,7 @@ class PipelineArgsTest(Fixture):
 
     def test_device_choice_and_a_bad_device(self):
         for device in ("cpu", "cuda"):
-            by_cmd = self.commands(device=device)
+            by_cmd = self.commands(device=device, environ={"MOTION_STUDIO_ALLOW_GPU": "1"})
             self.assertEqual((by_cmd["subtitles"][-1], by_cmd["narrate"][-1]), (device, device))
         with self.assertRaisesRegex(PipelineError, "device 'tpu'"):
             self.pipeline(device="tpu")
@@ -87,9 +87,9 @@ class CliArgsTest(unittest.TestCase):
         parser = cli.build_parser()
         for argv in (["video", "t.json"], ["lesson", "l.md"], ["explainer", "src"]):
             args = parser.parse_args(argv)
-            self.assertEqual((args.visual_jobs, args.device), (None, "auto"), argv)
-            args = parser.parse_args(argv + ["--visual-jobs", "2", "--device", "cpu"])
-            self.assertEqual((args.visual_jobs, args.device), (2, "cpu"), argv)
+            self.assertEqual((args.visual_jobs, args.device), (None, "cpu"), argv)
+            args = parser.parse_args(argv + ["--visual-jobs", "2", "--device", "auto"])
+            self.assertEqual((args.visual_jobs, args.device), (2, "auto"), argv)
             with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
                 parser.parse_args(argv + ["--visual-jobs", "0"])
 
@@ -108,7 +108,8 @@ class CliArgsTest(unittest.TestCase):
             def run(self, dry_run=False):
                 return types.SimpleNamespace(ok=True)
 
-        with mock.patch.object(P, "Pipeline", FakePipeline), mock.patch.object(P, "load_topic", return_value=None):
+        with mock.patch.object(P, "Pipeline", FakePipeline), mock.patch.object(P, "load_topic", return_value=None), \
+                mock.patch.dict("os.environ", {"MOTION_STUDIO_ALLOW_GPU": "1"}):
             code = cli.main(["video", "t.json", "--visual-jobs", "2", "--device", "cuda"])
         self.assertEqual(code, 0)
         self.assertEqual((seen["visual_jobs"], seen["device"]), (2, "cuda"))

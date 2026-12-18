@@ -22,6 +22,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 from motion_studio import cli  # noqa: E402
 from motion_studio.narrate import MIX, check_timing, narrate, resample, save_scenes, split_lines, timing_path  # noqa: E402
@@ -236,6 +239,7 @@ class NarrateMixTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pass one adapter and a voice"):
             narrate(scenes, "en", MockTTS())
 
+    @below_floor
     def test_cli_narrates_a_mix_without_engine_flags(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -244,6 +248,7 @@ class NarrateMixTest(unittest.TestCase):
         self.assertIn("mock:tone-220, mock:tone-330", out.getvalue())
         self.assertEqual(load(self.path).scenes[1]["audio"]["en"], "audio/tts/s1.en.wav")
 
+    @below_floor
     def test_cli_needs_a_default_when_a_scene_has_no_voice(self):
         err = io.StringIO()
         with redirect_stderr(err):

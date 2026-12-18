@@ -16,6 +16,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 from motion_studio import cli  # noqa: E402
 from motion_studio import subtitles as S  # noqa: E402
@@ -160,6 +163,7 @@ class WhisperRecogniserWindowsTest(unittest.TestCase):
         self.assertGreater(vad["min_silence_duration_ms"], 15_000)  # no pause inside a 15 s window is cut out
 
 
+@below_floor
 class CliDriftSetupTest(unittest.TestCase):
     """subtitles --check-drift and gate --check-drift pick the model and windows per language."""
 
@@ -208,9 +212,13 @@ class CliDriftSetupTest(unittest.TestCase):
         self.assertEqual(json.loads(video.with_suffix(".drift.json").read_text(encoding="utf-8"))["window_s"], 0.0)
 
     def test_flags_override_the_language_setup(self):
-        code, made, text = self.subtitles(self.video("vi"), "--model", "small", "--window-s", "0", "--device", "auto")
+        with mock.patch.dict("os.environ", {"MOTION_STUDIO_ALLOW_GPU": "1"}):  # auto is the CPU without the opt-in
+            code, made, text = self.subtitles(self.video("vi"), "--model", "small", "--window-s", "0", "--device",
+                                              "auto")
         self.assertEqual(code, 0, text)
         self.assertEqual(made, [("small", "auto", 0.0)])
+        code, made, text = self.subtitles(self.video("vi"), "--model", "small", "--device", "auto")
+        self.assertEqual(made[-1][1], "cpu")
         for bad in ("-1", "inf", "nan"):
             with self.subTest(bad=bad), self.assertRaises(SystemExit) as stop, redirect_stderr(io.StringIO()):
                 self.subtitles(self.video("vi"), "--window-s", bad)

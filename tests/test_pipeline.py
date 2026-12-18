@@ -18,6 +18,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 from motion_studio import cli  # noqa: E402
 from motion_studio.gate import narration_hash  # noqa: E402
@@ -100,7 +103,8 @@ class Fixture(unittest.TestCase):
         (self.topic_dir / "scenes.test.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         claims = "\n".join(f"- [x] claim {i} - source: https://example.com/{i}" for i in range(3))
         (self.topic_dir / "factcheck.test.md").write_text(
-            f"Reviewed-by: test\nDate: 2026-11-25\nNarration: {narration_hash(doc)[:12]}\n\n{claims}\n", encoding="utf-8")
+            f"Reviewed-by: test\nDate: 2026-11-25\nNarration: {narration_hash(doc)[:12]}\n"
+            f"Re-checked: 2026-11-25 second agent\n\n{claims}\n", encoding="utf-8")
 
     def write_topic(self, **extra):
         topic = {"version": 1, "job": "demo", "scenes": "scenes.test.json", "factcheck": "factcheck.test.md",
@@ -144,7 +148,7 @@ class OrderTest(Fixture):
         self.assertEqual([s.step for s in report.steps], list(STEPS))
         by_cmd = {c[3]: c for c in calls}
         self.assertEqual(by_cmd["narrate"][0], str(self.tts))
-        self.assertEqual(by_cmd["narrate"][-2:], ["--device", "auto"])
+        self.assertEqual(by_cmd["narrate"][-2:], ["--device", "cpu"])  # the CPU unless the GPU opt-in is set
         self.assertEqual(by_cmd["subtitles"][0], str(self.tts))
         self.assertEqual(by_cmd["render"][0], "py")
         self.assertIn("--check-drift", by_cmd["subtitles"])
@@ -377,6 +381,7 @@ class PilotFilesTest(unittest.TestCase):
 class MockRunTest(Fixture):
     """script -> scenes -> voice (mock engine) -> render for real, in subprocesses, as `just video` runs them."""
 
+    @below_floor
     def test_voice_and_render_with_the_mock_engine(self):
         out = io.StringIO()
         env = {"TEST_REF_EN": str(self.topic_dir / "img" / "dot.svg")}

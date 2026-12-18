@@ -58,7 +58,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from .gate import narration_hash
+from .gate import ORIGIN_NAME, STRICT_FROM, narration_hash, strict
 from . import cues, ytcopy
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
 from .narrate import split_lines
@@ -878,7 +878,7 @@ def topic_file(job: str, lesson: Lesson, shorts: int = 3) -> dict[str, Any]:
 def draft_factcheck(lesson: Lesson, doc: dict[str, Any]) -> str:
     """A fact check to fill in: every claim unchecked, so the gate stops until a person checks them."""
     out = [f"# Fact check: {doc['title']['en']}", "", "Reviewed-by:", f"Date: {lesson.date}",
-           f"Narration: {narration_hash(doc)[:12]}", "",
+           f"Narration: {narration_hash(doc)[:12]}", "Re-checked:", "",
            "Check each claim, add a source (a dictionary or ielts.org link) and tick it.", ""]
     out += [f"- [ ] {w.term} means: {w.gloss}" for w in lesson.words]
     if lesson.has_ielts:
@@ -902,6 +902,71 @@ class Source:
     scenes: Path
     factcheck_ready: bool
     narration: str  # the 12-character narration hash the fact check must name
+    notes: list[str] = field(default_factory=list)  # build checks that passed with a warning (WARN/NOTE lines)
+
+
+# Before the voice step (lessons: long lines fail the subtitle drift gate; a long script renders over the window).
+# A spoken line longer than MAX_LINE_CHARS is refused: lessons with 121-199-character lines failed the drift gate,
+# lessons with lines up to 112 passed it. One cue holds about 84 characters, so aim at about 80; the builder's own
+# lines go up to 86, so the warning starts above SOFT_LINE_CHARS.
+MAX_LINE_CHARS = 120
+SOFT_LINE_CHARS = 90
+# Planned length from the words, fitted on 18 rendered lessons (2026-11-26 to 2026-12-21; within -3.5 % / +5.4 %):
+# seconds per word (slow lines x 1.25, repeat pauses add their share of the line), per scene, plus each pause's add_s.
+SECONDS_PER_WORD = 0.381
+SECONDS_PER_SCENE = 1.19
+SLOW_FACTOR = 1.25
+LENGTH_MARGIN = 0.05  # outside the gate window by more than this share: refused at build time
+
+
+def estimate_seconds(doc: dict[str, Any], lang: str = "en") -> float:
+    from .pipeline import count_words
+
+    total = 0.0
+    for scene in doc["scenes"]:
+        words = count_words(scene["narration"][lang]) * (SLOW_FACTOR if scene.get("speaker", "").endswith("-slow")
+                                                         else 1.0)
+        pause = scene.get("visual", {}).get("pause") or {}
+        total += SECONDS_PER_WORD * words * (1 + float(pause.get("scale", 0))) + SECONDS_PER_SCENE
+        total += float(pause.get("add_s", 0))
+    return total
+
+
+def lint(doc: dict[str, Any], window: tuple[float, float], lang: str = "en") -> tuple[list[str], list[str]]:
+    """``(errors, warnings)`` of a built lesson before any voice is made: line lengths and the planned length."""
+    errors, warnings = [], []
+    lines = [(s["id"], line) for s in doc["scenes"] for line in split_lines(s["narration"][lang])]
+    hard = [f"{sid}: {len(line)} characters ({line[:50]!r}...)" for sid, line in lines if len(line) > MAX_LINE_CHARS]
+    soft = [(sid, line) for sid, line in lines if SOFT_LINE_CHARS < len(line) <= MAX_LINE_CHARS]
+    if hard:
+        errors.append(f"{len(hard)} spoken line(s) over {MAX_LINE_CHARS} characters fail the subtitle drift check; "
+                      "split them into short sentences: " + "; ".join(hard[:5]))
+    if soft:
+        sid, line = soft[0]
+        warnings.append(f"{len(soft)} spoken line(s) over {SOFT_LINE_CHARS} characters, e.g. {sid} ({len(line)}); "
+                        "one short sentence per cue (about 80 characters) keeps the drift check green")
+    seconds = estimate_seconds(doc, lang)
+    lo, hi = window
+    where = f"about {seconds:.0f} s from the words, gate window {lo:g}-{hi:g} s"
+    if seconds > hi * (1 + LENGTH_MARGIN):
+        errors.append(f"the lesson would run {where}: shorten it (aim at about 190 words of script) before the voice step")
+    elif seconds < lo * (1 - LENGTH_MARGIN):  # a warning: the planned-length check stops it before the render
+        warnings.append(f"the lesson would run {where}: lengthen it before the voice step")
+    elif not lo <= seconds <= hi:
+        warnings.append(f"the lesson may run outside the window ({where}); the planned-length check after the voice "
+                        "step decides")
+    else:
+        warnings.append(f"NOTE planned length {where}")
+    return errors, warnings
+
+
+def build_checks(doc: dict[str, Any], window: tuple[float, float], date: str) -> list[str]:
+    """``lint`` at build time: its errors refuse a lesson dated on or after STRICT_FROM; an earlier one (already
+    reviewed) gets them as warnings. Returns the warnings and notes to print."""
+    errors, notes = lint(doc, window)
+    if errors and strict(date):
+        raise LessonError("; ".join(errors))
+    return [f"{e} (a refusal from {STRICT_FROM})" for e in errors] + notes
 
 
 def write_source(lesson_path: Path, out: Path, characters: Path | None = None, shorts: int = 3, look: str = "flat",
@@ -928,6 +993,7 @@ def write_source(lesson_path: Path, out: Path, characters: Path | None = None, s
             shutil.copy2(characters / name, out / "characters" / name)
         doc = build_scenes(lesson, look=look)
     job = job_name(lesson_path, lesson, look)
+    notes = build_checks(doc, gate_window(lesson), lesson.date)
     _write_json(out / "scenes.json", with_copy(doc, lesson, lesson_path))
     _write_json(out / "topic.json", topic_file(job, lesson, shorts))
     _write_json(out / "voices.json", voices_config())
@@ -936,8 +1002,16 @@ def write_source(lesson_path: Path, out: Path, characters: Path | None = None, s
         shutil.copy2(reviewed, out / "factcheck.md")
     else:
         (out / "factcheck.md").write_text(draft_factcheck(lesson, doc), encoding="utf-8")
+    write_origin(out, reviewed)
     return Source(folder=out, topic=out / "topic.json", scenes=out / "scenes.json",
-                  factcheck_ready=reviewed.is_file(), narration=narration_hash(doc)[:12])
+                  factcheck_ready=reviewed.is_file(), narration=narration_hash(doc)[:12], notes=notes)
+
+
+def write_origin(out: Path, reviewed: Path) -> Path:
+    """Record where the reviewed fact check of this build lives, so a failing gate can name it."""
+    path = out / ORIGIN_NAME
+    _write_json(path, {"reviewed": str(Path(reviewed).resolve())})
+    return path
 
 
 def _write_json(path: Path, data: Any) -> None:

@@ -208,7 +208,7 @@ class CliTest(unittest.TestCase):
 
 class PipelineTest(Fixture):
     def test_encoder_reaches_render_and_shorts(self):
-        _, calls, _ = self.pipeline(encoder="h264_nvenc")
+        _, calls, _ = self.pipeline(encoder="h264_nvenc", environ={"MOTION_STUDIO_ALLOW_GPU": "1"})
         by_cmd = {c[3]: c for c in calls}
         for step in ("render", "shorts"):
             self.assertEqual(by_cmd[step][-2:], ["--encoder", "h264_nvenc"], step)

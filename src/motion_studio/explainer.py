@@ -63,9 +63,9 @@ from typing import Any
 from . import cues, ytcopy
 from .characters import CharacterError, load_pose_set, pick_poses, pose_set_dir
 from .follow import follow_cards
-from .gate import narration_hash
+from .gate import STRICT_FROM, claims as factcheck_claims, narration_hash, strict
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
-from .lesson import AI_BADGE, AI_LABEL, HER, HIM, NAMES, VOICES, plain, voices_config
+from .lesson import AI_BADGE, AI_LABEL, HER, HIM, NAMES, VOICES, plain, voices_config, write_origin
 from .narrate import split_lines
 
 GATE_WINDOW = (480.0, 900.0)  # 8-15 minutes
@@ -119,6 +119,15 @@ class Source:
     texts: dict[str, str]  # name -> text: everywhere a number may come from
     work: list[dict[str, str]] = field(default_factory=list)
     meta: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)  # issue-123 refusals that only warn before STRICT_FROM
+
+    def refuse(self, message: str) -> None:
+        """Raise for a source dated on or after STRICT_FROM; before it, keep the message as a warning."""
+        if strict(self.date, self.path.name):
+            raise ExplainerError(message)
+        note = f"{message} (a refusal from {STRICT_FROM})"
+        if note not in self.warnings:
+            self.warnings.append(note)
 
     @property
     def url(self) -> str:
@@ -532,8 +541,14 @@ class Panel:
 
 
 def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
+    from .visuals.card import chart_overflow, code_overflow
+
     parts = [p.strip() for p in args.split("|")]
     head, rest = parts[0], [p for p in parts[1:] if p]
+    notes_at = [k for k, p in enumerate(rest) if p.lower().startswith("source ")]
+    if len(notes_at) > 1 or (notes_at and notes_at[0] != len(rest) - 1):
+        source.refuse(f"{what}: only the last part of a panel may be 'source NOTE'; an item that starts with "
+                      "'Source' becomes the source caption, so reword it")
     note = next((p[len("source "):].strip() for p in rest if p.lower().startswith("source ")), "")
     rest = [p for p in rest if not p.lower().startswith("source ")]
     if kind in ("code", "output"):
@@ -551,6 +566,10 @@ def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
         if any(h[0] < a or h[1] > b for h in highlight):
             raise ExplainerError(f"{what}: a highlight lies outside lines {a}-{b}")
         title = rest[0] if rest else (path.name if kind == "code" else f"Output of {path.stem}")
+        rows = code_overflow(lines[a - 1:b], a, highlight, titled=True, dark=kind == "output")
+        if rows is not None:
+            source.refuse(f"{what}: lines {a}-{b} of {path.name} wrap into {rows} rows, more than the card holds; "
+                          "show fewer or shorter lines (about 10)")
         spec = {"type": kind, "title": title, "lines": lines[a - 1:b], "first_line": a, "highlight": highlight,
                 "source": note or f"{path.name}, lines {a}-{b}" if a != b else note or f"{path.name}, line {a}"}
         claim = (f"Code card: {path.name} lines {a}-{b}, shown unchanged" if kind == "code" else
@@ -582,6 +601,9 @@ def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
                 raise ExplainerError(f"{what}: a chart item is 'label = value (text)', 'max N' or 'note TEXT': {p!r}")
         if not bars:
             raise ExplainerError(f"{what}: a chart needs at least one 'label = value' bar")
+        if over := chart_overflow(bars, top):
+            source.refuse(f"{what}: the value text of {', '.join(over)} runs past the panel; shorten it (for "
+                          "example '(1.2 M)') or show large numbers on a points card")
         spec = {"type": "chart", "title": head, "bars": bars, "source": default_note}
         if top:
             spec["max"] = top
@@ -598,6 +620,11 @@ def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
         if len(rest) != 1 or "->" not in rest[0]:
             raise ExplainerError(f"{what}: [flow TITLE | a -> b, c -> d]")
         columns = [[box.strip() for box in col.split(",") if box.strip()] for col in rest[0].split("->")]
+        for col in columns:
+            for left, right in zip(col, col[1:]):
+                if re.search(r"\d$", left) and re.match(r"\d{3}(?!\d)", right):
+                    source.refuse(f"{what}: '{left},{right}' splits into two boxes (a comma separates flow "
+                                  "boxes); write the number without the comma (10000 or 10k)")
         return Panel({"type": "flow", "title": head, "columns": columns, "source": default_note},
                      checked=[head, *(b for col in columns for b in col)])
     raise ExplainerError(f"{what}: unknown panel {kind!r}")
@@ -900,7 +927,7 @@ def draft_factcheck(source: Source, built: Built) -> str:
     """Every number with the file and line it came from, unchecked, so the gate stops until a person checks them."""
     doc = built.doc
     out = [f"# Fact check: {doc['title'][doc['languages'][0]]}", "", "Reviewed-by:", f"Date: {source.date}",
-           f"Narration: {narration_hash(doc)[:12]}", ""]
+           f"Narration: {narration_hash(doc)[:12]}", "Re-checked:", ""]
     if source.kind == "post":
         out.append(f"Source: the lab-to-prod post {source.path.name} ({source.url}) and its merged work.")
     elif source.kind == "notes":
@@ -924,6 +951,62 @@ def draft_factcheck(source: Source, built: Built) -> str:
     return "\n".join(out) + "\n"
 
 
+_URL = re.compile(r"https?://[^\s)\]>'\"`]+")
+SAME_SOURCE = 0.5  # share of links two sources have in common (of all their links) to count as the same source
+_PART = re.compile(r"\bpart\s*\d+\b", re.I)
+
+
+def links_of(text: str) -> set[str]:
+    return {u.rstrip(".,;:") for u in _URL.findall(text)}
+
+
+def earlier_sources(source: Source, title: str = "") -> list[str]:
+    """Other sources under the same ``samples/`` folder whose links mostly match this source's: an earlier video of
+    the same lecture or article, which a new video would repeat. Empty when the title says "part N"."""
+    if _PART.search(title):
+        return []
+    here = source.path.resolve()
+    root = next((p for p in here.parents if p.name == "samples"), None)
+    own = set().union(*(links_of(t) for t in source.texts.values())) if source.texts else set()
+    if root is None or len(own) < 2:
+        return []
+    skip = (".talk.md", ".factcheck.md", ".lesson.md")
+    found = []
+    for path in sorted(root.rglob("*.md")):
+        if path.name.endswith(skip) or path.name == "README.md" or path.resolve() == here \
+                or path.resolve().parent == source.folder.resolve():
+            continue
+        try:
+            theirs = links_of(path.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        if len(theirs) >= 2 and len(own & theirs) / len(own | theirs) >= SAME_SOURCE:
+            found.append(str(path.relative_to(root.parent)))
+    return found
+
+
+_REF = re.compile(r"^(\S+) at (.+):(\d+)$")
+
+
+def stale_claims(text: str, source: Source) -> list[str]:
+    """Auto claims of a reviewed fact check (``"..." (id) - source: N at FILE:LINE, ...``) whose cited source line no
+    longer holds the number: the source changed after the review, so the claims point at old lines."""
+    stale = []
+    for _, body in factcheck_claims(text):
+        if " - source: " not in body:
+            continue
+        for ref in body.rsplit(" - source: ", 1)[1].split(", "):
+            m = _REF.match(ref.strip())
+            if not m or m.group(2) not in source.texts:
+                continue
+            number, name, line = m.group(1), m.group(2), int(m.group(3))
+            rows = source.texts[name].splitlines()
+            held = {_key(n) for n in numbers_in(rows[line - 1])} if 0 < line <= len(rows) else set()
+            if _key(number) not in held:
+                stale.append(f"{number} at {name}:{line}")
+    return list(dict.fromkeys(stale))
+
+
 def stills_used(doc: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(s["visual"]["image"] for s in doc["scenes"]))
 
@@ -937,6 +1020,7 @@ class Written:
     narration: str
     job: str
     count: int
+    notes: list[str] = field(default_factory=list)  # warnings of the build (issue-123 checks before STRICT_FROM)
 
 
 def write_source(source_path: str | Path, talk_path: str | Path, out: Path, library: Path | None = None,
@@ -965,11 +1049,19 @@ def write_source(source_path: str | Path, talk_path: str | Path, out: Path, libr
     talk_path = Path(talk_path)
     reviewed = talk_path.with_name(talk_path.name.replace(".talk.md", "") + ".factcheck.md")
     if reviewed.is_file():
+        stale = stale_claims(reviewed.read_text(encoding="utf-8"), source)
+        if stale:
+            source.refuse(
+                f"{reviewed.name} cites source lines that no longer hold their number ({'; '.join(stale[:6])}): the "
+                "source moved since the review. Move the reviewed file aside, build a fresh draft with --build-only, "
+                "and merge the hand-checked claims back under the new auto claims")
         shutil.copy2(reviewed, out / "factcheck.md")
     else:
         (out / "factcheck.md").write_text(draft_factcheck(source, built), encoding="utf-8")
+    write_origin(out, reviewed)
     return Written(folder=out, topic=out / "topic.json", scenes=out / "scenes.json", factcheck_ready=reviewed.is_file(),
-                   narration=narration_hash(built.doc)[:12], job=job, count=len(built.doc["scenes"]))
+                   narration=narration_hash(built.doc)[:12], job=job, count=len(built.doc["scenes"]),
+                   notes=list(source.warnings))
 
 
 def _write_json(path: Path, data: Any) -> None:
@@ -1047,15 +1139,18 @@ def description_intro(source: Source, lang: str = "en", narrated: bool = False) 
         meta = source.meta
         lines.append(meta.get("summary") or source.title)
         lines += [meta[k] for k in ("credit", "link", "licence") if meta.get(k)]
+    links = []
+    if source.kind == "post":  # a narrated video keeps them too (they were lost when it returned early)
+        links.append(f"Post: {source.url}")
+        for entry in source.work:
+            if entry.get("ref", "").startswith("http"):
+                links.append(f"The work ({entry['id']}, merged {entry.get('merged', '?')}): {entry['ref']}")
     if narrated:
-        return "\n\n".join(lines or [source.title])
+        return "\n\n".join((lines or [source.title]) + links)
     if source.kind == "post":
         lines.append(f"The project work behind the Lab to Prod post \"{source.title}\", explained by two characters, "
                      f"{NAMES[HER]} and {NAMES[HIM]}: the problem, the code that runs, the measured number and its limit.")
-        lines.append(f"Post: {source.url}")
-        for entry in source.work:
-            if entry.get("ref", "").startswith("http"):
-                lines.append(f"The work ({entry['id']}, merged {entry.get('merged', '?')}): {entry['ref']}")
+        lines += links
     else:
         lines.append(f"A study lesson explained by two characters, {NAMES[HER]} and {NAMES[HIM]}: {source.title}. "
                      "The concept, a worked example, the edge cases and a short quiz; answer aloud in the pauses.")

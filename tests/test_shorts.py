@@ -17,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guardskip import below_floor  # noqa: E402
 
 from motion_studio import cli, workdir  # noqa: E402
 from motion_studio.gate import LUFS_TOLERANCE  # noqa: E402
@@ -254,6 +257,7 @@ class CutTest(unittest.TestCase):
         self.assertEqual(set(workdir.final_videos(self.job)) - {"demo.en.mp4"},
                          {f"shorts/demo-{i}.en.mp4" for i in (1, 2, 3)})  # so clean --after-upload covers them
 
+    @below_floor
     def test_short_video_is_reported_and_not_padded(self):
         video = make_video(self.job, 4)
         (self.job / "shorts").mkdir()
@@ -265,6 +269,7 @@ class CutTest(unittest.TestCase):
         self.assertIn("only 1 of 3 Shorts windows", err.getvalue())
         self.assertEqual(sorted(p.name for p in (self.job / "shorts").glob("*.mp4")), ["demo-1.en.mp4"])
 
+    @below_floor
     def test_cli_refusals(self):
         video = make_video(self.job, 3)
         err = io.StringIO()

@@ -25,8 +25,8 @@ commands in order, stopping at the first step that fails:
 * ``render``: check the planned length against the gate's window first, then
   ``render`` (writes the mp4, the timeline, the lines and the SRT).
 * ``subtitles``: measure the drift of the SRT against faster-whisper (TTS
-  venv) on ``--device`` (default ``auto``: the GPU when ctranslate2 sees
-  one, else the CPU), with the model and windows of the language
+  venv) on ``--device`` (default ``cpu``; ``cuda`` and ``auto`` need the
+  GPU opt-in of ``guard.py``), with the model and windows of the language
   (``subtitles.DRIFT_SETUPS``). It needs the rendered audio, so it follows ``render``.
 * ``gate`` and ``shorts``: the quality gate (it reads the drift report of
   ``subtitles``, so it loads no model), then the Shorts.
@@ -56,9 +56,9 @@ from typing import Any, Callable, Mapping, Sequence
 
 from jsonschema import Draft202012Validator
 
-from . import workdir
+from . import guard, workdir
 from .encoder import ENCODERS
-from .gate import MAX_DURATION_S, MIN_DURATION_S, Limits, check_factcheck
+from .gate import MAX_DURATION_S, MIN_DURATION_S, ORIGIN_NAME, Limits, check_factcheck
 from .narrate import split_lines
 from .schema import FILE_KINDS, Scenes, ScenesError, load
 from .visuals import GENERATED_KINDS, missing_tools
@@ -68,7 +68,9 @@ SETUP_STEPS = ("script", "scenes")  # always run: they make the job folder that 
 VISUAL_JOBS = 3  # parallel clip builds of the visuals step (30 cards: 127 s at 1, 83 s at 2, 47.5 s at 3; 4 no faster)
 VISUAL_JOBS_LOW = 2  # when less than LOW_MEMORY_MB is available (3 card builds peaked at 2.4 GB RSS)
 LOW_MEMORY_MB = 5000
-DEVICES = ("auto", "cuda", "cpu")  # faster-whisper device of the subtitles step (auto: cuda when ctranslate2 sees a GPU)
+DEVICES = ("auto", "cuda", "cpu")  # voice and subtitles steps; auto and cuda need the GPU opt-in (guard.py)
+VOICE_RETRIES = 3  # a GPU voice step (a GPU device, or a clone bridge) that exits with CUDA_EXIT runs again this often
+CUDA_EXIT = 75  # narrate's exit code for a CUDA error (EX_TEMPFAIL): transient, the finished lines are kept
 VOICES_NAME = "voices.json"
 NARRATOR, GUEST = "narrator", "guest"
 WORDS_PER_MINUTE = 150  # the spec's planning rate; a real voice is read again from its audio before render
@@ -367,6 +369,13 @@ def prepare_job(topic: Topic, job: Path, casts: Sequence[Cast], langs: Sequence[
     tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, target)
     shutil.copy2(topic.factcheck, job / "factcheck.md")
+    # where the reviewed fact check lives: the builder's record next to a built one, else the topic's own file
+    origin = topic.factcheck.with_name(ORIGIN_NAME)
+    if origin.is_file():
+        shutil.copy2(origin, job / ORIGIN_NAME)
+    else:
+        (job / ORIGIN_NAME).write_text(json.dumps({"reviewed": str(topic.factcheck.resolve())}) + "\n",
+                                       encoding="utf-8")
     return target, notes
 
 
@@ -443,15 +452,7 @@ def default_tts_python(environ: Mapping[str, str] | None = None) -> Path:
     return base / "bin" / "python"
 
 
-def available_mb(meminfo: Path = Path("/proc/meminfo")) -> int | None:
-    """MemAvailable in MB, or None where it cannot be read (not Linux)."""
-    try:
-        for line in meminfo.read_text(encoding="utf-8").splitlines():
-            if line.startswith("MemAvailable:"):
-                return int(line.split()[1]) // 1024
-    except (OSError, ValueError, IndexError):
-        return None
-    return None
+available_mb = guard.available_mb  # MemAvailable in MB (one home: the heavy-job guard)
 
 
 def auto_visual_jobs(avail_mb: int | None) -> int:
@@ -479,12 +480,14 @@ class Pipeline:
         jobs: int = 1,
         encoder: str | None = None,
         visual_jobs: int | None = None,
-        device: str = "auto",
+        device: str = "cpu",
         memory: Callable[[], int | None] | None = None,
         from_step: str = "script",
         until_step: str = "shorts",
         out: Callable[[str], None] = print,
         err: Callable[[str], None] = lambda text: print(text, file=sys.stderr),
+        draft_factcheck: bool = False,
+        selfcheck: Callable[[Path], str | None] | None = None,
     ) -> None:
         if from_step not in STEPS or until_step not in STEPS:
             raise PipelineError(f"steps are {', '.join(STEPS)}")
@@ -501,16 +504,27 @@ class Pipeline:
         self.jobs = jobs  # parallel scene encodes of render; 1 keeps memory low (each 1080p encode can take ~1.3 GB)
         if encoder is not None and encoder not in ENCODERS:
             raise PipelineError(f"encoder {encoder!r} must be one of {', '.join(ENCODERS)}")
-        self.encoder = encoder  # None: render and shorts read $MOTION_STUDIO_ENCODER, else libx264
+        try:
+            # None: render and shorts read $MOTION_STUDIO_ENCODER, else libx264 (each step command checks the opt-in)
+            self.encoder = guard.resolve_encoder(encoder, self.environ, err) if encoder is not None else None
+        except guard.GuardError as exc:
+            raise PipelineError(str(exc)) from exc
         if visual_jobs is not None and visual_jobs < 1:
             raise PipelineError("visual jobs must be 1 or more")
         self.visual_jobs = visual_jobs  # parallel clip builds; None: auto_visual_jobs() when the step starts
         self.memory = memory or available_mb  # MB available now (tests pass a fake)
         if device not in DEVICES:
             raise PipelineError(f"device {device!r} must be one of {', '.join(DEVICES)}")
-        self.device = device  # voice and subtitles steps; "cpu" keeps both away from the GPU, auto uses it when found
+        try:
+            # voice and subtitles steps; "cpu" keeps both away from the GPU, which is only used with the opt-in
+            self.device = guard.resolve_device(device, self.environ, err)
+        except guard.GuardError as exc:
+            raise PipelineError(str(exc)) from exc
         self.from_step, self.until_step = from_step, until_step
         self.out, self.err = out, err
+        self.draft_factcheck = draft_factcheck  # run on with an unchecked fact check; the gate report still fails
+        self.selfcheck = selfcheck or (lambda python: guard.cpu_selfcheck(python, self.environ))
+        self._cpu_checked = False
         self.requested_langs = list(langs) if langs else None
         self.voices = load_voices(topic.voices)
 
@@ -594,6 +608,8 @@ class Pipeline:
             return self._module(self.tts_python, "subtitles", video, "--check-drift", "--device", self.device)
         if step == "gate":
             cmd = self._module(self.python, "gate", video, "--scenes", str(scenes_file))
+            if self.draft_factcheck:
+                cmd.append("--draft-factcheck")
             if (self.topic.min_s, self.topic.max_s) != (MIN_DURATION_S, MAX_DURATION_S):
                 cmd += ["--min-s", f"{self.topic.min_s:g}", "--max-s", f"{self.topic.max_s:g}"]
             return cmd
@@ -694,8 +710,13 @@ class Pipeline:
                 summary += "; " + "; ".join(notes)
             if self.selected("gate"):
                 fact = check_factcheck(scenes_file, Limits())
+                if not fact.ok and not self.draft_factcheck:
+                    raise PipelineError(f"factcheck.md: {fact.summary} (to render a draft for review first, add "
+                                        "--draft-factcheck)")
                 if not fact.ok:
-                    raise PipelineError(f"factcheck.md: {fact.summary}")
+                    self.err(f"WARN draft fact check ({fact.summary}): every step runs, but the gate report fails "
+                             "until the claims are checked and the gate runs again, so stage-upload refuses it")
+                    summary += "; draft fact check"
             self._record(report, job, StepResult("scenes", None, True, time.monotonic() - started, summary))
         except (PipelineError, ScenesError, OSError, ValueError) as exc:
             self._record(report, job, StepResult("scenes", None, False, time.monotonic() - started, str(exc)))
@@ -715,9 +736,22 @@ class Pipeline:
                     if problem:
                         self._record(report, job, StepResult(step, lang, False, time.monotonic() - started, problem))
                         return self._fail(report, job, step)
+                if step in ("voice", "subtitles") and self.device == "cpu" and not self._cpu_checked:
+                    self._cpu_checked = True
+                    problem = self.selfcheck(self.tts_python)
+                    if problem:
+                        self._record(report, job, StepResult(step, lang, False, time.monotonic() - started, problem))
+                        return self._fail(report, job, step)
                 cmd = self.commands(step, job, scenes_file, lang, cast)
                 self.out(f"==> {step} {lang}: {' '.join(cmd)}")
                 code = self.runner(cmd, env)
+                tries = 0
+                while step == "voice" and code == CUDA_EXIT and tries < VOICE_RETRIES \
+                        and guard.step_kind(self.device, environ=self.environ) == guard.GPU:
+                    tries += 1
+                    self.err(f"WARN step voice {lang}: CUDA error; trying again ({tries} of {VOICE_RETRIES}, "
+                             "the finished lines are kept)")
+                    code = self.runner(cmd, env)
                 result = StepResult(step, lang, code == 0, time.monotonic() - started, "" if code == 0 else
                                     f"`{' '.join(cmd[1:4])} ...` exited {code}", cmd, code)
                 self._record(report, job, result)

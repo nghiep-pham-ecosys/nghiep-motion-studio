@@ -25,7 +25,19 @@ A topic file names the script (a scenes.json with the narration), its `factcheck
 video, its gate report and Shorts land in `~/.cache/nghiep-motion-studio/work/<job>/`. No LLM or paid API is called.
 The narrator is the owner's cloned voice: set `MOTION_STUDIO_REF_WAV_EN` (English) and `MOTION_STUDIO_REF_WAV`
 (Vietnamese), or pass `--stand-in`, which is written into the video's metadata. Details: "One command" in
-[docs/spec.md](docs/spec.md).
+[docs/spec.md](docs/spec.md). With an unchecked fact check, `--draft-factcheck` runs every step for review; the gate
+report still fails, so the video cannot be staged until the claims are ticked and `just gate` runs again.
+
+**Heavy-job guard.** Every heavy command holds one of two locks (`~/.cache/nghiep-motion-studio/locks/gpu.lock` or
+`cpu.lock`) and waits while another process holds it, so one GPU job and one CPU job run at a time; it stops when
+less than 4000 MB of memory is available. The GPU is off unless `MOTION_STUDIO_ALLOW_GPU=1`: every `--device`
+defaults to `cpu`, `--device cuda`, `h264_nvenc`, `images-library` and `just poses` are refused without it, and a CPU
+run stops at once if it opens the GPU device `/dev/dxg`. Details: "Heavy-job guard" in [docs/spec.md](docs/spec.md).
+
+```sh
+just status en-2026-12-21-standup-chibi   # run report, gate, fact check (unticked claims), staging, upload, renders on disk
+just pending-cleanup                      # uploaded jobs whose renders are still on disk, staged batches not finished
+```
 
 ```sh
 just lesson samples/lesson-2026-11-26/ai-eng-p3.lesson.md     # one English lesson -> a 20-30 min dialogue video, an m4a, Shorts
@@ -113,7 +125,8 @@ Frames and visuals use the light theme by default; set `"theme": "dark"` in
 ### GPU encode
 
 `--encoder h264_nvenc` (on `render`, `shorts`, `subtitles --burn`, `video`, `lesson` and `explainer`, or
-`MOTION_STUDIO_ENCODER`) moves the H.264 encode to an NVIDIA GPU. libx264 stays the default. `--encoder auto` takes
+`MOTION_STUDIO_ENCODER`) moves the H.264 encode to an NVIDIA GPU; it needs `MOTION_STUDIO_ALLOW_GPU=1` (without it
+the command stops, and `auto` is libx264). libx264 stays the default. `--encoder auto` takes
 h264_nvenc when ffmpeg lists it and a 1-frame test encode works, else libx264, and prints which. Only the encode moves:
 every filter (drawtext, zoompan, scale, subtitles) still runs on the CPU. Both encoders write H.264 High, yuv420p,
 BT.709 limited range, and the frame-count checks are the same. `--crf N` becomes `-rc vbr -cq N+4 -b:v 0`, and the
@@ -164,8 +177,10 @@ just gate ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 samples/demo/scene
 
 The gate exits 1 when any check fails and writes `demo.en.gate.json` next to the video. The variety checks
 (static stretch, camera moves, still repeats) only warn on a scenes.json built before the camera fields.
-It needs a `factcheck.md` next to `scenes.json`; thresholds and the file
-format are in "Quality gate" in [docs/spec.md](docs/spec.md).
+It needs a `factcheck.md` next to `scenes.json` with a `Re-checked: YYYY-MM-DD <who>` line (an independent check
+of every claim against its source); thresholds and the file format are in "Quality gate" in
+[docs/spec.md](docs/spec.md). A hot true peak names the line it sits in. The just recipes pass every argument
+quoted, so a value with spaces (`--playlist "English for engineers"`) reaches the command whole.
 
 Shorts (three 45-60 s vertical clips per video, cut at chapter marks and sentence ends; see "Shorts" in [docs/spec.md](docs/spec.md)):
 
