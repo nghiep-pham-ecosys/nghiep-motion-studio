@@ -53,6 +53,10 @@ BLACK_MIN_S = 0.1  # 3 frames at 30 fps: shorter runs are not visible
 BLACK_PIX_TH = 0.05  # luma below 16 + 0.05 * 219 = 27 (limited range) is black; the dark theme background is 36
 BLACK_PIC_TH = 0.98  # share of black pixels for a frame to count as black
 FACTCHECK_NAME = "factcheck.md"
+# The checks of issue 123 (the Re-checked stamp here; line, length and card checks in the builders) refuse only videos
+# dated on or after this day; earlier ones, already reviewed for the daily rhythm, get a warning (docs/spec.md).
+STRICT_FROM = "2026-12-26"
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MIN_CLAIMS = 3
 HASH_CHARS = 12  # how many hex characters of the narration hash factcheck.md must give
 # Variety (issue 75). "After" is every lesson and explainer sample built with issues 73 and 74, "before" the jobs
@@ -396,6 +400,19 @@ _RECHECKED = re.compile(r"^Re-checked:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]+(\S.*)$", r
 ORIGIN_NAME = "factcheck.origin.json"  # where the reviewed fact check of a job lives (written by the builders)
 
 
+def strict(*dated: str | None) -> bool:
+    """Whether the issue-123 checks refuse (True) or only warn: by the first YYYY-MM-DD found in ``dated`` (a date
+    field, a job or sample folder name), on or after STRICT_FROM. Nothing dated: strict."""
+    for text in dated:
+        for found in _ISO_DATE.findall(text or ""):
+            try:
+                day = _dt.date.fromisoformat(found)
+            except ValueError:
+                continue
+            return day >= _dt.date.fromisoformat(STRICT_FROM)
+    return True
+
+
 def claims(text: str) -> list[tuple[str, str]]:
     """``(box, text)`` of every ``- [ ] ...`` / ``- [x] ...`` claim. An indented line under a claim that starts no
     new item continues it, so a ``source:`` wrapped onto the next line still counts (lesson: one line per claim)."""
@@ -460,9 +477,14 @@ def check_factcheck(scenes_file: Path, limits: Limits) -> Check:
             _dt.date.fromisoformat(rechecked.group(1))
         except ValueError:
             rechecked = None
+    warning = ""
     if not rechecked:
-        problems.append("no 'Re-checked: YYYY-MM-DD <who>' line: before ticking, someone other than the writer "
-                        "compares every claim and the narration with the cited source")
+        missing = ("no 'Re-checked: YYYY-MM-DD <who>' line: before ticking, someone other than the writer compares "
+                   "every claim and the narration with the cited source")
+        if strict(date, Path(scenes_file).resolve().parent.name):
+            problems.append(missing)
+        else:
+            warning = f"{missing} (required from {STRICT_FROM})"
     no_source = [c for c in checked if not _SOURCE.search(c)]
     if len(checked) < limits.min_claims:
         problems.append(f"{len(checked)} checked claim(s), at least {limits.min_claims} needed")
@@ -475,9 +497,14 @@ def check_factcheck(scenes_file: Path, limits: Limits) -> Check:
                "rechecked": f"{rechecked.group(1)} {rechecked.group(2).strip()}" if rechecked else ""}
     if problems and (hint := origin_hint(scenes_file, path)):
         problems.append(hint)
+    if warning:
+        details["warning"] = warning
     if problems:
-        return Check("fact-check", False, "; ".join(problems), details)
-    return Check("fact-check", True, f"{len(checked)} claim(s) checked with sources, reviewed {date}", details)
+        return Check("fact-check", False, "; ".join(problems + ([f"warning: {warning}"] if warning else [])), details)
+    summary = f"{len(checked)} claim(s) checked with sources, reviewed {date}"
+    if warning:
+        return Check("fact-check", True, f"{summary}; {warning}", details, warn=True)
+    return Check("fact-check", True, summary, details)
 
 
 # --- variety (issue 75) -------------------------------------------------------------------------------------------------

@@ -428,7 +428,8 @@ the intro, the description or the fact check, and its gate window is 9-15
 minutes (aimed at 10-12). Writing only one of the two is an error, and so is a
 `Short speaking:` or `Short writing:` line in a short lesson.
 
-**Checks before the voice step (issue 123).** The builder refuses a spoken
+**Checks before the voice step (issue 123; refusals from 2026-12-26, warnings before: see the cutover in
+"Heavy-job guard").** The builder refuses a spoken
 line over 120 characters (lessons with 121-199-character lines failed the drift
 gate; lines up to 112 passed it) and warns above 90 (aim at about 80: one cue
 holds about 84). It estimates the length from the words: 0.381 s per word (slow
@@ -711,7 +712,7 @@ and specialty videos; `src/motion_studio/explainer.py`.
   draft; the build stops when one of its auto claims (`N at FILE:LINE`) cites a source line that no longer holds
   that number (the source moved since the review: rebuild a fresh draft and merge the hand-checked claims back).
   The build writes `factcheck.origin.json` (where the reviewed file lives) for the gate.
-- **Card checks (issue 123).** The build stops on a card the renderer would spoil: a code or output window whose
+- **Card checks (issue 123; refusals from 2026-12-26, warnings before, as for stale claims).** The build stops on a card the renderer would spoil: a code or output window whose
   wrapped rows do not fit the panel at the smallest size (long lines and URLs wrap; about 10 lines is safe); a
   bar whose value text runs past the panel (values from a million up are written with separators, never `1e+06`;
   give a short text such as `(1.2 M)` or use a points card); a `source NOTE` part that is not the panel's last part
@@ -1345,6 +1346,17 @@ CLI (`guard.py`), not in a runbook:
   `is_available()`, imports `thinc.api`) and does not start the step when the
   probe opened the device. Where there is no `/dev/dxg` (not WSL) neither runs.
 
+**Cutover of the issue-123 content checks.** The `Re-checked:` stamp of the
+gate, the line-length and planned-length refusals of the lesson builder, and the
+explainer's card refusals and stale-claim refusal refuse only videos dated on or
+after `STRICT_FROM` (`gate.py`, now `2026-12-26`). An earlier video, already
+reviewed for the daily rhythm of 21-25 December, gets the same text as a
+warning (`WARN ... (a refusal from 2026-12-26)`; in the gate a passing
+`fact-check` with `WARN`). The date is the first `YYYY-MM-DD` of: the fact
+check's `Date:` line, else the job folder's name (gate); the lesson's heading
+date (lesson builder); the source's date, else its folder name (explainer).
+Nothing dated counts as strict. The heavy-job guard itself applies at once.
+
 ## Quality gate (issue 10)
 
 A broken render must never reach YouTube. `motion-studio gate
@@ -1365,7 +1377,7 @@ ffmpeg error, an unreadable report) fails. Only a video with a passing
 | `static-stretch` | no run of consecutive scenes with the same frame (apart from the subtitle) and no move lasts more than 15 s; scene lengths come from `.timeline.json`. Moving: an illustrated still, a card whose `camera` runs, a clip (video, dialogue, Manim, diagram, code, terminal) and an image with a `motion` (`follow.static_stretches`) | a sentence is 3-8 s, so 15 s is two or three sentences on a frozen frame. With issue 73 every card moves (0 s); before it the card explainers held one frame for 9-41 s (the 2026-12-11 eval explainer: 19.2 s). A long run of title cards or plain images only warns: no builder moves those kinds yet |
 | `camera-moves` | the card and illustrated scenes use at least 3 kinds of move, and the most common covers at most 45 % of them. Card moves count as `push-in`, `pull-out`, `pan-left`, `pan-right` (`none` when the camera does not run); a still without `move` counts as `push-in`. Fewer than 10 such scenes: does not apply | after issues 73 and 74 every lesson and explainer sample uses 4 kinds (6 in an explainer with cards and stills), and the most common move covers 30-35 % (lessons 30-33 %, card-only explainers 26-35 %, mixed explainers 24-34 %). Before them it was 0 or 1 kind on 53-100 % of the scenes |
 | `still-repeats` | against the last 5 jobs in the work dir (other job folders whose `scenes.json` is older and shows at least 10 illustrated stills): at most 20 % of the job's runs of 10 consecutive stills appeared in one of them, and at most 25 % of its stills sit at the same index as in any one of them. Fewer than 10 stills, or no earlier job: does not apply | with the seeded still order of issue 74, the lesson and explainer samples built in date order reach at most 2 % overlap and 18 % same index (7 of the 38 stills of the shortest explainer; lessons at most 14 %). The lessons built before it repeated 41-72 % of their 10-still runs and up to 31 % of their indexes |
-| `fact-check` | `factcheck.md` next to `scenes.json` has a `Reviewed-by:` line, a `Date: YYYY-MM-DD` line, a `Narration:` line with the first 12 hex characters of the narration hash, a `Re-checked: YYYY-MM-DD <who>` line, at least 3 checked claims (`- [x] ...`), each with a source (an `http(s)://` link or `source:`), and no unchecked claim (`- [ ] ...`). An indented line under a claim that starts no new item continues the claim, so a wrapped `source:` counts | factual claims are reviewed by a person before publishing (see "Quality checks per step"). The narration hash (sha256 over every scene's id and narration in every language) makes the file stale when the script changes, but not when `narrate` writes audio paths. A 10-minute explainer makes more than three factual claims, so fewer means the review was skipped. `Re-checked:` records the independent claim-by-claim check against the sources before ticking: approved fact checks still held narration errors twice (2026-12-09, 2026-12-15). The gate prints the expected hash when it does not match; when it fails and the job has `factcheck.origin.json`, it names the reviewed file (missing, or different from the job's copy, with the `cp` command) |
+| `fact-check` | `factcheck.md` next to `scenes.json` has a `Reviewed-by:` line, a `Date: YYYY-MM-DD` line, a `Narration:` line with the first 12 hex characters of the narration hash, a `Re-checked: YYYY-MM-DD <who>` line, at least 3 checked claims (`- [x] ...`), each with a source (an `http(s)://` link or `source:`), and no unchecked claim (`- [ ] ...`). An indented line under a claim that starts no new item continues the claim, so a wrapped `source:` counts | factual claims are reviewed by a person before publishing (see "Quality checks per step"). The narration hash (sha256 over every scene's id and narration in every language) makes the file stale when the script changes, but not when `narrate` writes audio paths. A 10-minute explainer makes more than three factual claims, so fewer means the review was skipped. `Re-checked:` records the independent claim-by-claim check against the sources before ticking: approved fact checks still held narration errors twice (2026-12-09, 2026-12-15). The gate prints the expected hash when it does not match; when it fails and the job has `factcheck.origin.json`, it names the reviewed file (missing, or different from the job's copy, with the `cp` command). A video dated before `STRICT_FROM` (2026-12-26) without the stamp passes with `WARN` ("Heavy-job guard", cutover) |
 
 **Variety and older jobs.** `static-stretch`, `camera-moves` and
 `still-repeats` fail only a scenes.json built with the camera fields: every

@@ -27,9 +27,10 @@ DOC = {"version": 1, "title": {"en": "Acme demo"}, "languages": ["en"],
                    "visual": {"kind": "title", "text": {"en": "A"}}}]}
 
 
-def factcheck(doc=DOC, claims=None, rechecked="Re-checked: 2026-12-18 independent agent", extra=""):
+def factcheck(doc=DOC, claims=None, rechecked="Re-checked: 2026-12-18 independent agent", extra="",
+              date="2030-01-02"):
     claims = claims if claims is not None else [f"- [x] claim {i} - source: https://example.com/{i}" for i in range(3)]
-    head = ["Reviewed-by: Example Reviewer", "Date: 2026-12-18", f"Narration: {G.narration_hash(doc)[:12]}"]
+    head = ["Reviewed-by: Example Reviewer", f"Date: {date}", f"Narration: {G.narration_hash(doc)[:12]}"]
     if rechecked:
         head.append(rechecked)
     return "\n".join(head + ["", *claims, extra]) + "\n"
@@ -58,6 +59,26 @@ class FactCheck(unittest.TestCase):
                 result = self.check(factcheck(rechecked=line))
                 self.assertFalse(result.ok)
                 self.assertIn("Re-checked", result.summary)
+
+    def test_before_the_cutover_a_missing_stamp_only_warns(self):
+        result = self.check(factcheck(rechecked="", date="2026-12-23"))
+        self.assertTrue(result.ok, result.summary)
+        self.assertTrue(result.warn)
+        self.assertIn(f"Re-checked: YYYY-MM-DD <who>' line", result.summary)
+        self.assertIn(f"required from {G.STRICT_FROM}", result.summary)
+        result = self.check(factcheck(rechecked="", date=G.STRICT_FROM))
+        self.assertFalse(result.ok)
+        bad = self.check(factcheck(rechecked="", date="2026-12-23", claims=["- [ ] a - source: x"]))
+        self.assertFalse(bad.ok)
+        self.assertIn("warning: no 'Re-checked", bad.summary)
+
+    def test_the_cutover_date(self):
+        self.assertTrue(G.strict("2026-12-26"))
+        self.assertTrue(G.strict("Date: 2027-01-04"))
+        self.assertFalse(G.strict("2026-12-25"))
+        self.assertFalse(G.strict("", "en-2026-12-21-standup-chibi"))  # the first date found decides
+        self.assertTrue(G.strict("", None, "no date here"))  # nothing dated: strict
+        self.assertFalse(G.strict("2026-13-45 bad", "lesson-2026-12-23"))
 
     def test_a_wrapped_source_line_still_counts(self):
         claims = ["- [x] Acme ships 3 widgets a day, said the", "  quarterly report - source:",
@@ -158,6 +179,19 @@ class PeakLine(unittest.TestCase):
 
 
 class LessonLint(unittest.TestCase):
+    def test_build_checks_refuse_only_from_the_cutover(self):
+        doc = {"scenes": [{"id": "s0", "speaker": "her", "narration": {"en": "word " * 30 + "end."},
+                           "visual": {"kind": "illustrated"}}]}
+        with self.assertRaisesRegex(L.LessonError, "over 120 characters"):
+            L.build_checks(doc, (0, 10**6), "2026-12-26")
+        notes = L.build_checks(doc, (0, 10**6), "2026-12-23")
+        self.assertIn(f"over 120 characters", notes[0])
+        self.assertIn(f"a refusal from {G.STRICT_FROM}", notes[0])
+        long_doc = {"scenes": [dict(doc["scenes"][0], narration={"en": "one two three."})] * 2000}
+        with self.assertRaisesRegex(L.LessonError, "shorten it"):
+            L.build_checks(long_doc, (10, 20), "2027-01-04")
+        self.assertIn("shorten it", L.build_checks(long_doc, (10, 20), "2026-12-25")[0])
+
     def doc(self, lines, pause=None):
         scenes = [{"id": f"s{i}", "speaker": "her", "narration": {"en": text}, "duration_s": 1,
                    "visual": {"kind": "illustrated", **({"pause": pause} if pause else {})}}
@@ -197,7 +231,7 @@ class Cards(unittest.TestCase):
         (folder / "demo.py").write_text("\n".join(f"x{i} = {i}" for i in range(1, 30)) + "\n")
         (folder / "long.py").write_text("\n".join(f"url{i} = 'https://example.com/" + "a" * 120 + "'"
                                                   for i in range(12)) + "\n")
-        self.source = E.Source(kind="lesson", path=folder / "demo.md", folder=folder, title="Demo", date="2026-12-18",
+        self.source = E.Source(kind="lesson", path=folder / "demo.md", folder=folder, title="Demo", date="2030-01-02",
                                slug="demo", texts={"demo.md": "Acme counts 3 and 1200000 rows.\n"})
 
     def panel(self, kind, args):
@@ -224,6 +258,17 @@ class Cards(unittest.TestCase):
         with self.assertRaisesRegex(E.ExplainerError, "runs past the panel"):
             self.panel("chart", "Rows | a = 1200000")
 
+    def test_before_the_cutover_card_refusals_only_warn(self):
+        self.source.date = "2026-12-10"
+        for kind, args in (("points", "T | Source data is cleaned | b"), ("flow", "T | 10,000 rows -> load"),
+                           ("chart", "Rows | a = 1200000"), ("code", "long.py 1-12")):
+            with self.subTest(kind=kind):
+                self.assertIsNotNone(self.panel(kind, args))
+        self.assertEqual(len(self.source.warnings), 4)
+        self.assertTrue(all(f"a refusal from {G.STRICT_FROM}" in w for w in self.source.warnings))
+        self.panel("flow", "T | 10,000 rows -> load")
+        self.assertEqual(len(self.source.warnings), 4, "a repeated warning is kept once")
+
     def test_code_cards_that_wrap_past_the_panel(self):
         self.assertIsNotNone(self.panel("code", "demo.py 1-10"))
         with self.assertRaisesRegex(E.ExplainerError, "wrap into .* rows"):
@@ -241,6 +286,17 @@ class StaleClaims(unittest.TestCase):
                 "- [x] By hand - source: https://example.com\n")
         self.assertEqual(E.stale_claims(text, source), ["40 at post.md:1"])
         self.assertEqual(E.stale_claims("- [x] \"x\" (s) - source: 7 at post.md:99\n", source), ["7 at post.md:99"])
+
+    def test_refusal_by_date(self):
+        def source(date):
+            return E.Source(kind="post", path=Path(f"/x/{date}-acme"), folder=Path("/x"), title="Acme", date=date,
+                            slug="acme", texts={})
+
+        with self.assertRaisesRegex(E.ExplainerError, "cites source lines"):
+            source("2026-12-26").refuse("demo.factcheck.md cites source lines that no longer hold their number")
+        old = source("2026-12-08")
+        old.refuse("demo.factcheck.md cites source lines that no longer hold their number")
+        self.assertEqual(len(old.warnings), 1)
 
 
 class EarlierSource(unittest.TestCase):

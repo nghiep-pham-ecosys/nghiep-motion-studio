@@ -58,7 +58,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from .gate import ORIGIN_NAME, narration_hash
+from .gate import ORIGIN_NAME, STRICT_FROM, narration_hash, strict
 from . import cues, ytcopy
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
 from .narrate import split_lines
@@ -960,6 +960,15 @@ def lint(doc: dict[str, Any], window: tuple[float, float], lang: str = "en") -> 
     return errors, warnings
 
 
+def build_checks(doc: dict[str, Any], window: tuple[float, float], date: str) -> list[str]:
+    """``lint`` at build time: its errors refuse a lesson dated on or after STRICT_FROM; an earlier one (already
+    reviewed) gets them as warnings. Returns the warnings and notes to print."""
+    errors, notes = lint(doc, window)
+    if errors and strict(date):
+        raise LessonError("; ".join(errors))
+    return [f"{e} (a refusal from {STRICT_FROM})" for e in errors] + notes
+
+
 def write_source(lesson_path: Path, out: Path, characters: Path | None = None, shorts: int = 3, look: str = "flat",
                  library: Path | None = None) -> Source:
     """Write scenes.json, topic.json, voices.json, factcheck.md and the character files (flat look) or the library
@@ -984,9 +993,7 @@ def write_source(lesson_path: Path, out: Path, characters: Path | None = None, s
             shutil.copy2(characters / name, out / "characters" / name)
         doc = build_scenes(lesson, look=look)
     job = job_name(lesson_path, lesson, look)
-    errors, notes = lint(doc, gate_window(lesson))
-    if errors:
-        raise LessonError("; ".join(errors))
+    notes = build_checks(doc, gate_window(lesson), lesson.date)
     _write_json(out / "scenes.json", with_copy(doc, lesson, lesson_path))
     _write_json(out / "topic.json", topic_file(job, lesson, shorts))
     _write_json(out / "voices.json", voices_config())

@@ -768,6 +768,8 @@ def _cmd_explainer(args: argparse.Namespace) -> int:
         src = write_source(args.source, args.talk, out, library=Path(args.library).expanduser() if args.library else None,
                            shorts=args.shorts)
         print(f"OK   {src.topic}: {src.count} scene(s) for the job {job}; every number has a source")
+        for note in src.notes:
+            print(f"WARN {note}", file=sys.stderr)
         talk_title = load_talk(args.talk).title
         for other in earlier_sources(source, talk_title):
             print(f"WARN {other} looks like the same source (most links match): an earlier video may cover it; pick "

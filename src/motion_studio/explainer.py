@@ -63,7 +63,7 @@ from typing import Any
 from . import cues, ytcopy
 from .characters import CharacterError, load_pose_set, pick_poses, pose_set_dir
 from .follow import follow_cards
-from .gate import claims as factcheck_claims, narration_hash
+from .gate import STRICT_FROM, claims as factcheck_claims, narration_hash, strict
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
 from .lesson import AI_BADGE, AI_LABEL, HER, HIM, NAMES, VOICES, plain, voices_config, write_origin
 from .narrate import split_lines
@@ -119,6 +119,15 @@ class Source:
     texts: dict[str, str]  # name -> text: everywhere a number may come from
     work: list[dict[str, str]] = field(default_factory=list)
     meta: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)  # issue-123 refusals that only warn before STRICT_FROM
+
+    def refuse(self, message: str) -> None:
+        """Raise for a source dated on or after STRICT_FROM; before it, keep the message as a warning."""
+        if strict(self.date, self.path.name):
+            raise ExplainerError(message)
+        note = f"{message} (a refusal from {STRICT_FROM})"
+        if note not in self.warnings:
+            self.warnings.append(note)
 
     @property
     def url(self) -> str:
@@ -538,8 +547,8 @@ def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
     head, rest = parts[0], [p for p in parts[1:] if p]
     notes_at = [k for k, p in enumerate(rest) if p.lower().startswith("source ")]
     if len(notes_at) > 1 or (notes_at and notes_at[0] != len(rest) - 1):
-        raise ExplainerError(f"{what}: only the last part of a panel may be 'source NOTE'; an item that starts with "
-                             "'Source' becomes the source caption, so reword it")
+        source.refuse(f"{what}: only the last part of a panel may be 'source NOTE'; an item that starts with "
+                      "'Source' becomes the source caption, so reword it")
     note = next((p[len("source "):].strip() for p in rest if p.lower().startswith("source ")), "")
     rest = [p for p in rest if not p.lower().startswith("source ")]
     if kind in ("code", "output"):
@@ -559,8 +568,8 @@ def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
         title = rest[0] if rest else (path.name if kind == "code" else f"Output of {path.stem}")
         rows = code_overflow(lines[a - 1:b], a, highlight, titled=True, dark=kind == "output")
         if rows is not None:
-            raise ExplainerError(f"{what}: lines {a}-{b} of {path.name} wrap into {rows} rows, more than the card "
-                                 "holds; show fewer or shorter lines (about 10)")
+            source.refuse(f"{what}: lines {a}-{b} of {path.name} wrap into {rows} rows, more than the card holds; "
+                          "show fewer or shorter lines (about 10)")
         spec = {"type": kind, "title": title, "lines": lines[a - 1:b], "first_line": a, "highlight": highlight,
                 "source": note or f"{path.name}, lines {a}-{b}" if a != b else note or f"{path.name}, line {a}"}
         claim = (f"Code card: {path.name} lines {a}-{b}, shown unchanged" if kind == "code" else
@@ -593,8 +602,8 @@ def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
         if not bars:
             raise ExplainerError(f"{what}: a chart needs at least one 'label = value' bar")
         if over := chart_overflow(bars, top):
-            raise ExplainerError(f"{what}: the value text of {', '.join(over)} runs past the panel; shorten it (for "
-                                 "example '(1.2 M)') or show large numbers on a points card")
+            source.refuse(f"{what}: the value text of {', '.join(over)} runs past the panel; shorten it (for "
+                          "example '(1.2 M)') or show large numbers on a points card")
         spec = {"type": "chart", "title": head, "bars": bars, "source": default_note}
         if top:
             spec["max"] = top
@@ -614,8 +623,8 @@ def panel_for(kind: str, args: str, source: Source, what: str) -> Panel:
         for col in columns:
             for left, right in zip(col, col[1:]):
                 if re.search(r"\d$", left) and re.match(r"\d{3}(?!\d)", right):
-                    raise ExplainerError(f"{what}: '{left},{right}' splits into two boxes (a comma separates flow "
-                                         "boxes); write the number without the comma (10000 or 10k)")
+                    source.refuse(f"{what}: '{left},{right}' splits into two boxes (a comma separates flow "
+                                  "boxes); write the number without the comma (10000 or 10k)")
         return Panel({"type": "flow", "title": head, "columns": columns, "source": default_note},
                      checked=[head, *(b for col in columns for b in col)])
     raise ExplainerError(f"{what}: unknown panel {kind!r}")
@@ -1011,6 +1020,7 @@ class Written:
     narration: str
     job: str
     count: int
+    notes: list[str] = field(default_factory=list)  # warnings of the build (issue-123 checks before STRICT_FROM)
 
 
 def write_source(source_path: str | Path, talk_path: str | Path, out: Path, library: Path | None = None,
@@ -1041,7 +1051,7 @@ def write_source(source_path: str | Path, talk_path: str | Path, out: Path, libr
     if reviewed.is_file():
         stale = stale_claims(reviewed.read_text(encoding="utf-8"), source)
         if stale:
-            raise ExplainerError(
+            source.refuse(
                 f"{reviewed.name} cites source lines that no longer hold their number ({'; '.join(stale[:6])}): the "
                 "source moved since the review. Move the reviewed file aside, build a fresh draft with --build-only, "
                 "and merge the hand-checked claims back under the new auto claims")
@@ -1050,7 +1060,8 @@ def write_source(source_path: str | Path, talk_path: str | Path, out: Path, libr
         (out / "factcheck.md").write_text(draft_factcheck(source, built), encoding="utf-8")
     write_origin(out, reviewed)
     return Written(folder=out, topic=out / "topic.json", scenes=out / "scenes.json", factcheck_ready=reviewed.is_file(),
-                   narration=narration_hash(built.doc)[:12], job=job, count=len(built.doc["scenes"]))
+                   narration=narration_hash(built.doc)[:12], job=job, count=len(built.doc["scenes"]),
+                   notes=list(source.warnings))
 
 
 def _write_json(path: Path, data: Any) -> None:
