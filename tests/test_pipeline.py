@@ -100,7 +100,8 @@ class Fixture(unittest.TestCase):
         (self.topic_dir / "scenes.test.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         claims = "\n".join(f"- [x] claim {i} - source: https://example.com/{i}" for i in range(3))
         (self.topic_dir / "factcheck.test.md").write_text(
-            f"Reviewed-by: test\nDate: 2026-11-25\nNarration: {narration_hash(doc)[:12]}\n\n{claims}\n", encoding="utf-8")
+            f"Reviewed-by: test\nDate: 2026-11-25\nNarration: {narration_hash(doc)[:12]}\n"
+            f"Re-checked: 2026-11-25 second agent\n\n{claims}\n", encoding="utf-8")
 
     def write_topic(self, **extra):
         topic = {"version": 1, "job": "demo", "scenes": "scenes.test.json", "factcheck": "factcheck.test.md",
@@ -144,7 +145,7 @@ class OrderTest(Fixture):
         self.assertEqual([s.step for s in report.steps], list(STEPS))
         by_cmd = {c[3]: c for c in calls}
         self.assertEqual(by_cmd["narrate"][0], str(self.tts))
-        self.assertEqual(by_cmd["narrate"][-2:], ["--device", "auto"])
+        self.assertEqual(by_cmd["narrate"][-2:], ["--device", "cpu"])  # the CPU unless the GPU opt-in is set
         self.assertEqual(by_cmd["subtitles"][0], str(self.tts))
         self.assertEqual(by_cmd["render"][0], "py")
         self.assertIn("--check-drift", by_cmd["subtitles"])

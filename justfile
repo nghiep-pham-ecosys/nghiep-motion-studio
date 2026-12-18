@@ -23,7 +23,8 @@ default:
 # Run the local checks (tests + sample validation)
 ci: test validate
 
-# Run the unit and render tests
+# Run the unit and render tests (the render tests take the CPU lock and need 4 GB of memory available, like any
+# heavy step: docs/spec.md, "Heavy-job guard")
 test:
     python3 -m unittest discover -v -s tests -p 'test_*.py'
 
@@ -33,20 +34,23 @@ validate:
 
 # One command from a topic file to a gated video and its Shorts (script, scenes, voice, visuals, render, subtitles, gate,
 # shorts), e.g. just video samples/pilot-cstr/cstr-en.topic.json --stand-in
+[positional-arguments]
 video topic *args:
-    python3 -m motion_studio video "{{topic}}" --tts-python "{{tts_python}}" {{args}}
+    python3 -m motion_studio video --tts-python "{{tts_python}}" "$@"
 
 # One English lesson to one 20-30 min dialogue video, an m4a and Shorts, e.g.
 # just lesson samples/lesson-2026-11-26/ai-eng-p3.lesson.md --until subtitles
 # (--look illustrated: the anime stills of the image library, after `just images-library`)
+[positional-arguments]
 lesson file *args:
-    python3 -m motion_studio lesson "{{file}}" --tts-python "{{tts_python}}" {{args}}
+    python3 -m motion_studio lesson --tts-python "{{tts_python}}" "$@"
 
 # One lab-to-prod post (or study lesson) and its talk file to one 8-15 min explainer with code and chart cards and
 # 2 Shorts, e.g. just explainer samples/explainer-2026-11-27/2026-11-27-ai-eng-p4 --talk samples/explainer-2026-11-27/ai-eng-p4.talk.md
 # (a first talk: --draft-talk FILE; uses the image library of `just images-library`)
+[positional-arguments]
 explainer source *args:
-    python3 -m motion_studio explainer "{{source}}" --tts-python "{{tts_python}}" {{args}}
+    python3 -m motion_studio explainer --tts-python "{{tts_python}}" "$@"
 
 # Render the 3-scene sample (EN and VI) into the work dir (<work dir>/three-scenes/)
 sample:
@@ -85,26 +89,30 @@ images-setup:
 # Draw the illustrated lesson library on the GPU (style D chibi figures and composites, style A anime, library.json,
 # contact sheet) into ~/.cache/nghiep-motion-studio/library; existing images with the same parameters are kept, e.g.
 # just images-library --only D-fig-her-talk --candidates 3
+[positional-arguments]
 images-library *args:
-    python3 -m motion_studio images-library --python "{{images_python}}" {{args}}
+    python3 -m motion_studio images-library --python "{{images_python}}" "$@"
 
 # Stills of samples/characters/hosts/poses.json go to ~/.cache/nghiep-motion-studio/poses, e.g.
 # just poses --only host --candidates 3
 # Draw the pose stills of the character hosts on the GPU (identity from each clean source through the IP-Adapter)
+[positional-arguments]
 poses *args:
-    PYTHONPATH=src HF_HOME="{{home_directory()}}/.cache/nghiep-motion-studio/hf" PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True "{{images_python}}" -m motion_studio.poses_worker {{args}}
+    PYTHONPATH=src HF_HOME="{{home_directory()}}/.cache/nghiep-motion-studio/hf" PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True "{{images_python}}" -m motion_studio.poses_worker "$@"
 
 # Build the voice comparison page in out/voices (set MOTION_STUDIO_REF_WAV to a clean 6-8 s WAV to add the cloned voices; MOTION_STUDIO_REF_WAV_EN for an English clip)
 voices:
     "{{tts_python}}" -m motion_studio voices -o out/voices --asr
 
 # Narrate one language of a scenes.json in place (writes audio/tts/ next to it), e.g. just narrate out/demo/scenes.json vi vieneu "Trúc Ly"
+[positional-arguments]
 narrate file lang engine voice:
-    "{{tts_python}}" -m motion_studio narrate "{{file}}" --lang {{lang}} --engine {{engine}} --voice "{{voice}}"
+    "{{tts_python}}" -m motion_studio narrate "$1" --lang "$2" --engine "$3" --voice "$4"
 
 # Narrate one language with the voices scenes.json sets (speakers, voice, voice_mix), e.g. just narrate-mix out/demo/scenes.json en
+[positional-arguments]
 narrate-mix file lang:
-    "{{tts_python}}" -m motion_studio narrate "{{file}}" --lang {{lang}}
+    "{{tts_python}}" -m motion_studio narrate "$1" --lang "$2"
 
 # Render the generated-visuals sample (diagram, code, terminal, manim; EN and VI) into the work dir (<work dir>/visuals/)
 sample-visuals:
@@ -155,12 +163,14 @@ drift video:
     "{{tts_python}}" -m motion_studio subtitles "{{video}}" --check-drift
 
 # Quality gate for a rendered video, e.g. just gate ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 samples/demo/scenes.json (exit 1 on any failure; writes <name>.<lang>.gate.json; run `just drift` first)
+[positional-arguments]
 gate video scenes *args:
-    python3 -m motion_studio gate "{{video}}" --scenes "{{scenes}}" {{args}}
+    v="$1"; s="$2"; shift 2; python3 -m motion_studio gate "$v" --scenes "$s" "$@"
 
 # Cut 3 Shorts (45-60 s, 9:16, large subtitles) at chapter marks into the job's shorts/ folder, e.g. just shorts ~/.cache/nghiep-motion-studio/work/rag/rag.en.mp4 --scenes samples/rag/scenes.json
+[positional-arguments]
 shorts video *args:
-    python3 -m motion_studio shorts "{{video}}" {{args}}
+    python3 -m motion_studio shorts "$@"
 
 # Draw a long video's thumbnail (1280x720, two lines, one character; styles night, poster, desk, window), e.g.
 # just thumbnail --line1 "0.86" --line2 "is not 86%" --style poster --out ~/.cache/nghiep-motion-studio/work/rag/rag.en.thumb.png
@@ -170,10 +180,22 @@ thumbnail *args:
 
 # Stage a gated video on a draft release of lab-to-prod for the youtube-upload workflow (private, scheduled), e.g.
 # just stage-upload ~/.cache/nghiep-motion-studio/work/rag/rag.en.mp4 --scenes samples/rag/scenes.json --publish-at 2026-12-01T19:00:00+07:00 --shorts
+[positional-arguments]
 stage-upload video *args:
-    python3 -m motion_studio stage-upload "{{video}}" {{args}}
+    python3 -m motion_studio stage-upload "$@"
 
 # After the youtube-upload workflow: write the job's upload.json and clean it once every video is up, e.g.
 # just finish-upload ~/.cache/nghiep-motion-studio/work/rag/rag.en.staged.json
+[positional-arguments]
 finish-upload staged *args:
-    python3 -m motion_studio finish-upload "{{staged}}" {{args}}
+    python3 -m motion_studio finish-upload "$@"
+
+# Jobs whose videos are on YouTube but whose renders are still on disk, and staged batches not finished yet
+pending-cleanup:
+    python3 -m motion_studio pending-cleanup
+
+# Where a job stands: run report, gate, fact check (unticked claims), staging and upload, renders on disk, e.g.
+# just status en-2026-12-21-standup-chibi
+[positional-arguments]
+status *jobs:
+    python3 -m motion_studio status "$@"

@@ -166,6 +166,21 @@ def sheet(out: Path, character: str, files: list[tuple[str, str, Path]], dest: P
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Draw under the heavy-job guard: the GPU opt-in and the GPU lock (guard.py); ``--export`` draws nothing."""
+    from .guard import GPU, GuardError, hold, refusal, require_gpu
+
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if any(a == "--export" or a.startswith("--export=") for a in argv) or "-h" in argv or "--help" in argv:
+        return _run(argv)
+    try:
+        require_gpu("the pose worker")
+        with hold(GPU, "poses_worker " + " ".join(argv)):
+            return _run(argv)
+    except GuardError as exc:
+        return refusal(exc)
+
+
+def _run(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="poses_worker")
     ap.add_argument("--out", default=str(HOME / "poses"))
     ap.add_argument("--plan", default=str(POSES))

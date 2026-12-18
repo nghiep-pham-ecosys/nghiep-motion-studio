@@ -321,6 +321,9 @@ class FactcheckTests(Fixture):
         self.assertIn("unchecked claim", check.summary)
         reviewed = draft.replace("Reviewed-by:", "Reviewed-by: Example Reviewer").replace("- [ ]", "- [x]")
         (job / "factcheck.md").write_text(reviewed, encoding="utf-8")
+        self.assertIn("Re-checked", check_factcheck(job / "scenes.json", Limits()).summary)  # the draft has the line
+        reviewed = reviewed.replace("Re-checked:", "Re-checked: 2026-11-30 second agent")
+        (job / "factcheck.md").write_text(reviewed, encoding="utf-8")
         self.assertTrue(check_factcheck(job / "scenes.json", Limits()).ok)
 
 

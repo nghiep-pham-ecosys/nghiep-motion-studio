@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, guard
 from .encoder import ENCODER_ENV, ENCODERS, default_encoder
 from .gate import MAX_DURATION_S as GATE_MAX_S, MIN_DURATION_S as GATE_MIN_S, VARIETY_MODES
 from .render import RenderError, RenderOptions, plan, render, with_generated_visuals
@@ -83,9 +85,14 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--visual-jobs", type=_positive,
                         help="parallel clip builds in the visuals step (default: 3, or 2 when less than 5 GB of "
                              "memory is available when the step starts)")
-    parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto",
-                        help="device of the voice step and of the subtitles drift check: auto (default; the GPU "
-                             "when one is found, else the CPU), cuda or cpu (never opens the GPU)")
+    parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="cpu",
+                        help="device of the voice step and of the subtitles drift check: cpu (default; never opens "
+                             f"the GPU), cuda (needs ${guard.ALLOW_GPU_ENV}=1) or auto (the GPU when one is found "
+                             f"and ${guard.ALLOW_GPU_ENV}=1, else the CPU)")
+    parser.add_argument("--draft-factcheck", action="store_true",
+                        help="run every step with an unchecked fact check (a draft for review): the gate step "
+                             "passes when the fact check is its only failing check, but its report still fails, "
+                             "so stage-upload refuses the video until the claims are ticked and `gate` runs again")
 
 
 def _tag(text: str) -> tuple[str, str]:
@@ -282,6 +289,14 @@ def engine_options(engine: str, voices: set[str], args: argparse.Namespace) -> d
     return options
 
 
+CUDA_EXIT = 75  # a CUDA error of the voice engine (transient; the pipeline runs the voice step again on the GPU)
+_CUDA_ERROR = re.compile(r"CUDA error|cudaError|CUDA[^\n]*unknown error", re.IGNORECASE)
+
+
+def is_cuda_error(text: str) -> bool:
+    return bool(_CUDA_ERROR.search(text))
+
+
 def _cmd_narrate(args: argparse.Namespace) -> int:
     from .cpuonly import stay_on_cpu
 
@@ -321,7 +336,7 @@ def _cmd_narrate(args: argparse.Namespace) -> int:
         save_scenes(scenes, Path(args.file), args.lang)
     except (TTSError, ScenesError, ValueError, OSError, RuntimeError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
-        return 1
+        return CUDA_EXIT if is_cuda_error(str(exc)) else 1
     total = sum(s.duration_s for s in result.scenes)
     voices_used = ", ".join(sorted({f"{s.engine}:{s.voice}" for s in result.scenes}))
     print(
@@ -332,6 +347,10 @@ def _cmd_narrate(args: argparse.Namespace) -> int:
 
 
 def _cmd_voices(args: argparse.Namespace) -> int:
+    from .cpuonly import stay_on_cpu
+
+    if not args.mock:
+        stay_on_cpu(args.device)  # before any import of torch
     from .tts import TTSError
     from .voices_page import build_page, default_candidates, mock_candidates, whisper_recogniser
 
@@ -496,12 +515,12 @@ def _cmd_gate(args: argparse.Namespace) -> int:
                       setup.window_s)
         except (SubtitleError, OSError, ValueError) as exc:
             print(f"WARN drift not measured: {exc}", file=sys.stderr)  # the drift check below then fails
-    report = run_gate(video, Path(args.scenes), lang, limits)
+    report = run_gate(video, Path(args.scenes), lang, limits, draft_factcheck=args.draft_factcheck)
     out = Path(args.report) if args.report else sidecar(video, ".gate.json")
     out.write_text(report.json(), encoding="utf-8")
     print(report.summary())
     print(f"     report: {out}")
-    return 0 if report.ok else 1
+    return 0 if report.ok or (args.draft_factcheck and report.draft_ok) else 1
 
 
 def _cmd_shorts(args: argparse.Namespace) -> int:
@@ -676,7 +695,7 @@ def _cmd_video(args: argparse.Namespace) -> int:
                         tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
                         jobs=args.jobs, encoder=args.encoder, visual_jobs=args.visual_jobs, device=args.device,
                         from_step=args.from_step or STEPS[0],
-                        until_step=args.until or STEPS[-1])
+                        until_step=args.until or STEPS[-1], draft_factcheck=args.draft_factcheck)
         report = pipe.run(dry_run=args.dry_run)
     except (PipelineError, WorkDirError, OSError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
@@ -699,6 +718,8 @@ def _cmd_lesson(args: argparse.Namespace) -> int:
                            library=Path(args.library).expanduser() if args.library else None)
         scenes = json.loads(src.scenes.read_text(encoding="utf-8"))["scenes"]
         print(f"OK   {src.topic}: {len(scenes)} scene(s) in 10 parts for the job {job}")
+        for note in src.notes:
+            print(note if note.startswith("NOTE") else f"WARN {note}", file=sys.stderr)
         if not src.factcheck_ready:
             print(f"WARN no reviewed fact check next to {path.name}: wrote a draft with unchecked claims to "
                   f"{src.folder / 'factcheck.md'}; check them, set Reviewed-by and Narration: {src.narration}, and "
@@ -708,7 +729,7 @@ def _cmd_lesson(args: argparse.Namespace) -> int:
         pipe = Pipeline(load_topic(src.topic), tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
                         jobs=args.jobs, encoder=args.encoder, visual_jobs=args.visual_jobs, device=args.device,
                         from_step=args.from_step or STEPS[0],
-                        until_step=args.until or STEPS[-1])
+                        until_step=args.until or STEPS[-1], draft_factcheck=args.draft_factcheck)
         report = pipe.run(dry_run=args.dry_run)
         if args.dry_run or not report.ok:
             return 0 if report.ok else 1
@@ -726,7 +747,8 @@ def _cmd_lesson(args: argparse.Namespace) -> int:
 
 
 def _cmd_explainer(args: argparse.Namespace) -> int:
-    from .explainer import ExplainerError, draft_talk, job_name, load_source, load_talk, write_description, write_source
+    from .explainer import (ExplainerError, draft_talk, earlier_sources, job_name, load_source, load_talk,
+                            write_description, write_source)
     from .images import ImagesError
     from .pipeline import STEPS, Pipeline, PipelineError, load_topic
 
@@ -746,6 +768,10 @@ def _cmd_explainer(args: argparse.Namespace) -> int:
         src = write_source(args.source, args.talk, out, library=Path(args.library).expanduser() if args.library else None,
                            shorts=args.shorts)
         print(f"OK   {src.topic}: {src.count} scene(s) for the job {job}; every number has a source")
+        talk_title = load_talk(args.talk).title
+        for other in earlier_sources(source, talk_title):
+            print(f"WARN {other} looks like the same source (most links match): an earlier video may cover it; pick "
+                  "a new source, or say 'Part 2' in the Title", file=sys.stderr)
         if not src.factcheck_ready:
             talk = Path(args.talk)
             print(f"WARN no reviewed fact check next to {talk.name}: wrote a draft with unchecked claims to "
@@ -756,7 +782,7 @@ def _cmd_explainer(args: argparse.Namespace) -> int:
         pipe = Pipeline(load_topic(src.topic), tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
                         jobs=args.jobs, encoder=args.encoder, visual_jobs=args.visual_jobs, device=args.device,
                         from_step=args.from_step or STEPS[0],
-                        until_step=args.until or STEPS[-1])
+                        until_step=args.until or STEPS[-1], draft_factcheck=args.draft_factcheck)
         report = pipe.run(dry_run=args.dry_run)
         if args.dry_run or not report.ok:
             return 0 if report.ok else 1
@@ -793,6 +819,36 @@ def _cmd_images_library(args: argparse.Namespace) -> int:
     python = Path(args.python).expanduser() if args.python else images_python()
     return run_worker(worker_cmd(python, spec, out, only=args.only, force=args.force, sheet_only=args.sheet_only,
                                  candidates=args.candidates))
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    from .status import find_job, job_status
+
+    root = workdir.work_dir()
+    try:
+        folders = [find_job(name, root) for name in args.jobs] if args.jobs else workdir.jobs(root)
+    except FileNotFoundError as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+    if not folders:
+        print(f"NOTE no jobs in {root}")
+        return 0
+    for folder in folders:
+        st = job_status(folder)
+        print("\n".join(st.lines()) if args.jobs else st.lines()[0])
+    return 0
+
+
+def _cmd_pending_cleanup(args: argparse.Namespace) -> int:
+    from .status import pending_cleanup
+
+    root = workdir.work_dir()
+    items = pending_cleanup(root)
+    for item in items:
+        print(item.line)
+    print(f"OK   {len(items)} job(s) waiting for a cleanup or a finish-upload in {root}" if items else
+          f"OK   every uploaded job in {root} is cleaned")
+    return 1 if items and args.check else 0
 
 
 def _cmd_disk(_: argparse.Namespace) -> int:
@@ -944,7 +1000,8 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--voice", help="default voice id of that engine (clone and clone-en: 'clone')")
     n.add_argument("--ref-wav", help=f"reference WAV for the cloned voice (default: ${REF_ENV})")
     n.add_argument("--ref-wav-en", help=f"reference WAV for the English clone (default: ${REF_EN_ENV}, else --ref-wav)")
-    n.add_argument("--device", default="auto", help="auto, cuda or cpu")
+    n.add_argument("--device", default="cpu",
+                   help=f"cpu (default), cuda or auto; cuda and auto use the GPU only with ${guard.ALLOW_GPU_ENV}=1")
     n.add_argument("--pause", type=float, default=0.3, help="silence between lines in seconds (default: 0.3)")
     n.add_argument("--force", action="store_true", help="synthesise every line again")
     n.set_defaults(func=_cmd_narrate)
@@ -954,7 +1011,8 @@ def build_parser() -> argparse.ArgumentParser:
     vo.add_argument("--lang", action="append", choices=["vi", "en"], help="languages to include (default: both)")
     vo.add_argument("--ref-wav", help=f"reference WAV for the cloned voice (default: ${REF_ENV}; skipped if unset)")
     vo.add_argument("--ref-wav-en", help=f"reference WAV for the English clone (default: ${REF_EN_ENV}, else --ref-wav; skipped if unset)")
-    vo.add_argument("--device", default="auto")
+    vo.add_argument("--device", default="cpu",
+                    help=f"cpu (default), cuda or auto (the GPU only with ${guard.ALLOW_GPU_ENV}=1)")
     vo.add_argument("--mock", action="store_true", help="use the model-free test engine")
     vo.add_argument("--asr", action="store_true", help="transcribe every sample with local faster-whisper and show the word error rate")
     vo.set_defaults(func=_cmd_voices)
@@ -992,6 +1050,9 @@ def build_parser() -> argparse.ArgumentParser:
     gt.add_argument("video", help="a rendered <name>.<lang>.mp4 (its .timeline.json, .srt and .drift.json are read)")
     gt.add_argument("--scenes", required=True, help="the scenes.json it was rendered from (factcheck.md sits next to it)")
     gt.add_argument("--lang", help="language (default: from the file name)")
+    gt.add_argument("--draft-factcheck", action="store_true",
+                    help="exit 0 when the fact check is the only failing check (a draft render for review); the "
+                         "report still fails, so stage-upload refuses the video")
     gt.add_argument("--min-s", type=float, default=GATE_MIN_S, help=f"shortest allowed length in seconds (default: {GATE_MIN_S:g})")
     gt.add_argument("--max-s", type=float, default=GATE_MAX_S, help=f"longest allowed length in seconds (default: {GATE_MAX_S:g})")
     gt.add_argument("--check-drift", action="store_true",
@@ -1089,6 +1150,17 @@ def build_parser() -> argparse.ArgumentParser:
                     f"(default: ${workdir.CLOUD_COPY_ENV}; off when unset)")
     fu.set_defaults(func=_cmd_finish_upload)
 
+    stt = sub.add_parser("status", help="where a job stands, from its own files: run report, gate, fact check "
+                         "(unticked claims, re-check), staging, upload record, videos on disk; no job: one line "
+                         "per job")
+    stt.add_argument("jobs", nargs="*", help="job names in the work dir, or job folders")
+    stt.set_defaults(func=_cmd_status)
+
+    pc = sub.add_parser("pending-cleanup", help="jobs whose videos are uploaded but still on disk (clean them), and "
+                        "staged batches without an upload record (finish-upload them)")
+    pc.add_argument("--check", action="store_true", help="exit 1 when anything is waiting")
+    pc.set_defaults(func=_cmd_pending_cleanup)
+
     d = sub.add_parser("disk", help="print the work dir size and the free space on the Windows drive of the WSL disk")
     d.set_defaults(func=_cmd_disk)
 
@@ -1100,9 +1172,77 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _resolve_gpu(args: argparse.Namespace) -> None:
+    """Apply the GPU opt-in to --device and --encoder before anything runs (guard.py). Raises GuardError."""
+    note = lambda text: print(text, file=sys.stderr)  # noqa: E731
+    if getattr(args, "device", None) is not None:
+        args.device = guard.resolve_device(args.device, note=note)
+    if hasattr(args, "encoder"):
+        if args.encoder:
+            args.encoder = guard.resolve_encoder(args.encoder, note=note)
+        else:
+            try:
+                env = default_encoder()
+            except ValueError:
+                return  # the command reports the bad $MOTION_STUDIO_ENCODER
+            if (resolved := guard.resolve_encoder(env, note=note)) != env:
+                args.encoder = resolved
+
+
+def _lock_for(args: argparse.Namespace) -> tuple[str, str] | None:
+    """The lock a command holds while it runs (guard.py): None for light commands. The pipeline commands take none:
+    each of their steps is one of the commands below and takes its own."""
+    cmd = args.command
+    try:
+        encoder = _encoder(args) if hasattr(args, "encoder") else "libx264"
+    except ValueError:
+        encoder = "libx264"  # the command itself reports a bad encoder
+    device = getattr(args, "device", "cpu")
+    if cmd == "narrate":
+        return guard.step_kind(device), f"narrate {args.file} [{args.lang}]"
+    if cmd == "voices" and not args.mock:
+        return guard.kind_for(device), "voices"
+    if cmd == "visuals":
+        return guard.CPU, f"visuals {args.file}"
+    if cmd == "render":
+        return guard.kind_for(encoder=encoder), f"render {args.file}"
+    if cmd == "subtitles" and (args.check_drift or args.align):
+        return guard.kind_for(device), f"subtitles {args.video}"
+    if cmd == "subtitles" and args.burn:
+        return guard.kind_for(encoder=encoder), f"subtitles --burn {args.video}"
+    if cmd == "gate" and args.check_drift:
+        return guard.kind_for(device), f"gate --check-drift {args.video}"
+    if cmd == "shorts" and not args.dry_run:
+        return guard.kind_for(encoder=encoder), f"shorts {args.video}"
+    if cmd == "images-library" and not (args.dry_run or args.sheet_only):
+        guard.require_gpu("images-library")
+        return guard.GPU, "images-library"
+    return None
+
+
+def _watched(args: argparse.Namespace) -> str | None:
+    """Commands that load a model: on the CPU, the device watchdog runs for their whole run."""
+    cmd = args.command
+    if cmd == "narrate" or (cmd == "voices" and not args.mock) or (cmd == "gate" and args.check_drift) \
+            or (cmd == "subtitles" and (args.check_drift or args.align)):
+        return cmd
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        _resolve_gpu(args)
+        lock = _lock_for(args)
+        with contextlib.ExitStack() as stack:
+            if lock:
+                stack.enter_context(guard.hold(*lock))
+            what = _watched(args)
+            if what:
+                stack.enter_context(guard.watch_cpu_run(getattr(args, "device", "cpu"), what))
+            return args.func(args)
+    except guard.GuardError as exc:
+        return guard.refusal(exc)
 
 
 if __name__ == "__main__":

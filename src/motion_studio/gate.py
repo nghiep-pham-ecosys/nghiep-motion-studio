@@ -111,16 +111,25 @@ class GateReport:
     lang: str
     limits: Limits
     checks: list[Check]
+    draft_factcheck: bool = False  # gate --draft-factcheck: the fact check may fail; the report still does
 
     @property
     def ok(self) -> bool:
         return bool(self.checks) and all(c.ok for c in self.checks)
+
+    @property
+    def draft_ok(self) -> bool:
+        """Every check passes but the fact check (a draft render for review; never staged)."""
+        failed = [c.name for c in self.checks if not c.ok]
+        return bool(self.checks) and failed in ([], ["fact-check"])
 
     def summary(self) -> str:
         rows = [c.line() for c in self.checks]
         failed = [c.name for c in self.checks if not c.ok]
         warned = [c.name for c in self.checks if c.ok and c.warn]
         verdict = "GATE PASS" if self.ok else f"GATE FAIL ({', '.join(failed)})"
+        if not self.ok and self.draft_factcheck and self.draft_ok:
+            verdict = "GATE DRAFT (fact-check only: check the claims, then run the gate again before staging)"
         if warned:
             verdict += f" WARN ({', '.join(warned)})"
         return "\n".join(rows + [f"{verdict} {self.video}"])
@@ -128,6 +137,8 @@ class GateReport:
     def json(self) -> str:
         data = {"video": self.video, "lang": self.lang, "ok": self.ok, "limits": asdict(self.limits),
                 "checks": [asdict(c) for c in self.checks]}
+        if self.draft_factcheck:
+            data["draft_factcheck"] = True
         return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -229,6 +240,52 @@ def measure_loudness(video: Path, ffmpeg: str = "ffmpeg") -> dict[str, float]:
         raise GateError(f"unreadable loudnorm report for {video}: {exc}") from exc
 
 
+PEAK_WINDOW_S = 0.1  # windows of the peak search
+PEAK_RATE = 192000  # 4x oversampling of 48 kHz: the window peaks come close to the true peak
+
+
+def locate_peak(video: Path, ffmpeg: str = "ffmpeg") -> tuple[float, float]:
+    """``(start_s, level_dbfs)`` of the loudest ``PEAK_WINDOW_S`` window of the first audio track, oversampled."""
+    af = (f"aresample={PEAK_RATE},asetnsamples=n={int(PEAK_RATE * PEAK_WINDOW_S)}:p=0,astats=metadata=1:reset=1,"
+          "ametadata=print:key=lavfi.astats.Overall.Peak_level:file=-")
+    proc = _run([ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-i", str(video), "-map", "0:a:0", "-vn",
+                 "-af", af, "-f", "null", "-"])
+    if proc.returncode != 0:
+        raise GateError(f"peak search of {video} failed: {_tail(proc.stderr)}")
+    best: tuple[float, float] | None = None
+    t = None
+    for line in proc.stdout.splitlines():
+        if m := re.search(r"pts_time:\s*([\d.]+)", line):
+            t = float(m.group(1))
+        elif line.startswith("lavfi.astats.Overall.Peak_level=") and t is not None:
+            try:
+                level = _db(line.split("=", 1)[1])
+            except ValueError:
+                continue
+            if best is None or level > best[1]:
+                best = (t, level)
+    if best is None:
+        raise GateError(f"no peak levels for {video}")
+    return best
+
+
+def peak_line(video: Path, t: float) -> dict[str, Any]:
+    """The narration line (``.lines.json``) or scene (``.timeline.json``) at ``t`` seconds of the video."""
+    try:
+        lines = json.loads(sidecar(video, ".lines.json").read_text(encoding="utf-8"))
+        near = min(lines, key=lambda ln: 0.0 if ln["start_s"] <= t <= ln["end_s"]
+                   else min(abs(t - ln["start_s"]), abs(t - ln["end_s"])))
+        return {"scene": near["scene"], "text": near["text"], "start_s": near["start_s"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        scenes = json.loads(sidecar(video, ".timeline.json").read_text(encoding="utf-8"))["scenes"]
+        hit = [s for s in scenes if s["start_s"] <= t < s["start_s"] + s["duration_s"]] or scenes[-1:]
+        return {"scene": hit[0]["id"], "start_s": hit[0]["start_s"]} if hit else {}
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return {}
+
+
 def check_loudness(video: Path, limits: Limits, ffmpeg: str = "ffmpeg") -> Check:
     m = measure_loudness(video, ffmpeg)
     i, tp = m["integrated_lufs"], m["true_peak_dbtp"]
@@ -237,9 +294,23 @@ def check_loudness(video: Path, limits: Limits, ffmpeg: str = "ffmpeg") -> Check
         problems.append(f"no sound (integrated {i} LUFS)")
     elif not abs(i - limits.target_lufs) <= limits.lufs_tolerance:
         problems.append(f"integrated {i:.1f} LUFS, wanted {limits.target_lufs:.0f} +/- {limits.lufs_tolerance:g} LU")
+    peak: dict[str, Any] = {}
     if not tp <= limits.max_true_peak_dbtp:
-        problems.append(f"true peak {tp:.1f} dBTP above {limits.max_true_peak_dbtp:g} dBTP")
+        text = f"true peak {tp:.1f} dBTP above {limits.max_true_peak_dbtp:g} dBTP"
+        try:
+            at, _ = locate_peak(video, ffmpeg)
+            peak = {"at_s": round(at, 2), **peak_line(video, at)}
+            where = f"scene {peak['scene']}" if peak.get("scene") else "no line map"
+            if peak.get("text"):
+                where += f", line {peak['text'][:80]!r}"
+            text += (f"; loudest at {at:.1f} s ({where}): reword that line, the clone voice gives the same "
+                     "waveform for the same text")
+        except GateError:
+            pass
+        problems.append(text)
     details = {k: (v if math.isfinite(v) else str(v)) for k, v in m.items()}
+    if peak:
+        details["peak"] = peak
     if problems:
         return Check("loudness", False, "; ".join(problems), details)
     return Check("loudness", True, f"integrated {i:.1f} LUFS, true peak {tp:.1f} dBTP, range {m['lra_lu']:.1f} LU",
@@ -319,7 +390,42 @@ def narration_hash(doc: dict[str, Any]) -> str:
 
 
 _CLAIM = re.compile(r"^\s*[-*]\s+\[( |x|X)\]\s+(.*\S)\s*$")
+_ITEM = re.compile(r"^\s*([-*]|\d+[.)])\s")
 _SOURCE = re.compile(r"https?://\S+|\bsource:\s*\S", re.IGNORECASE)
+_RECHECKED = re.compile(r"^Re-checked:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]+(\S.*)$", re.M | re.I)
+ORIGIN_NAME = "factcheck.origin.json"  # where the reviewed fact check of a job lives (written by the builders)
+
+
+def claims(text: str) -> list[tuple[str, str]]:
+    """``(box, text)`` of every ``- [ ] ...`` / ``- [x] ...`` claim. An indented line under a claim that starts no
+    new item continues it, so a ``source:`` wrapped onto the next line still counts (lesson: one line per claim)."""
+    out: list[list[str]] = []
+    current: list[str] | None = None
+    for line in text.splitlines():
+        if m := _CLAIM.match(line):
+            current = [m.group(1), m.group(2)]
+            out.append(current)
+        elif current is not None and line[:1] in (" ", "\t") and line.strip() and not _ITEM.match(line):
+            current[1] += " " + line.strip()
+        else:
+            current = None
+    return [(box, body) for box, body in out]
+
+
+def origin_hint(scenes_file: Path, job_copy: Path) -> str:
+    """When a builder recorded where the reviewed fact check lives: how the job copy differs from it."""
+    try:
+        data = json.loads((Path(scenes_file).parent / ORIGIN_NAME).read_text(encoding="utf-8"))
+        reviewed = Path(str(data["reviewed"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    if not reviewed.is_file():
+        return f"the reviewed fact check belongs at {reviewed} (check the claims there, then build again)"
+    if not job_copy.is_file():
+        return f"the job has no copy of the reviewed {reviewed}: cp {reviewed} {job_copy}"
+    if reviewed.read_bytes() != job_copy.read_bytes():
+        return f"the job's copy differs from the reviewed {reviewed}: cp {reviewed} {job_copy} (or build again)"
+    return ""
 
 
 def check_factcheck(scenes_file: Path, limits: Limits) -> Check:
@@ -330,7 +436,8 @@ def check_factcheck(scenes_file: Path, limits: Limits) -> Check:
         return Check("fact-check", False, f"cannot read {scenes_file}: {exc}")
     want = narration_hash(doc)[:HASH_CHARS]
     if not path.is_file():
-        return Check("fact-check", False, f"no {path}", {"narration": want})
+        hint = origin_hint(scenes_file, path)
+        return Check("fact-check", False, f"no {path}" + (f"; {hint}" if hint else ""), {"narration": want})
     text = path.read_text(encoding="utf-8")
     field_of = lambda key: (m.group(1).strip() if (m := re.search(rf"^{key}:[ \t]*(.*)$", text, re.M | re.I)) else "")  # noqa: E731
     problems = []
@@ -344,9 +451,18 @@ def check_factcheck(scenes_file: Path, limits: Limits) -> Check:
     if narration.lower()[:HASH_CHARS] != want:
         problems.append(f"'Narration: {narration or '(missing)'}' does not match the current narration ({want}); "
                         "check the claims again")
-    claims = [m.groups() for line in text.splitlines() if (m := _CLAIM.match(line))]
-    checked = [c for box, c in claims if box.lower() == "x"]
-    unchecked = [c for box, c in claims if box == " "]
+    found = claims(text)
+    checked = [c for box, c in found if box.lower() == "x"]
+    unchecked = [c for box, c in found if box == " "]
+    rechecked = _RECHECKED.search(text)
+    if rechecked:
+        try:
+            _dt.date.fromisoformat(rechecked.group(1))
+        except ValueError:
+            rechecked = None
+    if not rechecked:
+        problems.append("no 'Re-checked: YYYY-MM-DD <who>' line: before ticking, someone other than the writer "
+                        "compares every claim and the narration with the cited source")
     no_source = [c for c in checked if not _SOURCE.search(c)]
     if len(checked) < limits.min_claims:
         problems.append(f"{len(checked)} checked claim(s), at least {limits.min_claims} needed")
@@ -355,7 +471,10 @@ def check_factcheck(scenes_file: Path, limits: Limits) -> Check:
     if no_source:
         problems.append(f"{len(no_source)} claim(s) without a source")
     details = {"file": str(path), "narration": want, "reviewer": reviewer, "date": date, "checked": len(checked),
-               "unchecked": len(unchecked), "without_source": len(no_source)}
+               "unchecked": len(unchecked), "without_source": len(no_source),
+               "rechecked": f"{rechecked.group(1)} {rechecked.group(2).strip()}" if rechecked else ""}
+    if problems and (hint := origin_hint(scenes_file, path)):
+        problems.append(hint)
     if problems:
         return Check("fact-check", False, "; ".join(problems), details)
     return Check("fact-check", True, f"{len(checked)} claim(s) checked with sources, reviewed {date}", details)
@@ -579,7 +698,7 @@ def _guard(name: str, fn: Callable[[], Check]) -> Check:
 
 
 def run_gate(video: Path, scenes_file: Path, lang: str, limits: Limits | None = None, *, ffmpeg: str = "ffmpeg",
-             ffprobe: str = "ffprobe") -> GateReport:
+             ffprobe: str = "ffprobe", draft_factcheck: bool = False) -> GateReport:
     video, limits = Path(video), limits or Limits()
     doc = lambda: _read_doc(scenes_file)  # noqa: E731  (read in each check, so a broken file fails only those)
     checks = [
@@ -593,4 +712,4 @@ def run_gate(video: Path, scenes_file: Path, lang: str, limits: Limits | None = 
         _guard("still-repeats", lambda: check_stills(doc(), previous_jobs(video, scenes_file), limits)),
         _guard("fact-check", lambda: check_factcheck(Path(scenes_file), limits)),
     ]
-    return GateReport(video=str(video), lang=lang, limits=limits, checks=checks)
+    return GateReport(video=str(video), lang=lang, limits=limits, checks=checks, draft_factcheck=draft_factcheck)

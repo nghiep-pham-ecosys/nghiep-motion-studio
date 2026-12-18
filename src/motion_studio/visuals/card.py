@@ -155,6 +155,25 @@ def wrap_spans(spans: list[tuple[str, str, bool, bool]], width: int) -> list[lis
 def code_rows(lines: list[str], first_line: int, highlight: list[list[int]], inner_w: float, inner_h: float,
               theme: Theme, dark: bool = False) -> tuple[float, list[tuple[int | None, bool, list[tuple[str, str, bool, bool]]]]]:
     """The font size and the rows ``(line number or None, highlighted, spans)`` of a code or output panel."""
+    tries = _code_tries(lines, first_line, highlight, inner_w, inner_h, theme, dark)
+    best = next((t for t in tries if t[2] and t[3]), None) or next((t for t in tries if t[2]), None) or tries[-1]
+    return best[0], best[1]
+
+
+def code_overflow(lines: list[str], first_line: int = 1, highlight: list[list[int]] | None = None,
+                  titled: bool = True, dark: bool = False, theme: Theme | None = None) -> int | None:
+    """None when the wrapped rows of a code or output panel fit at some size, else how many rows there are at the
+    smallest size (the builder refuses such a card: long lines, URLs above all, wrap into more rows than fit)."""
+    from ..theme import get_theme
+
+    _, _, w, h = panel_inner({"title": "x"} if titled else {})
+    tries = _code_tries(lines, first_line, highlight or [], w - 2 * PANEL_PAD, h - 40, theme or get_theme("light"),
+                        dark)
+    return None if any(t[2] for t in tries) else len(tries[-1][1])
+
+
+def _code_tries(lines: list[str], first_line: int, highlight: list[list[int]], inner_w: float, inner_h: float,
+                theme: Theme, dark: bool) -> list[tuple[float, list, bool, bool]]:
     lit = {n for a, b in highlight for n in range(a, b + 1)}
     tries = []
     for size in CODE_SIZES:
@@ -168,8 +187,7 @@ def code_rows(lines: list[str], first_line: int, highlight: list[list[int]], inn
                 rows.append((number if j == 0 else None, number in lit, row))
         fits = len(rows) * size * 1.42 <= inner_h
         tries.append((float(size), rows, fits, len(rows) == len(lines)))
-    best = next((t for t in tries if t[2] and t[3]), None) or next((t for t in tries if t[2]), None) or tries[-1]
-    return best[0], best[1]
+    return tries
 
 
 def _code_svg(panel: dict[str, Any], box: D_Box, theme: Theme, dark: bool) -> str:
@@ -210,14 +228,39 @@ def chart_layout(bars: list[dict[str, Any]], scale_max: float | None, width: flo
     """``(label, bar length, value text)`` per bar; the longest bar (or ``scale_max``) fills ``width``."""
     top = float(scale_max) if scale_max else max((float(b["value"]) for b in bars), default=1.0)
     top = top if top > 0 else 1.0
-    return [(b["label"], max(0.0, float(b["value"])) / top * width, b.get("text") or f"{b['value']:g}")
+    return [(b["label"], max(0.0, float(b["value"])) / top * width, b.get("text") or value_text(b["value"]))
             for b in bars]
+
+
+VALUE_SIZE = 42  # font size of a bar's value text
+VALUE_CHAR_EM = 0.6  # average advance of a digit or letter of the bold value text, per font size
+CHART_LABEL_W = 430.0
+
+
+def value_text(value: Any) -> str:
+    """A bar value as text: ``0.86``, ``120``; from a million up with separators (``:g`` would write ``1e+06``)."""
+    v = float(value)
+    if abs(v) >= 1e6:
+        return f"{v:,.0f}" if v.is_integer() else f"{v:,.2f}"
+    return f"{v:g}"
+
+
+def chart_overflow(bars: list[dict[str, Any]], scale_max: float | None = None, titled: bool = True) -> list[str]:
+    """``label (text)`` of each bar whose value text runs past the panel (a full bar has VALUE_W of room)."""
+    _, _, w, _ = panel_inner({"title": "x"} if titled else {})
+    area_w = w - 2 * PANEL_PAD - CHART_LABEL_W - VALUE_W
+    out = []
+    for label, length, text in chart_layout(bars, scale_max, area_w):
+        room = area_w - max(6.0, length) + VALUE_W - 18
+        if len(text) * VALUE_SIZE * VALUE_CHAR_EM > room:
+            out.append(f"{label} ({text})")
+    return out
 
 
 def _chart_svg(panel: dict[str, Any], box: D_Box, theme: Theme) -> str:
     x, y, w, h = box
     bars = panel.get("bars", [])
-    label_w = 430.0
+    label_w = CHART_LABEL_W
     area_x = x + PANEL_PAD + label_w
     area_w = w - 2 * PANEL_PAD - label_w - VALUE_W
     note_h = 60 if panel.get("note") else 0
@@ -261,7 +304,7 @@ def _chart_svg(panel: dict[str, Any], box: D_Box, theme: Theme) -> str:
 
 
 def _num(value: Any) -> str:
-    return f"{float(value):g}"
+    return value_text(value)
 
 
 def _points_svg(panel: dict[str, Any], box: D_Box, theme: Theme) -> str:

@@ -109,7 +109,8 @@ def factcheck_text(doc: dict | None = None, *, claims: int = 3, unchecked: int =
             for i in range(claims)]
     rows += [f"- [ ] Claim {i} still open" for i in range(unchecked)]
     return "\n".join([
-        "# Fact check: Acme demo", "", f"Reviewed-by: {reviewer}", "Date: 2026-11-25", f"Narration: {want}", "",
+        "# Fact check: Acme demo", "", f"Reviewed-by: {reviewer}", "Date: 2026-11-25", f"Narration: {want}",
+        "Re-checked: 2026-11-25 second agent", "",
         *rows, "",
     ])
 
