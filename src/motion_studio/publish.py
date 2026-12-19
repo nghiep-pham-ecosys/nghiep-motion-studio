@@ -22,6 +22,14 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
     creates it, then adds the video.
     ``--thumbnail`` (a 1280x720 PNG or JPEG under 2 MB, see :mod:`.thumbnail`) goes up as an asset too, named in the
     ``thumbnail`` field of the long video's item; lab-to-prod sets it after the upload. A Short gets none.
+    Before anything goes up, the day's uploads are counted with the rule of lab-to-prod's
+    ``publish/youtube_dispatch.py`` (:func:`daily_count`): videos uploaded on the current Pacific day (the
+    ``result.json`` of the day's youtube-upload runs and the ``youtube`` records of ``published.json`` on the
+    ``publish-state`` branch, each video once), plus the batches staged in the work dir without an upload record,
+    plus this batch. Past ``DAILY_UPLOADS`` (10) staging is refused with the reset time (midnight Pacific);
+    ``--no-daily-count`` skips the count for a batch that goes up after the reset (the staging record says
+    ``"daily_count": false``, so later counts leave it out). Waiting batches count only when staged on the same
+    Pacific day. When ``gh run list`` fails, staging is refused (fail closed).
 
 ``finish`` (``motion-studio finish-upload``)
     Reads ``result.json`` of the batch from the newest live workflow run that has it (a green tag run's artifact
@@ -62,6 +70,8 @@ ARTIFACT = "youtube-upload"  # artifacts: "youtube-upload-<tag>" (result.json), 
 MAX_QUEUE_RUNS = 30  # queue runs to look into, newest first: one a day, artifacts are kept 30 days
 MANIFEST = "manifest.json"
 RESULT = "result.json"
+STATE_BRANCH = "publish-state"  # lab-to-prod keeps published.json (post Shorts uploaded by publish.yml) there
+DAILY_UPLOADS = 10  # uploads per Pacific day, as lab-to-prod's publish/youtube_dispatch.py (DAILY_UPLOADS)
 VERSION = 1
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,64}")
@@ -363,6 +373,7 @@ class Staged:
     record: Path
     manifest: dict[str, Any]
     files: list[Path]
+    count: DailyCount | None = None  # the day's uploads, when they were counted
 
 
 def video_parts(video: Path) -> tuple[str, str]:
@@ -526,18 +537,239 @@ def _release(gh: Gh, tag: str, repo: str) -> dict[str, Any] | None:
         raise PublishError(f"gh release view {tag} gave no JSON") from exc
 
 
+# --- the day's upload count -----------------------------------------------------------------------------------------
+# The channel takes about ten uploads a day; the day starts at midnight Pacific time. lab-to-prod's
+# publish/youtube_dispatch.py refuses a dispatch past that limit; stage-upload counts with the same rule first, so a
+# batch that cannot go up today is staged with tomorrow's times instead of missing its slot.
+
+
+def pacific_tz() -> _dt.tzinfo:
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo("America/Los_Angeles")
+    except Exception:  # noqa: BLE001 - no tz database: standard time is close enough for a count
+        return _dt.timezone(_dt.timedelta(hours=-8))
+
+
+def pacific_day(when: _dt.datetime) -> _dt.date:
+    """The day YouTube counts uploads in: it resets at midnight Pacific time."""
+    return when.astimezone(pacific_tz()).date()
+
+
+def next_reset(now: _dt.datetime) -> _dt.datetime:
+    """The next midnight Pacific time after ``now`` (an aware time), in UTC."""
+    tz = pacific_tz()
+    day = now.astimezone(tz).date() + _dt.timedelta(days=1)
+    return _dt.datetime.combine(day, _dt.time(0), tzinfo=tz).astimezone(_dt.timezone.utc)
+
+
+def _aware(value: Any) -> _dt.datetime | None:
+    try:
+        when = _dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo else None
+
+
+def uploaded_ids(results: list[dict[str, Any]], day: _dt.date) -> set[str]:
+    """Ids of videos uploaded on a Pacific day, from result.json documents (as youtube_dispatch counts them)."""
+    seen = set()
+    for res in results:
+        items = res.get("items") if isinstance(res, dict) else None
+        for item in (items or {}).values() if isinstance(items, dict) else ():
+            if not isinstance(item, dict) or not item.get("video_id"):
+                continue
+            when = _aware(item.get("uploaded_at"))
+            if when and pacific_day(when) == day:
+                seen.add(str(item["video_id"]))
+    return seen
+
+
+def state_ids(state: dict[str, Any], day: _dt.date) -> set[str]:
+    """Ids of videos that lab-to-prod's published.json records as uploaded on a Pacific day (post Shorts)."""
+    seen = set()
+    for key, channels in state.items():
+        rec = channels.get("youtube") if isinstance(channels, dict) else None
+        if not isinstance(rec, dict):
+            continue
+        when = _aware(rec.get("at"))
+        if when and pacific_day(when) == day:
+            seen.add(str(rec.get("id") or rec.get("url") or f"post:{key}"))
+    return seen
+
+
+def waiting_batches(root: Path, skip: set[str], day: _dt.date) -> dict[str, int]:
+    """Batches staged in the work dir on the Pacific ``day`` that have no upload record yet: tag -> items. Left out:
+    tags in ``skip`` (the batch being staged, and batches that a result of today already shows as uploaded), batches
+    staged on another day (an old unfinished batch is not today's upload), and batches staged with
+    ``--no-daily-count`` (they go up after the reset)."""
+    out: dict[str, int] = {}
+    for folder in workdir.jobs(root):
+        finished = set()
+        try:
+            record = json.loads((folder / workdir.UPLOAD_RECORD).read_text(encoding="utf-8"))
+            finished = {str(e.get("release")) for e in record.get("files") or [] if isinstance(e, dict)}
+        except (OSError, ValueError, AttributeError):
+            pass
+        for path in sorted(folder.glob("*.staged.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                tag, items = data["tag"], data["manifest"]["items"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            when = _aware(data.get("staged_at"))
+            if not isinstance(tag, str) or tag in skip or tag in finished or not isinstance(items, list) \
+                    or data.get("daily_count") is False or when is None or pacific_day(when) != day:
+                continue
+            out[tag] = len([i for i in items if isinstance(i, dict)])
+    return out
+
+
+@dataclass
+class DailyCount:
+    """Uploads of one Pacific day: done (on YouTube), waiting (staged here, not uploaded yet) and this batch."""
+
+    day: _dt.date
+    done: int
+    waiting: dict[str, int]
+    batch: int
+    limit: int
+    reset: _dt.datetime  # the next midnight Pacific, UTC
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def total(self) -> int:
+        return self.done + sum(self.waiting.values()) + self.batch
+
+    @property
+    def over(self) -> bool:
+        return self.total > self.limit
+
+    def reset_text(self, tz: _dt.tzinfo | None = None, now: _dt.datetime | None = None) -> str:
+        local = self.reset.astimezone(tz) if tz else self.reset
+        text = f"midnight Pacific time ({local.isoformat(timespec='minutes')})"
+        if now is not None:
+            mins = max(0, int((self.reset - now).total_seconds() // 60))
+            text = text[:-1] + f", in {mins // 60} h {mins % 60:02d} min)"
+        return text
+
+    def line(self, tz: _dt.tzinfo | None = None, now: _dt.datetime | None = None) -> str:
+        wait = sum(self.waiting.values())
+        low = " (it may be low: see the NOTE lines)" if self.notes else ""
+        return (f"uploads on {self.day} (Pacific): {self.done} done + {wait} staged and waiting + {self.batch} in "
+                f"this batch = {self.total} of {self.limit}{low}; the count resets at {self.reset_text(tz, now)}")
+
+
+NO_ARTIFACTS = ("no valid artifacts", "no artifacts")  # what gh says for a run without artifacts
+
+
+def _results_since(gh: Gh, repo: str, since: _dt.date, notes: list[str]) -> list[dict[str, Any]]:
+    """result.json of every youtube-upload run created on or after ``since`` (UTC), from their artifacts. A run
+    whose artifacts cannot be downloaded for another reason than having none adds a line to ``notes``."""
+    proc = gh(["run", "list", "--repo", repo, "--workflow", WORKFLOW, "--limit", "50", "--created",
+               f">={since.isoformat()}", "--json", "databaseId,status,createdAt"])
+    try:
+        runs = json.loads(proc.stdout or "[]")
+    except ValueError as exc:
+        raise PublishError("gh run list gave no JSON") from exc
+    out = []
+    for run in runs if isinstance(runs, list) else []:
+        rid = str(run.get("databaseId", "")) if isinstance(run, dict) else ""
+        created = _aware(run.get("createdAt")) if isinstance(run, dict) else None
+        if not rid.isdigit() or (created and created.date() < since):
+            continue
+        with tempfile.TemporaryDirectory(prefix="motion-studio-count-") as tmp:
+            got = gh(["run", "download", rid, "--repo", repo, "--dir", tmp], check=False)
+            if got.returncode != 0:
+                err = (got.stderr or "").strip()
+                if not any(text in err.lower() for text in NO_ARTIFACTS):  # else: a dry run, nothing uploaded
+                    last = err.splitlines()[-1] if err else f"exit {got.returncode}"
+                    notes.append(f"cannot download the artifacts of youtube-upload run {rid} ({last}): its uploads "
+                                 "are not counted")
+                continue
+            for path in sorted(Path(tmp).rglob(RESULT)):
+                try:
+                    doc = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(doc, dict):
+                    out.append(doc)
+    return out
+
+
+def _state(gh: Gh, repo: str) -> dict[str, Any] | None:
+    """published.json on lab-to-prod's state branch; None when it cannot be read."""
+    proc = gh(["api", "-H", "Accept: application/vnd.github.raw+json",
+               f"repos/{repo}/contents/published.json?ref={STATE_BRANCH}"], check=False)
+    if proc.returncode != 0:
+        return None
+    try:
+        data = json.loads(proc.stdout or "{}")
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def daily_count(gh: Gh, repo: str, manifest: dict[str, Any], now: _dt.datetime | None = None,
+                limit: int = DAILY_UPLOADS, root: Path | None = None) -> DailyCount:
+    """Count the uploads of the current Pacific day the way lab-to-prod's youtube_dispatch.py does (result.json of
+    the day's youtube-upload runs plus the ``youtube`` records of published.json, each video once), plus the batches
+    staged in the work dir that are not uploaded yet, plus this batch. Read-only: only ``gh run list``, ``gh run
+    download`` and ``gh api``."""
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    day = pacific_day(now)
+    notes: list[str] = []
+    try:  # created dates are UTC; Pacific is 7-8 h behind, so the runs of the day before are read too
+        results = _results_since(gh, repo, day - _dt.timedelta(days=1), notes)
+    except PublishError as exc:
+        raise PublishError(f"refused, nothing staged: cannot count today's uploads ({exc}). Run it again when gh "
+                           "works, or pass --no-daily-count when this batch goes up after the reset at midnight "
+                           "Pacific time (lab-to-prod's publish.youtube_dispatch counts again before the upload)") \
+            from exc
+    state = _state(gh, repo)
+    if state is None:
+        notes.append(f"cannot read published.json on {STATE_BRANCH} of {repo}: post Shorts uploaded today are not "
+                     "counted")
+    done = len(uploaded_ids(results, day) | state_ids(state or {}, day))
+    seen = {str(r.get("tag")) for r in results if r.get("tag")}
+    root = Path(root) if root is not None else workdir.work_dir()
+    waiting = waiting_batches(root, seen | {str(manifest.get("tag"))}, day)
+    batch = len([i for i in manifest.get("items") or [] if isinstance(i, dict)])
+    return DailyCount(day, done, waiting, batch, limit, next_reset(now), notes)
+
+
+def over_limit_message(count: DailyCount, tz: _dt.tzinfo | None = None, now: _dt.datetime | None = None) -> str:
+    wait = ""
+    if count.waiting:
+        wait = (" Staged and waiting: " + ", ".join(f"{t} ({n})" for t, n in sorted(count.waiting.items()))
+                + " (run finish-upload on any that went up already).")
+    return (f"refused, nothing staged: {count.line(tz, now)}, over the channel's {count.limit} uploads a day.{wait} "
+            "Stage after the reset, or pass --no-daily-count when this batch goes up after the reset (lab-to-prod's "
+            "publish.youtube_dispatch counts again before the upload)")
+
+
 def stage(video: Path, scenes_file: Path, publish_at: str, gh: Gh | None = None, repo: str | None = None,
           text: str | None = None, tags: list[str] | None = None, shorts: bool = False, shorts_every_days: float = 1.0,
           allow_gate_limits: bool = False, now: _dt.datetime | None = None, playlist: str | None = None,
           topic: Path | None = None, allow_thin_description: bool = False, video_id: str | None = None,
-          notes: list[str] | None = None, thumbnail: Path | None = None) -> Staged:
-    """Build the manifest and put the batch on a draft release; write ``<job>.<lang>.staged.json`` on success."""
+          notes: list[str] | None = None, thumbnail: Path | None = None, count: bool = True,
+          daily_limit: int = DAILY_UPLOADS) -> Staged:
+    """Build the manifest, count the day's uploads (``count``; refused past ``daily_limit``), then put the batch on a
+    draft release; write ``<job>.<lang>.staged.json`` on success."""
     gh = gh or Gh()
     repo = repo_name(repo)
     tag, manifest, files = build(video, scenes_file, publish_at, text, tags, shorts, shorts_every_days,
                                  allow_gate_limits, now, playlist, topic, allow_thin_description, video_id, notes,
                                  thumbnail)
     job = Path(video).resolve().parent
+    counted = None
+    at = now or _dt.datetime.now(_dt.timezone.utc)
+    if count:
+        counted = daily_count(gh, repo, manifest, at, daily_limit, root=job.parent)
+        if notes is not None:
+            notes.extend(counted.notes)
+        if counted.over:
+            raise PublishError(over_limit_message(counted, parse_time(publish_at).tzinfo, at))
     with workdir.active_job(job):  # the cap or a cleanup must not delete the files while they go up
         release = _release(gh, tag, repo)
         if release is None:
@@ -559,9 +791,10 @@ def stage(video: Path, scenes_file: Path, publish_at: str, gh: Gh | None = None,
     stem = Path(video).name[: -len(".mp4")]
     record = job / f"{stem}.staged.json"
     data = {"version": VERSION, "status": "staged", "repo": repo, "tag": tag, "workflow": WORKFLOW,
-            "staged_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"), "manifest": manifest}
+            "staged_at": at.astimezone(_dt.timezone.utc).isoformat(timespec="seconds"), "daily_count": count,
+            "manifest": manifest}
     _write_json(record, data)
-    return Staged(tag, repo, record, manifest, files)
+    return Staged(tag, repo, record, manifest, files, counted)
 
 
 # --- finish ---------------------------------------------------------------------------------------------------------

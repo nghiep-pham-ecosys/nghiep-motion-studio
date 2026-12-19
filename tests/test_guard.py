@@ -373,6 +373,122 @@ class Cli(unittest.TestCase):
         self.assertFalse(cli.is_cuda_error("MOTION_STUDIO_REF_WAV_EN is not set"))
 
 
+class NotUnderTmp(unittest.TestCase):
+    """Long jobs refuse inputs, venvs and output folders under /tmp (issue 125): a WSL restart empties it."""
+
+    ROOTS = [Path("/tmp")]
+
+    def test_under_tmp(self):
+        self.assertTrue(guard.under_tmp("/tmp/job/scenes.json", self.ROOTS))
+        self.assertTrue(guard.under_tmp("/tmp", self.ROOTS))
+        self.assertFalse(guard.under_tmp("/tmpfoo/scenes.json", self.ROOTS))
+        self.assertFalse(guard.under_tmp(Path.home() / ".cache" / "x" / "scenes.json", self.ROOTS))
+        self.assertIn(Path("/tmp").resolve(), guard.tmp_roots())
+        self.assertNotIn(Path("/"), guard.tmp_roots())
+
+    def test_links_are_checked_as_written_and_resolved(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            inside, outside = Path(a).resolve(), Path(b).resolve()
+            roots = [inside]  # inside stands in for /tmp, outside for ~/.cache
+            (outside / "python3.12").write_text("")
+            (inside / "venv" / "bin").mkdir(parents=True)
+            out_link = inside / "venv" / "bin" / "python"  # a venv in /tmp: bin/python links to the system python
+            out_link.symlink_to(outside / "python3.12")
+            (inside / "scenes.json").write_text("{}")
+            in_link = outside / "scenes.json"  # a link elsewhere that points into /tmp
+            in_link.symlink_to(inside / "scenes.json")
+            self.assertTrue(guard.under_tmp(out_link, roots))
+            self.assertTrue(guard.under_tmp(in_link, roots))
+            self.assertFalse(guard.under_tmp(outside / "python3.12", roots))
+            with self.assertRaisesRegex(GuardError, "--tts-python .*venv/bin/python under /tmp"):
+                guard.check_not_tmp({"--tts-python": str(out_link)}, "video", {}, roots)
+            with self.assertRaisesRegex(GuardError, "scenes "):
+                guard.check_not_tmp({"scenes": str(in_link)}, "render", {}, roots)
+
+    def test_roots_are_tmp_and_var_tmp_and_tmpdir_only_under_tmp(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as elsewhere:
+            with mock.patch("tempfile.gettempdir", return_value=elsewhere):
+                roots = guard.tmp_roots()
+            self.assertIn(Path("/tmp"), roots)
+            self.assertIn(Path("/var/tmp"), roots)
+            self.assertNotIn(Path(elsewhere), roots)
+            self.assertNotIn(Path(elsewhere).resolve(), roots)
+            with mock.patch("tempfile.gettempdir", return_value="/tmp/claude-test"):
+                self.assertIn(Path("/tmp/claude-test"), guard.tmp_roots())
+            with mock.patch("tempfile.gettempdir", return_value=elsewhere):
+                self.assertFalse(guard.under_tmp(Path(elsewhere) / "scenes.json"))
+                self.assertTrue(guard.under_tmp("/var/tmp/job/scenes.json"))
+
+    def test_refused_unless_the_test_opt_out_is_set(self):
+        paths = {"scenes": "/tmp/job/scenes.json", "--tts-python": "/tmp/venv/bin/python", "--out": None,
+                 "work dir": str(Path.home() / ".cache" / "work")}
+        with self.assertRaises(GuardError) as cm:
+            guard.check_not_tmp(paths, "render", {}, self.ROOTS)
+        msg = str(cm.exception)
+        self.assertIn("render: scenes /tmp/job/scenes.json, --tts-python /tmp/venv/bin/python under /tmp", msg)
+        self.assertNotIn("work dir", msg)
+        self.assertIn(guard.ALLOW_TMP_ENV, msg)
+        guard.check_not_tmp(paths, "render", {guard.ALLOW_TMP_ENV: "1"}, self.ROOTS)
+        with self.assertRaises(GuardError):
+            guard.check_not_tmp(paths, "render", {guard.ALLOW_TMP_ENV: "yes"}, self.ROOTS)  # only "1" opts out
+        guard.check_not_tmp({"scenes": str(Path.home() / "x.json"), "--out": ""}, "render", {}, self.ROOTS)
+
+    def test_which_commands_are_long_jobs(self):
+        ns = cli.build_parser().parse_args
+        for argv in (["validate", "s.json"], ["video", "t.json", "--dry-run"], ["lesson", "l.md", "--build-only"],
+                     ["explainer", "src", "--draft-talk", "t.md"], ["shorts", "v.en.mp4", "--dry-run"],
+                     ["subtitles", "v.en.mp4"], ["gate", "v.en.mp4", "--scenes", "s.json"], ["voices", "--mock"],
+                     ["images-library", "--dry-run"],
+                     ["stage-upload", "v.en.mp4", "--scenes", "s", "--publish-at", "x"]):
+            with self.subTest(argv=" ".join(argv)):
+                self.assertIsNone(cli._long_job_paths(ns(argv)))
+        what, paths = cli._long_job_paths(ns(["video", "/tmp/t.json", "--tts-python", "/tmp/v/bin/python"]))
+        self.assertEqual((what, paths["topic"], paths["--tts-python"]), ("video", "/tmp/t.json", "/tmp/v/bin/python"))
+        self.assertIn("work dir", paths)
+        self.assertEqual(cli._long_job_paths(ns(["explainer", "src", "--talk", "/tmp/a.talk.md"]))[1]["--talk"],
+                         "/tmp/a.talk.md")
+        self.assertEqual(cli._long_job_paths(ns(["render", "s.json", "-o", "/tmp/out"]))[1]["--out-dir"], "/tmp/out")
+        with mock.patch.dict(os.environ, {cli.REF_ENV: "/tmp/ref.wav"}):
+            self.assertEqual(cli._long_job_paths(ns(["narrate", "s.json", "--lang", "en"]))[1]["--ref-wav"],
+                             "/tmp/ref.wav")
+        for argv in (["subtitles", "v.en.mp4", "--check-drift"], ["gate", "v.en.mp4", "--scenes", "s", "--check-drift"],
+                     ["shorts", "v.en.mp4"], ["visuals", "s.json"], ["images-library", "--only", "x"]):
+            with self.subTest(argv=" ".join(argv)):
+                self.assertIsNotNone(cli._long_job_paths(ns(argv)))
+
+    def test_cli_refuses_tmp_inputs_and_the_opt_out_lets_them_through(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scenes = Path(tmp) / "scenes.json"
+            env = {guard.LOCK_DIR_ENV: tmp, "MOTION_STUDIO_WORK_DIR": str(Path.home() / ".cache" / "ms-test-none")}
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch("motion_studio.guard.memory_problem", return_value="only 1 MB of memory available"):
+                os.environ.pop(guard.ALLOW_TMP_ENV, None)
+                err = io.StringIO()
+                with redirect_stderr(err), mock.patch("sys.stdout", io.StringIO()):
+                    code = cli.main(["render", str(scenes)])
+                self.assertEqual(code, guard.GUARD_EXIT)
+                self.assertIn(f"render: scenes {scenes} under /tmp", err.getvalue())
+                self.assertIn("A WSL restart", err.getvalue())
+                os.environ[guard.ALLOW_TMP_ENV] = "1"
+                err = io.StringIO()
+                with redirect_stderr(err), mock.patch("sys.stdout", io.StringIO()):
+                    code = cli.main(["render", str(scenes)])
+                self.assertEqual(code, guard.GUARD_EXIT)
+                self.assertIn("only 1 MB", err.getvalue(), "past the /tmp check, the next guard speaks")
+                self.assertNotIn("under /tmp", err.getvalue())
+
+    def test_a_work_dir_under_tmp_is_refused_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {guard.LOCK_DIR_ENV: tmp, "MOTION_STUDIO_WORK_DIR": str(Path(tmp) / "work")}
+            with mock.patch.dict(os.environ, env):
+                os.environ.pop(guard.ALLOW_TMP_ENV, None)
+                err = io.StringIO()
+                with redirect_stderr(err), mock.patch("sys.stdout", io.StringIO()):
+                    code = cli.main(["render", str(ROOT / "samples" / "three-scenes" / "scenes.json")])
+        self.assertEqual(code, guard.GUARD_EXIT)
+        self.assertIn("work dir", err.getvalue())
+
+
 class PoseWorker(unittest.TestCase):
     def test_drawing_needs_the_opt_in(self):
         from motion_studio import poses_worker

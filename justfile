@@ -24,10 +24,10 @@ default:
 ci: test validate
 
 # Run the unit and render tests. The heavy commands they run in process take their locks in a temporary folder (so
-# a real job in another session never makes them wait) and are skipped below the 4 GB memory floor
-# (docs/spec.md, "Heavy-job guard")
+# a real job in another session never makes them wait), are skipped below the 4 GB memory floor and may use a work
+# dir under /tmp, which real long jobs refuse (docs/spec.md, "Heavy-job guard")
 test:
-    locks="$(mktemp -d)"; MOTION_STUDIO_LOCK_DIR="$locks" python3 -m unittest discover -v -s tests -p 'test_*.py'; rc=$?; rm -rf "$locks"; exit $rc
+    locks="$(mktemp -d)"; MOTION_STUDIO_LOCK_DIR="$locks" MOTION_STUDIO_ALLOW_TMP_INPUTS=1 python3 -m unittest discover -v -s tests -p 'test_*.py'; rc=$?; rm -rf "$locks"; exit $rc
 
 # Validate every sample scenes.json (and the per-language scenes.<lang>.json of the pilot)
 validate:
