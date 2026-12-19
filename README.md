@@ -32,7 +32,9 @@ report still fails, so the video cannot be staged until the claims are ticked an
 `cpu.lock`) and waits while another process holds it, so one GPU job and one CPU job run at a time; it stops when
 less than 4000 MB of memory is available. The GPU is off unless `MOTION_STUDIO_ALLOW_GPU=1`: every `--device`
 defaults to `cpu`, `--device cuda`, `h264_nvenc`, `images-library` and `just poses` are refused without it, and a CPU
-run stops at once if it opens the GPU device `/dev/dxg`. Details: "Heavy-job guard" in [docs/spec.md](docs/spec.md).
+run stops at once if it opens the GPU device `/dev/dxg`. Long jobs refuse inputs, venvs and output folders under
+`/tmp`, which a WSL restart empties (tests set `MOTION_STUDIO_ALLOW_TMP_INPUTS=1`; `just test` does). Details:
+"Heavy-job guard" in [docs/spec.md](docs/spec.md).
 
 ```sh
 just status en-2026-12-21-standup-chibi   # run report, gate, fact check (unticked claims), staging, upload, renders on disk
@@ -103,7 +105,7 @@ Needs Python 3.12, `jsonschema` and ffmpeg 6.1+ on PATH.
 python3 -m pip install -e .
 motion-studio validate samples/three-scenes/scenes.json
 motion-studio render samples/three-scenes/scenes.json   # <work dir>/three-scenes/three-scenes.en.mp4 and .vi.mp4
-python3 -m unittest discover -s tests
+MOTION_STUDIO_ALLOW_TMP_INPUTS=1 python3 -m unittest discover -s tests   # tests use temporary work dirs
 ```
 
 Without installing: `PYTHONPATH=src python3 -m motion_studio ...`, or `just ci`
@@ -218,7 +220,10 @@ which is not public. This repository holds no YouTube token. The description fol
 Vietnamese block, chapters, links, sources, credits and the playlist; each Short gets its own title and the Short
 layout. A description without the hook, the Vietnamese block or the Links/Sources block, or a Short without its
 title or Vietnamese line, is refused unless `--allow-thin-description`; `--description-file` replaces the long
-description; `--video-id` puts the long video's link in the Shorts.
+description; `--video-id` puts the long video's link in the Shorts. Before it stages, it counts the day's uploads
+like lab-to-prod's `publish/youtube_dispatch.py` (uploaded on the current Pacific day, plus batches staged and
+waiting, plus this batch) and refuses past 10, naming the reset at midnight Pacific time; `--no-daily-count` is for a
+batch that goes up after the reset.
 
 Disk (renders stay off the local disk; see "Work dir and disk" in [docs/spec.md](docs/spec.md)):
 

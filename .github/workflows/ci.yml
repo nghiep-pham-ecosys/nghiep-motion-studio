@@ -85,6 +85,8 @@ jobs:
           MOTION_STUDIO_REQUIRE_FFMPEG: "1"
           MOTION_STUDIO_REQUIRE_MANIM: "1"
           MOTION_STUDIO_REQUIRE_VHS: "1"
+          # the tests' work dirs are temporary folders, which real long jobs refuse
+          MOTION_STUDIO_ALLOW_TMP_INPUTS: "1"
           # ubuntu-24.04 blocks the Chrome sandbox (no unprivileged user namespaces).
           VHS_NO_SANDBOX: "true"
         run: python3 -m unittest discover -v -s tests -p 'test_*.py'

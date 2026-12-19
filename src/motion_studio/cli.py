@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import datetime as _dt
 import json
 import os
 import re
@@ -13,6 +14,7 @@ from pathlib import Path
 from . import __version__, guard
 from .encoder import ENCODER_ENV, ENCODERS, default_encoder
 from .gate import MAX_DURATION_S as GATE_MAX_S, MIN_DURATION_S as GATE_MIN_S, VARIETY_MODES
+from .publish import DAILY_UPLOADS
 from .render import RenderError, RenderOptions, plan, render, with_generated_visuals
 from .schema import Scenes, ScenesError, load, load_schema
 from .subtitles import DEFAULT_MODEL as DEFAULT_WHISPER_MODEL, DRIFT_SETUPS
@@ -633,12 +635,20 @@ def _cmd_stage_upload(args: argparse.Namespace) -> int:
             print(_thumbnail_line(manifest))
             for note in notes:
                 print(f"NOTE {note}")
+            print("NOTE dry run: the day's uploads are not counted (stage-upload counts them before it stages)")
             print(f"OK   dry run: {len(files)} file(s) would go to the draft release {tag}; nothing staged")
             return 0
-        staged = stage(Path(args.video), Path(args.scenes), args.publish_at, repo=args.repo, **common)
+        staged = stage(Path(args.video), Path(args.scenes), args.publish_at, repo=args.repo,
+                       count=not args.no_daily_count, daily_limit=args.daily_limit, **common)
     except (PublishError, ScenesError, WorkDirError, OSError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1
+    if staged.count is not None:
+        tz = _dt.datetime.fromisoformat(args.publish_at).tzinfo
+        print(f"OK   {staged.count.line(tz, _dt.datetime.now(_dt.timezone.utc))}")
+    else:
+        print("NOTE the day's uploads were not counted (--no-daily-count): dispatch this batch after the reset at "
+              "midnight Pacific time; publish.youtube_dispatch in lab-to-prod counts again before the upload")
     for item in staged.manifest["items"]:
         print(f"OK   {item['key']}: {item['title']!r}, private until {item['publish_at']}")
     print(_playlist_line(staged.manifest))
@@ -1138,6 +1148,13 @@ def build_parser() -> argparse.ArgumentParser:
                     "(motion-studio thumbnail draws one); without it YouTube picks a frame")
     su.add_argument("--video-id", help="the long video's YouTube id for the Shorts' 'Full video' line (default: "
                     "<job>/upload.json when the video went up first, else the title only)")
+    su.add_argument("--daily-limit", type=_positive, default=DAILY_UPLOADS,
+                    help=f"uploads a Pacific day (default: {DAILY_UPLOADS}, as publish.youtube_dispatch in lab-to-prod)"
+                         "; staging is refused when the videos uploaded today, the batches staged and waiting and "
+                         "this batch together pass it")
+    su.add_argument("--no-daily-count", action="store_true",
+                    help="stage without counting the day's uploads, for a batch that goes up after the reset at "
+                         "midnight Pacific time (the dispatch counts again)")
     su.add_argument("--dry-run", action="store_true", help="check and print the manifest; call nothing")
     su.set_defaults(func=_cmd_stage_upload)
 
@@ -1222,6 +1239,47 @@ def _lock_for(args: argparse.Namespace) -> tuple[str, str] | None:
     return None
 
 
+def _work_dir_or_none() -> Path | None:
+    try:
+        return workdir.work_dir()
+    except WorkDirError:
+        return None  # the command reports a bad work dir itself
+
+
+def _long_job_paths(args: argparse.Namespace) -> tuple[str, dict[str, object]] | None:
+    """The inputs, venvs and output folders of a long job, which must not lie under /tmp (guard.check_not_tmp);
+    None for light commands, dry runs and build-only runs."""
+    cmd = args.command
+    a = lambda name: getattr(args, name, None)  # noqa: E731
+    if cmd in ("video", "lesson", "explainer"):
+        if a("dry_run") or a("build_only") or a("draft_talk"):
+            return None
+        own = {"video": {"topic": a("topic")}, "lesson": {"lesson": a("file")},
+               "explainer": {"source": a("source"), "--talk": a("talk")}}[cmd]
+        paths = {**own, "--tts-python": a("tts_python"), "--out": a("out"), "--library": a("library")}
+        return cmd, {**paths, "work dir": _work_dir_or_none(), "python": sys.executable}
+    if cmd == "render":
+        out = a("out_dir") or _work_dir_or_none()
+        return cmd, {"scenes": args.file, "--out-dir" if a("out_dir") else "work dir": out,
+                     "--visuals-dir": a("visuals_dir"), "python": sys.executable}
+    if cmd == "narrate":
+        return cmd, {"scenes": args.file, "--ref-wav": a("ref_wav") or os.environ.get(REF_ENV),
+                     "--ref-wav-en": a("ref_wav_en") or os.environ.get(REF_EN_ENV), "python": sys.executable}
+    if cmd == "visuals":
+        return cmd, {"scenes": args.file, "--visuals-dir": a("visuals_dir") or _work_dir_or_none(),
+                     "python": sys.executable}
+    heavy = ((cmd == "subtitles" and (a("check_drift") or a("align") or a("burn")))
+             or (cmd == "gate" and a("check_drift")) or (cmd == "shorts" and not a("dry_run")))
+    if heavy:
+        return cmd, {"video": args.video, "--scenes": a("scenes"), "python": sys.executable}
+    if cmd == "voices" and not a("mock"):
+        return cmd, {"--out-dir": a("out_dir"), "--ref-wav": a("ref_wav") or os.environ.get(REF_ENV),
+                     "--ref-wav-en": a("ref_wav_en") or os.environ.get(REF_EN_ENV), "python": sys.executable}
+    if cmd == "images-library" and not (a("dry_run") or a("sheet_only")):
+        return cmd, {"--spec": a("spec"), "--out": a("out"), "--python": a("python"), "python": sys.executable}
+    return None
+
+
 def _watched(args: argparse.Namespace) -> str | None:
     """Commands that load a model: on the CPU, the device watchdog runs for their whole run."""
     cmd = args.command
@@ -1235,6 +1293,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         _resolve_gpu(args)
+        long_job = _long_job_paths(args)
+        if long_job:
+            guard.check_not_tmp(long_job[1], long_job[0])
         lock = _lock_for(args)
         with guard.terminate_cleanly(), contextlib.ExitStack() as stack:
             if lock:

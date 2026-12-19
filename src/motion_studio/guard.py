@@ -16,6 +16,10 @@ stay on the CPU still opened the GPU device ``/dev/dxg`` because a library asked
   (``pswpin + pswpout`` over one second), else the command stops before it loads anything.
 * **GPU opt-in.** ``MOTION_STUDIO_ALLOW_GPU=1`` turns the GPU on. Without it ``--device cuda`` and the
   ``h264_nvenc`` encoder are refused, ``--device auto`` runs on the CPU and the ``auto`` encoder is libx264.
+* **Not under /tmp.** A long job (the pipeline commands ``video``, ``lesson`` and ``explainer``, and every heavy
+  step above) refuses inputs, venvs and output folders under ``/tmp`` (or the temp dir): a WSL restart after an
+  out-of-memory stop wiped ``/tmp`` in the middle of a multi-hour render, with its venv and inputs. Tests, whose
+  work dir is a temporary folder, set ``MOTION_STUDIO_ALLOW_TMP_INPUTS=1`` (``just test`` and CI do).
 * **At the device.** A CPU run starts a watchdog that looks every second for an open ``/dev/dxg`` (by device number)
   in the process and its children and stops the run at once; the pipeline also runs a short probe in the TTS venv
   before its voice and subtitles steps (``cpu_selfcheck``).
@@ -32,6 +36,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -43,6 +48,7 @@ GPU, CPU = "gpu", "cpu"
 KINDS = (GPU, CPU)
 ALLOW_GPU_ENV = "MOTION_STUDIO_ALLOW_GPU"
 LOCK_DIR_ENV = "MOTION_STUDIO_LOCK_DIR"
+ALLOW_TMP_ENV = "MOTION_STUDIO_ALLOW_TMP_INPUTS"  # "1": long jobs may read and write under /tmp (tests only)
 CLONE_VENV_ENV = "MOTION_STUDIO_CLONE_EN_VENV"  # a named clone venv may be a bridge to a GPU worker outside WSL
 MIN_AVAILABLE_MB = 4000  # MemAvailable before a heavy step (two heavy jobs fit in 10 GB only above this)
 MAX_SWAP_PAGES = 25  # pages swapped in + out over SWAP_SAMPLE_S (100 KiB/s): more means the machine is thrashing
@@ -58,6 +64,38 @@ _held_lock = threading.Lock()
 
 class GuardError(RuntimeError):
     """The guard refused a step: the message says why and what to do."""
+
+
+# --- not under /tmp ---------------------------------------------------------------------------------------------
+
+
+def tmp_roots() -> list[Path]:
+    """Folders a WSL restart empties: ``/tmp`` and the temp dir (``$TMPDIR``), never ``/`` itself."""
+    roots = []
+    for value in ("/tmp", tempfile.gettempdir()):
+        path = Path(value).resolve()
+        if path != Path(path.anchor) and path not in roots:
+            roots.append(path)
+    return roots
+
+
+def under_tmp(path: str | os.PathLike, roots: list[Path] | None = None) -> bool:
+    resolved = Path(path).expanduser().resolve()
+    return any(resolved == root or root in resolved.parents for root in (roots or tmp_roots()))
+
+
+def check_not_tmp(paths: Mapping[str, str | os.PathLike | None], what: str,
+                  environ: Mapping[str, str] | None = None, roots: list[Path] | None = None) -> None:
+    """Refuse a long job whose inputs, venv or output folder lie under /tmp, unless ``$ALLOW_TMP_ENV`` is 1.
+    ``paths`` maps a label (``scenes``, ``--tts-python``, ``work dir``) to a path; empty values are skipped."""
+    environ = os.environ if environ is None else environ
+    if environ.get(ALLOW_TMP_ENV, "").strip() == "1":
+        return
+    found = [f"{label} {value}" for label, value in paths.items() if value and under_tmp(value, roots)]
+    if found:
+        raise GuardError(f"{what}: {', '.join(found)} under /tmp. A WSL restart (out of memory) empties /tmp in the "
+                         "middle of a long job, with its inputs and venv. Move them to ~/.cache/nghiep-motion-studio/ "
+                         f"or the repository and run again ({ALLOW_TMP_ENV}=1 is for tests only)")
 
 
 # --- GPU opt-in ---------------------------------------------------------------------------------------------------

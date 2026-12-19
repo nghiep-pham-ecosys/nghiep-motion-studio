@@ -1054,6 +1054,25 @@ token. Three steps:
    cannot delete the files. `<job>/<job>.<lang>.staged.json` records the
    repository, the tag and the manifest. `--dry-run` prints the manifest and
    calls nothing.
+   **The day's upload count (issue 125).** The channel takes about ten
+   uploads a day, and the day starts at midnight Pacific time; lab-to-prod's
+   `publish/youtube_dispatch.py` refuses a dispatch past that. Before anything
+   goes up, `stage-upload` counts with the same rule (read-only `gh run list`,
+   `gh run download`, `gh api`): the videos uploaded on the current Pacific day
+   (`uploaded_at` in the `result.json` of the day's youtube-upload runs, plus
+   the `youtube` records in `published.json` on lab-to-prod's `publish-state`
+   branch, each video id once), plus the batches staged in the work dir that
+   have no upload record yet (a batch whose result is among today's counts
+   once, as uploaded; the batch being staged again does not count twice), plus
+   this batch (the video and each Short are one upload each). It prints
+   `uploads on <day> (Pacific): N done + W staged and waiting + B in this
+   batch = T of 10; the count resets at midnight Pacific time (<reset in the
+   offset of --publish-at>, in H h MM min)`, and past 10 (`--daily-limit`) it
+   refuses, stages nothing and names the waiting batches. A batch that goes up
+   after the reset is staged with `--no-daily-count` (the dispatch counts
+   again). When `published.json` cannot be read, a NOTE says post Shorts are
+   not counted. Videos uploaded by hand in Studio are not seen. `--dry-run`
+   does not count.
 2. **Upload**, after Nghiep approves the batch: the orchestrator runs
    lab-to-prod's `youtube-upload` workflow with the tag (`live=true`; without
    it the workflow is a dry run). It uploads every item as **private** with
@@ -1338,7 +1357,9 @@ CLI (`guard.py`), not in a runbook:
   released, the watchdog stops and temporary folders go.
 - **Tests.** `just test` points the locks at a temporary folder, so a real job
   in another session never makes the suite wait; the tests that run a heavy
-  command in process are skipped below the memory floor, with the reason.
+  command in process are skipped below the memory floor, with the reason. It
+  also sets `MOTION_STUDIO_ALLOW_TMP_INPUTS=1` (see "Not under /tmp" below); a
+  plain `python3 -m unittest` run needs it too.
 - **GPU only on opt-in.** `MOTION_STUDIO_ALLOW_GPU=1` turns the GPU on.
   Without it `--device cuda`, the `h264_nvenc` encoder (also from
   `$MOTION_STUDIO_ENCODER`), `images-library` and the pose worker are refused
@@ -1352,6 +1373,19 @@ CLI (`guard.py`), not in a runbook:
   with the CPU settings (it imports torch, asks `device_count()` and
   `is_available()`, imports `thinc.api`) and does not start the step when the
   probe opened the device. Where there is no `/dev/dxg` (not WSL) neither runs.
+- **Not under /tmp (issue 125).** A WSL restart after an out-of-memory stop
+  emptied `/tmp` in the middle of a multi-hour render, with its venv and
+  inputs. So a long job refuses (exit 3) any input, venv or output folder under
+  `/tmp` or the temp dir (`$TMPDIR`): `video`, `lesson` and `explainer` (the
+  topic, lesson, source or talk file, `--tts-python`, `--out`, `--library`, the
+  work dir; not with `--dry-run`, `--build-only` or `--draft-talk`), `render`
+  (scenes, `-o` or the work dir, `--visuals-dir`), `narrate` (scenes, the
+  reference WAVs), `visuals`, `subtitles` with a model or `--burn`, `gate
+  --check-drift`, `shorts` (video and scenes), `voices` and `images-library`;
+  and the python running the command. Keep them in
+  `~/.cache/nghiep-motion-studio/` or the repository. Tests, whose work dirs
+  are temporary folders, set `MOTION_STUDIO_ALLOW_TMP_INPUTS=1` (`just test`
+  and CI do); nothing else should.
 
 **Cutover of the issue-123 content checks.** The `Re-checked:` stamp of the
 gate, the line-length and planned-length refusals of the lesson builder, and the

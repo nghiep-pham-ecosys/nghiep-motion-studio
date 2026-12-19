@@ -35,10 +35,11 @@ CHAPTERS = [("intro", "Intro", 0.0, 40.0), ("why", "Why it matters", 40.0, 300.0
 class FakeGh:
     """Answers like gh does for releases and runs; keeps draft releases in memory."""
 
-    def __init__(self, releases=None, runs=None, result=None, artifacts=None):
+    def __init__(self, releases=None, runs=None, result=None, artifacts=None, state=None):
         self.releases = releases if releases is not None else {}
         self.runs, self.result, self.cmds = runs or [], result, []
         self.artifacts = artifacts  # {run id: {artifact name: {path in the artifact: JSON}}}; None: any run, result.json
+        self.state = {} if state is None else state  # published.json on publish-state; False: cannot be read
 
     def __call__(self, cmd, **kw):
         self.cmds.append(cmd)
@@ -63,9 +64,23 @@ class FakeGh:
             return ok()
         if args[:2] == ["run", "list"]:
             return ok(json.dumps(self.runs))
+        if args[:1] == ["api"]:
+            assert args[-1].endswith("published.json?ref=publish-state"), args
+            if self.state is False:
+                return subprocess.CompletedProcess(cmd, 1, "", "HTTP 404: Not Found\n")
+            return ok(json.dumps(self.state))
         if args[:2] == ["run", "download"]:
             out = Path(args[args.index("--dir") + 1])
             out.mkdir(parents=True, exist_ok=True)
+            if "--name" not in args:  # every artifact of the run, each in a folder of its name (the daily count)
+                arts = (self.artifacts or {}).get(args[2])
+                if not arts:
+                    return subprocess.CompletedProcess(cmd, 1, "", "no valid artifacts found to download\n")
+                for name, files in arts.items():
+                    for rel, doc in files.items():
+                        (out / name / rel).parent.mkdir(parents=True, exist_ok=True)
+                        (out / name / rel).write_text(json.dumps(doc))
+                return ok()
             if self.artifacts is None:
                 files = {"result.json": self.result}
             else:
@@ -120,6 +135,18 @@ def gate_doc(video: Path, ok=True, limits=None, checks=GATE_CHECKS):
             "checks": [{"name": n, "ok": ok, "summary": "", "details": {}} for n in checks]}
 
 
+def upload_runs(times, tag="yt-older-en", rid=500, created="2026-11-25T08:00:00Z"):
+    """One youtube-upload run whose result.json holds one uploaded video per time (ISO, UTC)."""
+    items = {f"older-{n}.en": {"path": f"older-{n}.en.mp4", "video_id": f"OLD{n:08d}", "uploaded_at": t}
+             for n, t in enumerate(times)}
+    runs = [{"databaseId": rid, "status": "completed", "createdAt": created}]
+    arts = {str(rid): {f"youtube-upload-{tag}": {"result.json": {"tag": tag, "job": "older", "items": items}}}}
+    return runs, arts
+
+
+TODAY = "2026-11-25T10:00:00Z"  # NOW is 2026-11-26 09:00 +07:00 = 2026-11-25 18:00 Pacific (PST)
+
+
 class PublishTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -171,9 +198,11 @@ class PublishTest(unittest.TestCase):
     def test_stage_puts_the_batch_on_a_draft_release_with_chapters_and_the_ai_label(self):
         staged, fake = self.stage(tags=["rag", "llm"])
         verbs = [c[1:3] for c in fake.cmds]
-        self.assertEqual(verbs, [["release", "view"], ["release", "create"], ["release", "view"],
-                                 ["release", "upload"], ["release", "upload"]])
-        self.assertTrue(all("--repo" in c and publish.DEFAULT_REPO in c for c in fake.cmds))
+        self.assertEqual(verbs, [["run", "list"], ["api", "-H"], ["release", "view"], ["release", "create"],
+                                 ["release", "view"], ["release", "upload"], ["release", "upload"]])
+        self.assertTrue(all(("--repo" in c or c[1] == "api") and publish.DEFAULT_REPO in " ".join(c)
+                            for c in fake.cmds))
+        self.assertEqual((staged.count.done, staged.count.batch, staged.count.total), (0, 1, 1))
         rel = fake.releases["yt-demo-en"]
         self.assertTrue(rel["isDraft"])
         self.assertEqual(rel["assets"], ["demo.en.mp4", "demo.en.srt", "manifest.json"])
@@ -749,6 +778,121 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("demo.en.mp4 -> VID00000001", out)
         self.assertIn("removed", out)
+
+    # --- the day's upload count (issue 125): the rule of lab-to-prod's publish/youtube_dispatch.py ---------------
+
+    def stage_with(self, uploaded, **kw):
+        runs, arts = upload_runs([TODAY] * uploaded)
+        return self.stage(FakeGh(runs=runs, artifacts=arts, state=kw.pop("state", None)), **kw)
+
+    def test_nine_and_ten_stage_eleven_is_refused_with_the_reset_time(self):
+        for done, total in ((8, 9), (9, 10)):
+            with self.subTest(total=total):
+                staged, _ = self.stage_with(done)
+                self.assertEqual((staged.count.done, staged.count.batch, staged.count.total), (done, 1, total))
+                self.assertFalse(staged.count.over)
+                staged.record.unlink()
+        runs, arts = upload_runs([TODAY] * 10)
+        fake = FakeGh(runs=runs, artifacts=arts)
+        with self.assertRaises(PublishError) as cm:
+            self.stage(fake)
+        msg = str(cm.exception)
+        self.assertIn("10 done + 0 staged and waiting + 1 in this batch = 11 of 10", msg)
+        self.assertIn("uploads on 2026-11-25 (Pacific)", msg)
+        # the reset in the offset of the publish time: midnight PST = 08:00 UTC = 15:00 +07:00, 6 h after NOW
+        self.assertIn("resets at midnight Pacific time (2026-11-26T15:00+07:00, in 6 h 00 min)", msg)
+        self.assertIn("--no-daily-count", msg)
+        self.assertFalse([c for c in fake.cmds if c[1] == "release"], "nothing is staged past the limit")
+        self.assertFalse((self.job / "demo.en.staged.json").exists())
+
+    def test_shorts_count_as_uploads_and_the_limit_can_be_set(self):
+        self.make_shorts()
+        with self.assertRaisesRegex(PublishError, "8 done .* 3 in this batch = 11 of 10"):
+            self.stage_with(8, shorts=True)
+        staged, _ = self.stage_with(8, shorts=True, daily_limit=11)
+        self.assertEqual(staged.count.total, 11)
+
+    def test_the_day_starts_at_midnight_pacific(self):
+        # 07:59 UTC on 11-25 is 23:59 PST on 11-24 (yesterday); 08:00 UTC is 00:00 PST on 11-25 (today)
+        runs, arts = upload_runs(["2026-11-25T07:59:00Z"] * 5 + ["2026-11-25T08:00:00Z"] * 2 + ["not a time"])
+        staged, _ = self.stage(FakeGh(runs=runs, artifacts=arts))
+        self.assertEqual(staged.count.done, 2)
+        self.assertEqual(staged.count.day, dt.date(2026, 11, 25))
+        self.assertEqual(publish.next_reset(NOW), dt.datetime(2026, 11, 26, 8, 0, tzinfo=dt.timezone.utc))
+
+    @unittest.skipIf(publish.pacific_tz().utcoffset(None) is not None, "no tz database: summer time is not known")
+    def test_summer_time_moves_the_reset_to_07_utc(self):
+        before, after = (dt.datetime(2026, 7, 1, h, 59 if h == 6 else 0, tzinfo=dt.timezone.utc) for h in (6, 7))
+        self.assertEqual((publish.pacific_day(before), publish.pacific_day(after)),
+                         (dt.date(2026, 6, 30), dt.date(2026, 7, 1)))
+        self.assertEqual(publish.next_reset(after), dt.datetime(2026, 7, 2, 7, 0, tzinfo=dt.timezone.utc))
+
+    def test_published_json_shorts_count_once(self):
+        state = {"2026-11-25-rag": {"youtube": {"id": "OLD00000000", "at": TODAY}},  # also in the run's result
+                 "2026-11-25-dsa": {"youtube": {"id": "POST0001", "at": "2026-11-25T09:00:00Z"}},
+                 "2026-11-24-old": {"youtube": {"id": "POST0002", "at": "2026-11-24T12:00:00Z"}},
+                 "2026-11-25-x": {"linkedin": {"id": "L1", "at": TODAY}}}
+        staged, _ = self.stage_with(3, state=state)
+        self.assertEqual(staged.count.done, 4)
+
+    def test_an_unreadable_state_is_a_note_not_a_refusal(self):
+        notes = []
+        staged, _ = self.stage_with(2, state=False, notes=notes)
+        self.assertEqual(staged.count.done, 2)
+        self.assertTrue(any("published.json" in n and "not counted" in n for n in notes), notes)
+
+    def write_staged(self, job, tag, items, release=None):
+        folder = self.root / job
+        folder.mkdir()
+        (folder / workdir.JOB_MARKER).touch()
+        manifest = {"tag": tag, "job": job, "items": [{"key": f"{job}-{n}"} for n in range(items)]}
+        (folder / f"{job}.en.staged.json").write_text(json.dumps({"version": 1, "tag": tag, "manifest": manifest}))
+        if release:
+            (folder / "upload.json").write_text(json.dumps({"version": 1, "job": job,
+                                                            "files": [{"path": "x.mp4", "release": release}]}))
+
+    def test_batches_staged_and_waiting_count_too(self):
+        self.write_staged("waiting", "yt-waiting-en", 3)
+        self.write_staged("finished", "yt-finished-en", 4, release="yt-finished-en")
+        self.write_staged("older", "yt-older-en", 5)  # its result is among today's: counted once, as done
+        staged, _ = self.stage_with(2)
+        self.assertEqual(staged.count.waiting, {"yt-waiting-en": 3})
+        self.assertEqual(staged.count.total, 2 + 3 + 1)
+        staged.record.unlink()
+        self.write_staged("more", "yt-more-en", 5)
+        with self.assertRaisesRegex(PublishError, r"Staged and waiting: yt-more-en \(5\), yt-waiting-en \(3\)"):
+            self.stage_with(2)
+
+    def test_restaging_the_same_batch_does_not_count_it_twice(self):
+        self.stage_with(0)
+        staged, _ = self.stage_with(9)
+        self.assertEqual((staged.count.waiting, staged.count.total), ({}, 10))
+
+    def test_no_count_skips_the_gh_reads(self):
+        runs, arts = upload_runs([TODAY] * 12)
+        fake = FakeGh(runs=runs, artifacts=arts)
+        staged, _ = self.stage(fake, count=False)
+        self.assertIsNone(staged.count)
+        self.assertFalse([c for c in fake.cmds if c[1] in ("run", "api")])
+
+    def test_cli_prints_the_count_refuses_past_the_limit_and_skips_with_the_flag(self):
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        argv = ["stage-upload", str(self.video), "--scenes", str(self.scenes), "--publish-at",
+                "2099-12-01T19:00:00+07:00"]
+        for uploaded, extra, code_want, wants in (
+                (3, [], 0, ["OK   uploads on ", "3 done + 0 staged and waiting + 1 in this batch = 4 of 10",
+                            "+07:00, in "]),
+                (10, [], 1, ["FAIL refused, nothing staged", "= 11 of 10; the count resets at midnight Pacific"]),
+                (10, ["--no-daily-count"], 0, ["NOTE the day's uploads were not counted", "OK   staged"])):
+            with self.subTest(uploaded=uploaded, extra=extra):
+                (self.job / "demo.en.staged.json").unlink(missing_ok=True)
+                runs, arts = upload_runs([now] * uploaded, created=now)
+                fake = FakeGh(runs=runs, artifacts=arts)
+                with mock.patch.object(publish, "Gh", lambda: Gh(binary="gh", run=fake)):
+                    code, out, err = self.run_cli(*argv, *extra)
+                self.assertEqual(code, code_want, out + err)
+                for want in wants:
+                    self.assertIn(want, out + err)
 
     # --- playlist: --playlist, the topic file's preset, the language's preset ------------------------------------
 
