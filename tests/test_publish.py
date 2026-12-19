@@ -63,6 +63,8 @@ class FakeGh:
                     self.releases[args[2]]["manifest"] = json.loads(Path(f).read_text())
             return ok()
         if args[:2] == ["run", "list"]:
+            if self.runs == "ERROR":
+                return subprocess.CompletedProcess(cmd, 1, "", "HTTP 502: Bad Gateway\n")
             return ok(json.dumps(self.runs))
         if args[:1] == ["api"]:
             assert args[-1].endswith("published.json?ref=publish-state"), args
@@ -74,6 +76,8 @@ class FakeGh:
             out.mkdir(parents=True, exist_ok=True)
             if "--name" not in args:  # every artifact of the run, each in a folder of its name (the daily count)
                 arts = (self.artifacts or {}).get(args[2])
+                if arts == "ERROR":
+                    return subprocess.CompletedProcess(cmd, 1, "", "error downloading: HTTP 502: Bad Gateway\n")
                 if not arts:
                     return subprocess.CompletedProcess(cmd, 1, "", "no valid artifacts found to download\n")
                 for name, files in arts.items():
@@ -841,12 +845,13 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(staged.count.done, 2)
         self.assertTrue(any("published.json" in n and "not counted" in n for n in notes), notes)
 
-    def write_staged(self, job, tag, items, release=None):
+    def write_staged(self, job, tag, items, release=None, staged_at=TODAY, **extra):
         folder = self.root / job
         folder.mkdir()
         (folder / workdir.JOB_MARKER).touch()
         manifest = {"tag": tag, "job": job, "items": [{"key": f"{job}-{n}"} for n in range(items)]}
-        (folder / f"{job}.en.staged.json").write_text(json.dumps({"version": 1, "tag": tag, "manifest": manifest}))
+        (folder / f"{job}.en.staged.json").write_text(json.dumps({"version": 1, "tag": tag, "staged_at": staged_at,
+                                                                  "manifest": manifest, **extra}))
         if release:
             (folder / "upload.json").write_text(json.dumps({"version": 1, "job": job,
                                                             "files": [{"path": "x.mp4", "release": release}]}))
@@ -862,6 +867,56 @@ class PublishTest(unittest.TestCase):
         self.write_staged("more", "yt-more-en", 5)
         with self.assertRaisesRegex(PublishError, r"Staged and waiting: yt-more-en \(5\), yt-waiting-en \(3\)"):
             self.stage_with(2)
+
+    def test_an_old_unfinished_batch_does_not_count(self):
+        # 07:59 UTC on 11-25 is 23:59 PST on 11-24: staged yesterday, never finished; not today's upload
+        self.write_staged("old", "yt-old-en", 6, staged_at="2026-11-25T07:59:00Z")
+        self.write_staged("today", "yt-today-en", 2, staged_at="2026-11-25T08:00:00Z")
+        self.write_staged("undated", "yt-undated-en", 4, staged_at=None)
+        staged, _ = self.stage_with(0)
+        self.assertEqual(staged.count.waiting, {"yt-today-en": 2})
+
+    def test_a_batch_staged_without_the_count_does_not_count_later(self):
+        self.write_staged("later", "yt-later-en", 7, daily_count=False)
+        staged, _ = self.stage_with(0)
+        self.assertEqual(staged.count.waiting, {})
+        staged.record.unlink()
+        # stage-upload --no-daily-count records the flag, so the next count leaves the batch out
+        staged, _ = self.stage(count=False)
+        record = json.loads(staged.record.read_text())
+        self.assertIs(record["daily_count"], False)
+        self.assertEqual(record["staged_at"], "2026-11-26T02:00:00+00:00", "staged_at follows the same clock")
+        self.assertEqual(publish.waiting_batches(self.root, set(), dt.date(2026, 11, 25)), {})
+        record["daily_count"] = True
+        staged.record.write_text(json.dumps(record))
+        self.assertEqual(publish.waiting_batches(self.root, set(), dt.date(2026, 11, 25)), {"yt-demo-en": 1})
+
+    def test_a_failed_run_list_refuses_and_names_the_way_out(self):
+        fake = FakeGh(runs="ERROR")
+        with self.assertRaises(PublishError) as cm:
+            self.stage(fake)
+        msg = str(cm.exception)
+        self.assertIn("cannot count today's uploads", msg)
+        self.assertIn("HTTP 502", msg)
+        self.assertIn("--no-daily-count", msg)
+        self.assertIn("counts again before the upload", msg)
+        self.assertFalse([c for c in fake.cmds if c[1] == "release"], "fail closed: nothing staged")
+
+    def test_a_failed_download_is_a_note_and_the_count_says_it_may_be_low(self):
+        runs, arts = upload_runs([TODAY] * 3)
+        runs += [{"databaseId": 501, "status": "completed", "createdAt": TODAY},
+                 {"databaseId": 502, "status": "completed", "createdAt": TODAY}]
+        arts["501"] = "ERROR"  # 502 has none: gh says "no valid artifacts", a dry run
+        staged, _ = self.stage(FakeGh(runs=runs, artifacts=arts))
+        self.assertEqual(staged.count.done, 3)
+        self.assertEqual(len(staged.count.notes), 1, staged.count.notes)
+        self.assertIn("run 501", staged.count.notes[0])
+        self.assertIn("HTTP 502", staged.count.notes[0])
+        self.assertIn("= 4 of 10 (it may be low: see the NOTE lines)", staged.count.line())
+        staged.record.unlink()
+        staged, _ = self.stage_with(3)
+        self.assertEqual(staged.count.notes, [])
+        self.assertNotIn("may be low", staged.count.line())
 
     def test_restaging_the_same_batch_does_not_count_it_twice(self):
         self.stage_with(0)

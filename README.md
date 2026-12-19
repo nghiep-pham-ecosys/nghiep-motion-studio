@@ -33,8 +33,8 @@ report still fails, so the video cannot be staged until the claims are ticked an
 less than 4000 MB of memory is available. The GPU is off unless `MOTION_STUDIO_ALLOW_GPU=1`: every `--device`
 defaults to `cpu`, `--device cuda`, `h264_nvenc`, `images-library` and `just poses` are refused without it, and a CPU
 run stops at once if it opens the GPU device `/dev/dxg`. Long jobs refuse inputs, venvs and output folders under
-`/tmp`, which a WSL restart empties (tests set `MOTION_STUDIO_ALLOW_TMP_INPUTS=1`; `just test` does). Details:
-"Heavy-job guard" in [docs/spec.md](docs/spec.md).
+`/tmp` or `/var/tmp`, which a WSL restart empties (tests set `MOTION_STUDIO_ALLOW_TMP_INPUTS=1`; `just test` does).
+Details: "Heavy-job guard" in [docs/spec.md](docs/spec.md).
 
 ```sh
 just status en-2026-12-21-standup-chibi   # run report, gate, fact check (unticked claims), staging, upload, renders on disk

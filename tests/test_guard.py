@@ -386,6 +386,39 @@ class NotUnderTmp(unittest.TestCase):
         self.assertIn(Path("/tmp").resolve(), guard.tmp_roots())
         self.assertNotIn(Path("/"), guard.tmp_roots())
 
+    def test_links_are_checked_as_written_and_resolved(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            inside, outside = Path(a).resolve(), Path(b).resolve()
+            roots = [inside]  # inside stands in for /tmp, outside for ~/.cache
+            (outside / "python3.12").write_text("")
+            (inside / "venv" / "bin").mkdir(parents=True)
+            out_link = inside / "venv" / "bin" / "python"  # a venv in /tmp: bin/python links to the system python
+            out_link.symlink_to(outside / "python3.12")
+            (inside / "scenes.json").write_text("{}")
+            in_link = outside / "scenes.json"  # a link elsewhere that points into /tmp
+            in_link.symlink_to(inside / "scenes.json")
+            self.assertTrue(guard.under_tmp(out_link, roots))
+            self.assertTrue(guard.under_tmp(in_link, roots))
+            self.assertFalse(guard.under_tmp(outside / "python3.12", roots))
+            with self.assertRaisesRegex(GuardError, "--tts-python .*venv/bin/python under /tmp"):
+                guard.check_not_tmp({"--tts-python": str(out_link)}, "video", {}, roots)
+            with self.assertRaisesRegex(GuardError, "scenes "):
+                guard.check_not_tmp({"scenes": str(in_link)}, "render", {}, roots)
+
+    def test_roots_are_tmp_and_var_tmp_and_tmpdir_only_under_tmp(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as elsewhere:
+            with mock.patch("tempfile.gettempdir", return_value=elsewhere):
+                roots = guard.tmp_roots()
+            self.assertIn(Path("/tmp"), roots)
+            self.assertIn(Path("/var/tmp"), roots)
+            self.assertNotIn(Path(elsewhere), roots)
+            self.assertNotIn(Path(elsewhere).resolve(), roots)
+            with mock.patch("tempfile.gettempdir", return_value="/tmp/claude-test"):
+                self.assertIn(Path("/tmp/claude-test"), guard.tmp_roots())
+            with mock.patch("tempfile.gettempdir", return_value=elsewhere):
+                self.assertFalse(guard.under_tmp(Path(elsewhere) / "scenes.json"))
+                self.assertTrue(guard.under_tmp("/var/tmp/job/scenes.json"))
+
     def test_refused_unless_the_test_opt_out_is_set(self):
         paths = {"scenes": "/tmp/job/scenes.json", "--tts-python": "/tmp/venv/bin/python", "--out": None,
                  "work dir": str(Path.home() / ".cache" / "work")}

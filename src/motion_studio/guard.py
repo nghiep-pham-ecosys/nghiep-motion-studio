@@ -17,9 +17,10 @@ stay on the CPU still opened the GPU device ``/dev/dxg`` because a library asked
 * **GPU opt-in.** ``MOTION_STUDIO_ALLOW_GPU=1`` turns the GPU on. Without it ``--device cuda`` and the
   ``h264_nvenc`` encoder are refused, ``--device auto`` runs on the CPU and the ``auto`` encoder is libx264.
 * **Not under /tmp.** A long job (the pipeline commands ``video``, ``lesson`` and ``explainer``, and every heavy
-  step above) refuses inputs, venvs and output folders under ``/tmp`` (or the temp dir): a WSL restart after an
-  out-of-memory stop wiped ``/tmp`` in the middle of a multi-hour render, with its venv and inputs. Tests, whose
-  work dir is a temporary folder, set ``MOTION_STUDIO_ALLOW_TMP_INPUTS=1`` (``just test`` and CI do).
+  step above) refuses inputs, venvs and output folders under ``/tmp`` or ``/var/tmp`` (and ``$TMPDIR`` when it lies
+  under ``/tmp``), each path checked as written and resolved (a venv's ``bin/python`` links out of the venv): a WSL
+  restart after an out-of-memory stop wiped ``/tmp`` in the middle of a multi-hour render, with its venv and inputs.
+  Tests, whose work dir is a temporary folder, set ``MOTION_STUDIO_ALLOW_TMP_INPUTS=1`` (``just test`` and CI do).
 * **At the device.** A CPU run starts a watchdog that looks every second for an open ``/dev/dxg`` (by device number)
   in the process and its children and stops the run at once; the pipeline also runs a short probe in the TTS venv
   before its voice and subtitles steps (``cpu_selfcheck``).
@@ -69,19 +70,37 @@ class GuardError(RuntimeError):
 # --- not under /tmp ---------------------------------------------------------------------------------------------
 
 
+TMP_DIRS = ("/tmp", "/var/tmp")
+
+
 def tmp_roots() -> list[Path]:
-    """Folders a WSL restart empties: ``/tmp`` and the temp dir (``$TMPDIR``), never ``/`` itself."""
-    roots = []
-    for value in ("/tmp", tempfile.gettempdir()):
-        path = Path(value).resolve()
-        if path != Path(path.anchor) and path not in roots:
-            roots.append(path)
+    """Folders a WSL restart empties: ``/tmp`` and ``/var/tmp``, plus the temp dir (``$TMPDIR``) when it lies under
+    ``/tmp``. Each as written and resolved, never ``/`` itself."""
+    roots: list[Path] = []
+
+    def add(path: Path) -> None:
+        for form in (path, path.resolve()):
+            if form != Path(form.anchor) and form not in roots:
+                roots.append(form)
+
+    for value in TMP_DIRS:
+        add(Path(value))
+    temp, tmp = Path(os.path.abspath(tempfile.gettempdir())), [Path("/tmp"), Path("/tmp").resolve()]
+    if _inside(temp, tmp) or _inside(temp.resolve(), tmp):
+        add(temp)
     return roots
 
 
+def _inside(path: Path, roots: list[Path]) -> bool:
+    return any(path == root or root in path.parents for root in roots)
+
+
 def under_tmp(path: str | os.PathLike, roots: list[Path] | None = None) -> bool:
-    resolved = Path(path).expanduser().resolve()
-    return any(resolved == root or root in resolved.parents for root in (roots or tmp_roots()))
+    """Whether ``path`` lies under a tmp root, as written (a venv's ``bin/python`` is a link out of the venv) or
+    resolved (a link elsewhere that points into /tmp)."""
+    roots = tmp_roots() if roots is None else roots
+    raw = Path(os.path.abspath(os.path.expanduser(os.fspath(path))))
+    return _inside(raw, roots) or _inside(raw.resolve(), roots)
 
 
 def check_not_tmp(paths: Mapping[str, str | os.PathLike | None], what: str,

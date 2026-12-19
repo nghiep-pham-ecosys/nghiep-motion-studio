@@ -1061,18 +1061,23 @@ token. Three steps:
    `gh run download`, `gh api`): the videos uploaded on the current Pacific day
    (`uploaded_at` in the `result.json` of the day's youtube-upload runs, plus
    the `youtube` records in `published.json` on lab-to-prod's `publish-state`
-   branch, each video id once), plus the batches staged in the work dir that
-   have no upload record yet (a batch whose result is among today's counts
-   once, as uploaded; the batch being staged again does not count twice), plus
-   this batch (the video and each Short are one upload each). It prints
+   branch, each video id once), plus the batches staged in the work dir on the
+   same Pacific day that have no upload record yet (a batch whose result is
+   among today's counts once, as uploaded; the batch being staged again does
+   not count twice; an older unfinished batch and a batch staged with
+   `--no-daily-count`, whose record says `"daily_count": false`, do not
+   count), plus this batch (the video and each Short are one upload each). It prints
    `uploads on <day> (Pacific): N done + W staged and waiting + B in this
    batch = T of 10; the count resets at midnight Pacific time (<reset in the
    offset of --publish-at>, in H h MM min)`, and past 10 (`--daily-limit`) it
    refuses, stages nothing and names the waiting batches. A batch that goes up
    after the reset is staged with `--no-daily-count` (the dispatch counts
-   again). When `published.json` cannot be read, a NOTE says post Shorts are
-   not counted. Videos uploaded by hand in Studio are not seen. `--dry-run`
-   does not count.
+   again). When `gh run list` fails, staging is refused (fail closed) with a
+   message that names `--no-daily-count` and says the dispatch counts again.
+   When `published.json` cannot be read, or a run's artifacts cannot be
+   downloaded for another reason than having none (gh: "no valid artifacts"),
+   a NOTE says what is not counted and the count line says it may be low.
+   Videos uploaded by hand in Studio are not seen. `--dry-run` does not count.
 2. **Upload**, after Nghiep approves the batch: the orchestrator runs
    lab-to-prod's `youtube-upload` workflow with the tag (`live=true`; without
    it the workflow is a dry run). It uploads every item as **private** with
@@ -1376,7 +1381,9 @@ CLI (`guard.py`), not in a runbook:
 - **Not under /tmp (issue 125).** A WSL restart after an out-of-memory stop
   emptied `/tmp` in the middle of a multi-hour render, with its venv and
   inputs. So a long job refuses (exit 3) any input, venv or output folder under
-  `/tmp` or the temp dir (`$TMPDIR`): `video`, `lesson` and `explainer` (the
+  `/tmp` or `/var/tmp` (and the temp dir `$TMPDIR` when it lies under `/tmp`),
+  each path checked as written and resolved: a venv's `bin/python` is a link to
+  the system python, and a link elsewhere can point into `/tmp`: `video`, `lesson` and `explainer` (the
   topic, lesson, source or talk file, `--tts-python`, `--out`, `--library`, the
   work dir; not with `--dry-run`, `--build-only` or `--draft-talk`), `render`
   (scenes, `-o` or the work dir, `--visuals-dir`), `narrate` (scenes, the
