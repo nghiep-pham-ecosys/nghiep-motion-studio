@@ -119,6 +119,7 @@ class Topic:
     assets: list[str] = field(default_factory=list)
     stand_in: bool = False
     shorts: int = 3
+    short_titles: bool = False  # every Short needs its own short_title and short_vi (explainers)
     min_s: float = MIN_DURATION_S
     max_s: float = MAX_DURATION_S
     topic: str = ""
@@ -149,6 +150,7 @@ def load_topic(path: str | Path) -> Topic:
         path=path, job=doc["job"], scenes=base / doc["scenes"], factcheck=base / doc["factcheck"], cast=doc["cast"],
         voices=voices, languages=doc.get("languages"), assets=list(doc.get("assets", [])),
         stand_in=bool(doc.get("stand_in", False)), shorts=int(doc.get("shorts", 3)),
+        short_titles=bool(doc.get("short_titles", False)),
         min_s=float(gate.get("min_s", MIN_DURATION_S)), max_s=float(gate.get("max_s", MAX_DURATION_S)),
         topic=doc.get("topic", ""),
     )
@@ -614,8 +616,11 @@ class Pipeline:
                 cmd += ["--min-s", f"{self.topic.min_s:g}", "--max-s", f"{self.topic.max_s:g}"]
             return cmd
         if step == "shorts":
-            return self._module(self.python, "shorts", video, "--scenes", str(scenes_file), "--count",
-                                str(self.topic.shorts), *self._encoder_args())
+            cmd = self._module(self.python, "shorts", video, "--scenes", str(scenes_file), "--count",
+                               str(self.topic.shorts), *self._encoder_args())
+            if self.topic.short_titles:
+                cmd.append("--require-short-titles")
+            return cmd
         raise PipelineError(f"step {step} has no command")
 
     def run(self, dry_run: bool = False) -> Report:

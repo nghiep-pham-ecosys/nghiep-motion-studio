@@ -12,13 +12,17 @@ How it works (docs/spec.md, "Shorts"):
    silence near it is dropped, so a clip never starts or ends inside a word.
 2. Windows. Every pair of cut points 45-60 s apart is a window. The best set
    of non-overlapping windows is chosen (most windows first, up to the count
-   asked for, then the most windows with a Short title, then the best marks: a
-   chapter start beats a scene start, which beats a sentence). Fewer windows
-   than asked are reported, never padded. A window's Short title is the
-   ``short_title`` that stage-upload would use for it (``ytcopy.short_fields``:
-   the scene it starts in, else the scene that starts its chapter). When the
-   scenes file gives any Short titles, a picked window without one is refused,
-   with its chapter, before anything is cut (``allow_untitled`` lets it pass).
+   asked for, then the most windows with their own Short, then the best marks:
+   a chapter start beats a scene start, which beats a sentence). Fewer windows
+   than asked are reported, never padded. A window's Short is the
+   ``short_title`` and ``short_vi`` that stage-upload would use for it
+   (``ytcopy.short_fields``: the scene it starts in, else the scene that starts
+   its chapter); each Short counts once per set, so two windows in one long
+   chapter do not both count. Short titles are required when the scenes give a
+   ``short_title`` in any language, or the job is an explainer
+   (``require_titles``): then a picked window without its own title and
+   Vietnamese line is refused, with its chapter, before anything is cut
+   (``allow_untitled`` lets it pass). Without them (a lesson) a NOTE says so.
 3. Clips. Each window is cut from the clean video (never the ``.burned.mp4``):
    the 16:9 frame is placed full width on a 1080x1920 frame in the theme's
    background, the chapter title above it and large subtitles below it, all
@@ -74,7 +78,8 @@ SIDE_MARGIN = 0.12  # subtitle side margins, as a share of the width (the right 
 BORDER = 1 / 270  # frame outline, as a share of the width (4 px at 1080)
 HEADER_CHARS = 22
 RANK = {"chapter": 3, "end": 3, "scene": 2, "sentence": 1}
-TITLED = 100  # score of a window with a Short title, above any marks (a window scores at most 10 x 3 + 3 x 3 + 1)
+MARKS_MAX = 10 * 3 + 3 * 3 + 1  # the best marks score of one window (see pick)
+_Best = tuple[float, int, "str | None"]  # pick: (total, window index, Short key) of the best set ending at a window
 
 
 class ShortsError(RuntimeError):
@@ -100,6 +105,7 @@ class Window:
     end_kind: str
     chapter: str | None = None
     short_title: str | None = None  # the Short's title (the short_title stage-upload uses), if the scenes give one
+    short_vi: str | None = None  # the Short's Vietnamese line (short_vi), if the scenes give one
 
     @property
     def start_s(self) -> float:
@@ -128,7 +134,8 @@ class ShortOptions:
     audio_bitrate: str = "192k"
     ffmpeg: str = "ffmpeg"
     ffprobe: str = "ffprobe"
-    allow_untitled: bool = False  # cut windows without a Short title even when the scenes give Short titles
+    require_titles: bool = False  # every window needs its own Short (an explainer job), even if the scenes give none
+    allow_untitled: bool = False  # cut windows without their own Short even when Short titles are required
 
     def __post_init__(self) -> None:
         if self.count < 1:
@@ -166,7 +173,8 @@ class ShortsResult:
     duration_s: float
     clips: list[Clip]
     report: Path | None = None
-    untitled: str | None = None  # why a picked window has no Short title (refused unless allow_untitled)
+    untitled: str | None = None  # why a picked window has no Short of its own (refused unless allow_untitled)
+    notes: list[str] = field(default_factory=list)  # what the command should say, e.g. that no Short is titled
 
     @property
     def ok(self) -> bool:
@@ -297,54 +305,77 @@ def place(cands: list[tuple[float, str]], act: Activity, fps: int, duration: flo
 
 def pick(marks: list[Mark], fps: int, count: int = COUNT, min_s: float = MIN_S, max_s: float = MAX_S,
          chapters: list[tuple[float, str]] | None = None,
-         title_at: Callable[[float], str | None] | None = None) -> list[Window]:
-    """The best set of non-overlapping windows: as many as fit (up to ``count``), then the most with a Short title
-    (``title_at(start_s)``), then the best-scoring marks.
+         short_at: Callable[[float], dict[str, str]] | None = None) -> list[Window]:
+    """The best set of non-overlapping windows: as many as fit (up to ``count``), then the most with a Short of their
+    own, then the best-scoring marks.
 
-    Score of a window: ``TITLED`` if it has a Short title + 10 x the rank of its
-    start mark + 3 x the rank of its end mark + its share of ``max_s`` (longer
-    is a little better).
+    ``short_at(start_s)`` gives a window's Short fields (``ytcopy.short_fields``); a window *has its own Short* when
+    they hold a title and a Vietnamese line, and that title is not already used by the window before it in the set
+    (two windows in one long chapter find the same Short). Marks score of a window: 10 x the rank of its start mark +
+    3 x the rank of its end mark + its share of ``max_s`` (longer is a little better), at most ``MARKS_MAX``. Each
+    window with its own Short adds ``count x MARKS_MAX + 1``, more than the marks of any whole set, so the order is
+    strict: count, then Shorts, then marks.
     """
     lo, hi = math.ceil(min_s * fps - 1e-6), math.floor(max_s * fps + 1e-6)
-    wins: list[tuple[float, Window]] = []
+    bonus = count * MARKS_MAX + 1
+    wins: list[tuple[float, str | None, Window]] = []  # (marks score, Short key, window)
     for s in marks:
         if s.kind == "end":
             continue
+        short = short_at(s.start_frame / fps) if short_at else {}
+        title, vi = short.get("title"), short.get("vi")
         for e in marks:
             if e.t <= s.t:
                 continue
             length = e.end_frame - s.start_frame
             if lo <= length <= hi:
-                title = title_at(s.start_frame / fps) if title_at else None
-                w = Window(s.start_frame, e.end_frame, fps, s.kind, e.kind, short_title=title)
-                score = (TITLED if title else 0) + 10 * RANK[s.kind] + 3 * RANK[e.kind] + length / hi
-                wins.append((score, w))
-    wins.sort(key=lambda sw: (sw[1].end_frame, sw[1].start_frame))
-    ends = [w.end_frame for _, w in wins]
+                w = Window(s.start_frame, e.end_frame, fps, s.kind, e.kind, short_title=title, short_vi=vi)
+                key = title if title and vi else None
+                wins.append((10 * RANK[s.kind] + 3 * RANK[e.kind] + length / hi, key, w))
+    wins.sort(key=lambda sw: (sw[2].end_frame, sw[2].start_frame))
+    n = len(wins)
+    if not n:
+        return []
+    ends = [w.end_frame for _, _, w in wins]
+    before = [bisect.bisect_right(ends, w.start_frame) - 1 for _, _, w in wins]  # last window ending by this start
     neg = -math.inf
-    # best[k][i]: the best total of k windows among wins[:i + 1]; choice[k][i]: the window that ends that set, or None.
-    best = [[0.0] * len(wins)] + [[neg] * len(wins) for _ in range(count)]
-    choice: list[list[int | None]] = [[None] * len(wins) for _ in range(count + 1)]
-    for k in range(1, count + 1):
-        for i, (score, w) in enumerate(wins):
-            j = bisect.bisect_right(ends, w.start_frame) - 1  # the last window that ends at or before this start
-            before = (best[k - 1][j] if j >= 0 else (0.0 if k == 1 else neg))
-            take = score + before if before > neg else neg
-            keep = best[k][i - 1] if i else neg
-            if take > keep:
-                best[k][i], choice[k][i] = take, i
-            else:
-                best[k][i], choice[k][i] = keep, choice[k][i - 1] if i else None
-    k = next((k for k in range(count, 0, -1) if wins and best[k][-1] > neg), 0)
+    # f[k][i]: the best total of k windows whose last one is wins[i]; back[k][i]: the window before it in that set.
+    f = [[neg] * n for _ in range(count + 1)]
+    back: list[list[int | None]] = [[None] * n for _ in range(count + 1)]
+    for i, (score, key, _) in enumerate(wins):
+        f[1][i] = score + (bonus if key else 0)
+    for k in range(2, count + 1):
+        # Over each prefix of wins: the best f[k - 1] (value, index, key) and the best whose key differs from it.
+        # The best of all is best for a window with another key; for one with that key, the best with another key
+        # (+ bonus) may beat it (no bonus). So these two cover every choice.
+        prefix: list[tuple[_Best, _Best]] = []
+        b1: _Best = (neg, -1, None)
+        b2: _Best = (neg, -1, None)
+        for j in range(n):
+            cand: _Best = (f[k - 1][j], j, wins[j][1])
+            if cand[0] > b1[0]:
+                if cand[2] != b1[2]:
+                    b2 = b1
+                b1 = cand
+            elif cand[2] != b1[2] and cand[0] > b2[0]:
+                b2 = cand
+            prefix.append((b1, b2))
+        for i, (score, key, _) in enumerate(wins):
+            if before[i] < 0:
+                continue
+            for value, j, jkey in prefix[before[i]]:
+                if value == neg:
+                    continue
+                total = value + score + (bonus if key and key != jkey else 0)
+                if total > f[k][i]:
+                    f[k][i], back[k][i] = total, j
+    k = next((k for k in range(count, 0, -1) if max(f[k]) > neg), 0)
     chosen: list[Window] = []
-    i = len(wins) - 1
-    while k > 0 and i >= 0:
-        idx = choice[k][i]
-        assert idx is not None
-        w = wins[idx][1]
-        chosen.append(w)
+    i: int | None = max(range(n), key=lambda x: f[k][x]) if k else None
+    while k > 0 and i is not None:
+        chosen.append(wins[i][2])
+        i = back[k][i]
         k -= 1
-        i = bisect.bisect_right(ends, w.start_frame) - 1
     chosen.reverse()
     return [_with_chapter(w, chapters or []) for w in chosen]
 
@@ -354,38 +385,50 @@ def _with_chapter(w: Window, chapters: list[tuple[float, str]]) -> Window:
     for t, name in chapters:
         if t <= w.start_s + REACH_S:
             title = name
-    return Window(w.start_frame, w.end_frame, w.fps, w.start_kind, w.end_kind, title, w.short_title)
+    return Window(w.start_frame, w.end_frame, w.fps, w.start_kind, w.end_kind, title, w.short_title, w.short_vi)
 
 
-def title_finder(scenes_doc: dict[str, Any] | None, timeline: dict[str, Any], lang: str,
-                 ) -> Callable[[float], str | None] | None:
-    """``start_s -> short_title`` as stage-upload finds it (``ytcopy.short_fields``), or None when the scenes give no
-    ``short_title`` in ``lang`` (no scenes file, or a build that writes none, such as a lesson)."""
-    if scenes_doc is None or not any(lang in (s.get("short_title") or {}) for s in scenes_doc["scenes"]):
+def short_finder(scenes_doc: dict[str, Any] | None, timeline: dict[str, Any], lang: str,
+                 ) -> Callable[[float], dict[str, str]] | None:
+    """``start_s -> {"title"?, "line"?, "vi"?}``, the Short fields stage-upload finds for a clip that starts there
+    (``ytcopy.short_fields``), or None without a scenes file."""
+    if scenes_doc is None:
         return None
 
-    def title_at(start_s: float) -> str | None:
-        return ytcopy.short_fields(scenes_doc, timeline, lang, {"start_s": start_s}, REACH_S).get("title")
+    def short_at(start_s: float) -> dict[str, str]:
+        return ytcopy.short_fields(scenes_doc, timeline, lang, {"start_s": start_s})
 
-    return title_at
+    return short_at
+
+
+def has_short_titles(scenes_doc: dict[str, Any] | None) -> bool:
+    """Whether the scenes give a ``short_title`` in any language (then every Short needs one in its own)."""
+    return bool(scenes_doc) and any(s.get("short_title") for s in scenes_doc["scenes"])
 
 
 def untitled_problem(windows: list[Window], chapters: list[tuple[float, str]],
-                     title_at: Callable[[float], str | None] | None) -> str | None:
-    """Why the picked windows cannot all become titled Shorts (each untitled window with its chapter, and the
-    chapters that do have a Short title), or None."""
-    if title_at is None:
-        return None
-    bad = [w for w in windows if not w.short_title]
+                     short_at: Callable[[float], dict[str, str]] | None, lang: str) -> str | None:
+    """Why the picked windows cannot all become Shorts with their own title and Vietnamese line (each such window
+    with its chapter, and the chapters that have a whole Short line), or None."""
+    bad: list[str] = []
+    seen: dict[str, int] = {}
+    for n, w in enumerate(windows, 1):
+        where = f"#{n} at {w.start_s:.2f} s in " + (f"chapter {w.chapter!r}" if w.chapter else "no chapter")
+        if not w.short_title:
+            bad.append(f"{where}: no short_title ({lang})")
+        elif not w.short_vi:
+            bad.append(f"{where}: short_title {w.short_title!r} but no short_vi")
+        elif w.short_title in seen:
+            bad.append(f"{where}: the same short_title {w.short_title!r} as #{seen[w.short_title]}")
+        else:
+            seen[w.short_title] = n
     if not bad:
         return None
-    where = ", ".join(f"{w.start_s:.2f} s in chapter {w.chapter!r}" if w.chapter else f"{w.start_s:.2f} s (no chapter)"
-                      for w in bad)
-    titled = [name for t, name in chapters if title_at(t)]
-    have = ", ".join(repr(n) for n in titled) if titled else "none"
-    return (f"{len(bad)} of {len(windows)} Shorts window(s) start where the scenes give no short_title: {where}; "
-            f"chapters with a short_title: {have}. Add a 'Short:' line to those chapters, or pass --allow-untitled "
-            "(stage-upload then needs --allow-thin-description)")
+    whole = [name for t, name in chapters if short_at and (f := short_at(t)).get("title") and f.get("vi")]
+    have = ", ".join(repr(name) for name in whole) if whole else "none"
+    return (f"{len(bad)} of {len(windows)} Shorts window(s) have no Short of their own: {'; '.join(bad)}. "
+            f"Chapters with a whole Short line (title and Vietnamese line): {have}. Add or finish the 'Short:' lines, "
+            "or pass --allow-untitled (stage-upload then needs --allow-thin-description)")
 
 
 def clip_lines(lines: list[dict[str, Any]], w: Window) -> list[dict[str, Any]]:
@@ -591,31 +634,39 @@ def short_name(video: Path, lang: str, n: int) -> str:
 
 
 def find_windows(video: Path, lang: str, scenes_doc: dict[str, Any] | None, opts: ShortOptions,
-                 ) -> tuple[list[Window], dict[str, Any], list[dict[str, Any]], str | None]:
-    """The picked windows, the timeline, the narration lines, and why some window has no Short title (or None)."""
+                 ) -> tuple[list[Window], dict[str, Any], list[dict[str, Any]], str | None, list[str]]:
+    """The picked windows, the timeline, the narration lines, why some window has no Short of its own (None when
+    all have one or Short titles are not required), and notes."""
     timeline, lines = sidecars(video)
     fps, duration = int(timeline["fps"]), float(timeline["duration_s"])
     chapters = chapter_starts(scenes_doc, timeline, lang)
-    title_at = title_finder(scenes_doc, timeline, lang)
+    short_at = short_finder(scenes_doc, timeline, lang)
     marks = place(candidates(timeline, chapters, lines), activity(video, opts.ffmpeg), fps, duration)
-    windows = pick(marks, fps, opts.count, opts.min_s, opts.max_s, chapters, title_at)
-    return windows, timeline, lines, untitled_problem(windows, chapters, title_at)
+    windows = pick(marks, fps, opts.count, opts.min_s, opts.max_s, chapters, short_at)
+    notes: list[str] = []
+    if opts.require_titles or has_short_titles(scenes_doc):
+        problem = untitled_problem(windows, chapters, short_at, lang)
+    else:
+        problem = None
+        notes.append("the scenes give no short_title (a lesson has no 'Short:' lines): the Shorts get no title of "
+                     "their own, and stage-upload needs --allow-thin-description")
+    return windows, timeline, lines, problem, notes
 
 
 def make_shorts(video: Path, lang: str, scenes_doc: dict[str, Any] | None = None, opts: ShortOptions | None = None,
                 theme: str | None = None, dry_run: bool = False) -> ShortsResult:
     """Cut up to ``opts.count`` Shorts from ``video`` into ``<video folder>/shorts/``.
 
-    When the scenes give Short titles and a picked window has none, nothing is cut (``ShortsError``) unless
-    ``opts.allow_untitled``; a dry run reports it in ``result.untitled`` instead."""
+    When Short titles are required and a picked window has no Short of its own, nothing is cut (``ShortsError``)
+    unless ``opts.allow_untitled``; a dry run reports it in ``result.untitled`` instead."""
     opts = opts or ShortOptions()
     video = Path(video).resolve()
     if video.name.endswith(".burned.mp4"):
         raise ShortsError(f"{video.name} already has subtitles burned in; pass the clean video")
     if not video.is_file():
         raise ShortsError(f"{video} not found")
-    windows, timeline, lines, untitled = find_windows(video, lang, scenes_doc, opts)
-    result = ShortsResult(video, lang, opts.count, float(timeline["duration_s"]), [], untitled=untitled)
+    windows, timeline, lines, untitled, notes = find_windows(video, lang, scenes_doc, opts)
+    result = ShortsResult(video, lang, opts.count, float(timeline["duration_s"]), [], untitled=untitled, notes=notes)
     if untitled and not opts.allow_untitled and not dry_run:  # before an earlier cut's clips are removed
         raise ShortsError(untitled)
     if dry_run:

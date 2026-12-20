@@ -191,9 +191,10 @@ just shorts ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 --scenes samples
 ```
 
 Each clip is 1080x1920 with the chapter title, large burned-in subtitles and audio normalised to -14 LUFS.
-A video too short for three clips is reported (exit 1), never padded. When the scenes give Short titles
-(`short_title`, from an explainer's `Short:` lines), windows that start where a Short title applies come first, and a
-picked window without one is refused with its chapter name before anything is cut (`--allow-untitled` lets it pass).
+A video too short for three clips is reported (exit 1), never padded. Windows with a Short of their own (a
+`short_title` and `short_vi` from an explainer's `Short:` lines, each used once) come first. For an explainer, or
+scenes with any `short_title`, a picked window without one is refused with its chapter name before anything is cut
+(`--allow-untitled` lets it pass); scenes without Short lines (lessons) get a NOTE.
 
 Thumbnail (1280x720, two short lines and one character; see "Thumbnails" in [docs/spec.md](docs/spec.md)):
 

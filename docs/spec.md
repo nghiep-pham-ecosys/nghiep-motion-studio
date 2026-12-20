@@ -923,22 +923,29 @@ titles.
 
 **Which windows.** Every pair of marks 45-60 s apart is a window. The chosen
 set never overlaps and holds as many windows as fit, up to `--count` (3);
-among sets of that size it has the most windows with a Short title, then the
-best marks: a window scores 100 when it has a Short title, + 10 x its start
-mark (chapter 3, scene 2, sentence 1) + 3 x its end mark (chapter or end of
-video 3, scene 2, sentence 1), plus a little for length. A window's Short
-title is the `short_title` stage-upload gives its clip (of the scene the
-window starts in, else of the scene that starts its chapter; issue 133).
-When the scenes give any `short_title` in the video's language (an
-explainer's `Short:` lines) and a chosen window has none, the command prints
-each such window with its chapter and the chapters that have a Short title,
-cuts nothing (an earlier cut stays) and exits 1, unless `--allow-untitled`
-(then a NOTE; stage-upload still needs `--allow-thin-description`). Scenes
-without any `short_title` (lessons) are cut as before. When fewer windows
+among sets of that size it has the most windows with a Short of their own,
+then the best marks: a window scores 10 x its start mark (chapter 3, scene 2,
+sentence 1) + 3 x its end mark (chapter or end of video 3, scene 2, sentence
+1), plus a little for length (at most 40), and a window with its own Short
+adds count x 40 + 1, more than the marks of any set. A window's Short is the
+`short_title` and `short_vi` stage-upload gives its clip (of the scene the
+window starts in, else of the scene that starts its chapter; issue 133); it
+counts only with both, and once per set (two windows in one long chapter
+find the same Short). Short titles are required when the scenes give a
+`short_title` in any language, the job is an explainer (`<job>/explainer/
+topic.json`, or `short_titles: true` in the topic file, which the explainer
+writes and the pipeline passes on as `--require-short-titles`), or that flag
+is given. Then a chosen window with no `short_title` in the video's
+language, no `short_vi`, or the same title as another window is printed with
+its chapter, with the chapters that have a whole Short line; nothing is cut
+(an earlier cut stays) and the command exits 1, unless `--allow-untitled`
+(then a NOTE; stage-upload still needs `--allow-thin-description`). Without
+any `short_title` (lessons) the Shorts are cut as before, with a NOTE. When fewer windows
 fit (a video under about 2.5 minutes), the ones found are cut, the command
 prints `FAIL only N of 3 Shorts windows ...` and exits 1: nothing is padded
-or looped. `--dry-run` prints the windows, each with its `short_title`,
-without cutting (and fails the same way on an untitled window).
+or looped. `--dry-run` prints the windows, each with its `short_title` and
+whether it has a `short_vi`, without cutting, and prints every failure (no
+Short of their own, too few windows) before it exits 1.
 
 **Picture.** 1080x1920 (9:16) on the theme's background (`--theme`, else the
 file's theme, else light). The 16:9 frame is scaled to the full width (1072

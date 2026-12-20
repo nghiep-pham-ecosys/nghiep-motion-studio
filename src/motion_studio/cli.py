@@ -536,9 +536,12 @@ def _cmd_shorts(args: argparse.Namespace) -> int:
     if not lang:
         print(f"FAIL cannot tell the language from {video.name}; pass --lang", file=sys.stderr)
         return 2
+    # An explainer job (the explainer command writes <job>/explainer/topic.json) always needs Short titles.
+    explainer_job = (video.resolve().parent / "explainer" / "topic.json").is_file()
     try:
         opts = ShortOptions(count=args.count, min_s=args.min_s, max_s=args.max_s, theme=args.theme,
                             preset=args.preset, crf=args.crf, encoder=_encoder(args),
+                            require_titles=args.require_short_titles or explainer_job,
                             allow_untitled=args.allow_untitled)
     except ValueError as exc:
         print(f"FAIL {exc}", file=sys.stderr)
@@ -566,20 +569,24 @@ def _cmd_shorts(args: argparse.Namespace) -> int:
         where = f"{w.start_s:.2f}-{w.end_s:.2f} s ({w.duration_s:.2f} s, {w.start_kind} -> {w.end_kind})"
         title = f" [{w.chapter}]" if w.chapter else ""
         title += f", short_title {w.short_title!r}" if w.short_title else ", no short_title"
+        title += "" if not w.short_title else ", short_vi" if w.short_vi else ", no short_vi"
         if args.dry_run:
             print(f"OK   {clip.path.name}: {where}{title}")
             continue
         m = clip.measured
         print(f"{'OK  ' if clip.loudness_ok else 'FAIL'} {clip.path}: {where}{title}, {clip.cues} cue(s), "
               f"{m['integrated_lufs']:.1f} LUFS, true peak {m['true_peak_dbtp']:.1f} dBTP")
+    for note in result.notes:
+        print(f"NOTE {note}", file=sys.stderr)
+    failed = False
     if result.untitled:
-        if not args.allow_untitled:  # only a dry run gets here: a cut refuses before it starts
-            print(f"FAIL {result.untitled}", file=sys.stderr)
-            return 1
-        print(f"NOTE {result.untitled}", file=sys.stderr)
+        failed = not args.allow_untitled  # only a dry run gets here unallowed: a cut refuses before it starts
+        print(f"{'FAIL' if failed else 'NOTE'} {result.untitled}", file=sys.stderr)
     if len(result.clips) < result.wanted:
         print(f"FAIL only {len(result.clips)} of {result.wanted} Shorts windows of {opts.min_s:g}-{opts.max_s:g} s "
               f"fit {video.name} ({result.duration_s:.1f} s); nothing is padded", file=sys.stderr)
+        failed = True
+    if failed:
         return 1
     if not args.dry_run and not result.ok:
         print("FAIL a Short is outside the gate's loudness targets", file=sys.stderr)
@@ -1101,9 +1108,12 @@ def build_parser() -> argparse.ArgumentParser:
     sh.add_argument("--preset", default="medium", help="x264 preset; h264_nvenc maps it to p1-p7 (default: medium)")
     sh.add_argument("--crf", type=_crf, default=20, help="x264 quality, lower is better; h264_nvenc uses it as -cq (default: 20)")
     sh.add_argument("--dry-run", action="store_true", help="print the windows only; cut nothing")
+    sh.add_argument("--require-short-titles", action="store_true",
+                    help="every Short needs its own short_title and short_vi (on by itself when the scenes give a "
+                    "short_title in any language or the job is an explainer; the pipeline passes it from the topic)")
     sh.add_argument("--allow-untitled", action="store_true",
-                    help="cut windows without a short_title even when the scenes give Short titles (default: refuse, "
-                    "naming the chapters; stage-upload then needs --allow-thin-description)")
+                    help="cut windows without a Short of their own even when Short titles are required (default: "
+                    "refuse, naming the chapters; stage-upload then needs --allow-thin-description)")
     _add_encoder(sh, "the Shorts")
     sh.set_defaults(func=_cmd_shorts)
 

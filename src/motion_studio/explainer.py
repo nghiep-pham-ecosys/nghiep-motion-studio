@@ -915,6 +915,7 @@ def topic_file(job: str, source: Source, shorts: int = SHORTS, talk: Talk | None
         "cast": {lang: {"preset": HOST if narrated else "lesson"}},
         "voices": "voices.json",
         "shorts": shorts,
+        "short_titles": True,  # each Short comes from a 'Short:' line; the shorts step refuses one without
         "gate": {"min_s": GATE_WINDOW[0], "max_s": GATE_WINDOW[1]},
     }
     playlist = notes_playlist(source) if source.kind == "notes" else PLAYLISTS[source.kind]
