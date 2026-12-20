@@ -336,6 +336,7 @@ class WriteSourceTests(Fixture):
         self.assertEqual(written.job, "en-2026-11-30-example-explainer")
         topic = json.loads(written.topic.read_text(encoding="utf-8"))
         self.assertEqual((topic["shorts"], topic["gate"]), (2, {"min_s": 480.0, "max_s": 900.0}))
+        self.assertIs(topic["short_titles"], True)  # issue 133: the shorts step refuses a window without a Short line
         self.assertEqual(topic["playlist"], "lab-to-prod-ai-engineering")
         voices = json.loads((out / "voices.json").read_text(encoding="utf-8"))
         self.assertEqual(voices["playlists"]["presets"]["lab-to-prod-ai-engineering"]["title"],

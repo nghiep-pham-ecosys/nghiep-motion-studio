@@ -41,6 +41,9 @@ from motion_studio.shorts import (  # noqa: E402
     place,
     short_name,
     silence_around,
+    has_short_titles,
+    short_finder,
+    untitled_problem,
 )
 from motion_studio.subtitles import Activity, parse_srt  # noqa: E402
 from motion_studio.theme import get_theme  # noqa: E402
@@ -83,6 +86,21 @@ def scenes_doc(scenes: int) -> dict:
             scene["chapter"] = {"en": f"Part {k // 2}"}
         out.append(scene)
     return {"version": 1, "title": {"en": "Demo"}, "languages": ["en"], "scenes": out}
+
+
+def titled_scenes_doc(scenes: int, titled_parts: tuple[int, ...], vi: bool = True, every: int = 2) -> dict:
+    """``scenes_doc`` (a chapter every ``every`` scenes) with a whole Short line (``short_title`` and, with ``vi``,
+    ``short_vi``) on the first scene of each chapter in ``titled_parts``."""
+    doc = scenes_doc(scenes)
+    for k, scene in enumerate(doc["scenes"]):
+        scene.pop("chapter", None)
+        if k % every == 0:
+            scene["chapter"] = {"en": f"Part {k // every}"}
+    for part in titled_parts:
+        doc["scenes"][every * part]["short_title"] = {"en": f"Short {part}"}
+        if vi:
+            doc["scenes"][every * part]["short_vi"] = f"Dòng {part}"
+    return doc
 
 
 def activity_for(scenes: int) -> Activity:
@@ -190,6 +208,75 @@ class PickTest(unittest.TestCase):
         wins = pick(marks, FPS, count=3)
         self.assertEqual(len(wins), 2)
 
+    def test_windows_with_a_short_title_come_first(self):
+        # Issue 133: time alone picks Parts 1 and 3; the Short lines are on Parts 0 and 2.
+        timeline, doc = timeline_doc(10), titled_scenes_doc(10, (0, 2))
+        chapters = chapter_starts(doc, timeline, "en")
+        marks = self.marks(10, chapters)
+        plain = pick(marks, FPS, count=2, chapters=chapters)
+        self.assertEqual([w.chapter for w in plain], ["Part 1", "Part 3"])
+        self.assertEqual([w.short_title for w in plain], [None, None])  # no short_at: nothing is looked up
+        short_at = short_finder(doc, timeline, "en")
+        wins = pick(marks, FPS, count=2, chapters=chapters, short_at=short_at)
+        self.assertEqual([(w.chapter, w.short_title, w.short_vi) for w in wins],
+                         [("Part 0", "Short 0", "Dòng 0"), ("Part 2", "Short 2", "Dòng 2")])
+        for w in wins:
+            self.assertTrue(45 <= w.duration_s <= 60, w)
+        self.assertIsNone(untitled_problem(wins, chapters, short_at, "en"))
+
+    def test_a_long_titled_chapter_counts_its_short_once(self):
+        # Review of 2017cbe: 120 s chapters with Short lines on Parts 0 and 1; count 3 picked Part 0 twice.
+        timeline, doc = timeline_doc(18), titled_scenes_doc(18, (0, 1), every=6)
+        chapters = chapter_starts(doc, timeline, "en")
+        short_at = short_finder(doc, timeline, "en")
+        wins = pick(self.marks(18, chapters), FPS, count=3, chapters=chapters, short_at=short_at)
+        self.assertEqual(len(wins), 3)
+        titles = [w.short_title for w in wins if w.short_title]
+        self.assertEqual(sorted(set(titles)), ["Short 0", "Short 1"])
+        self.assertEqual(len(titles), len(set(titles)), "a Short title is used twice")
+        problem = untitled_problem(wins, chapters, short_at, "en")
+        self.assertIn("1 of 3 Shorts window(s)", problem)
+        self.assertIn("'Part 2'", problem)
+        # Two windows that find the same Short are refused even when they are picked by hand.
+        twice = [Window(0, 1500, FPS, "chapter", "scene", "Part 0", "Short 0", "Dòng 0"),
+                 Window(1600, 3200, FPS, "scene", "scene", "Part 0", "Short 0", "Dòng 0")]
+        self.assertIn("#2 at 53.33 s in chapter 'Part 0': the same short_title 'Short 0' as #1",
+                      untitled_problem(twice, chapters, short_at, "en"))
+
+    def test_a_short_needs_its_vietnamese_line(self):
+        timeline = timeline_doc(10)
+        doc = titled_scenes_doc(10, (0, 2))
+        del doc["scenes"][0]["short_vi"]  # Part 0 has a title but no Tiếng Việt line: stage-upload refuses it
+        chapters = chapter_starts(doc, timeline, "en")
+        short_at = short_finder(doc, timeline, "en")
+        wins = pick(self.marks(10, chapters), FPS, count=2, chapters=chapters, short_at=short_at)
+        self.assertEqual([(w.chapter, w.short_title) for w in wins], [("Part 0", "Short 0"), ("Part 2", "Short 2")])
+        problem = untitled_problem(wins, chapters, short_at, "en")
+        self.assertIn("#1 at 0.00 s in chapter 'Part 0': short_title 'Short 0' but no short_vi", problem)
+        self.assertIn("1 of 2 Shorts window(s)", problem)
+        self.assertIn("(title and Vietnamese line): 'Part 2'", problem)
+
+    def test_an_untitled_window_is_named_with_its_chapter(self):
+        timeline, doc = timeline_doc(10), titled_scenes_doc(10, (2,))
+        chapters = chapter_starts(doc, timeline, "en")
+        short_at = short_finder(doc, timeline, "en")
+        wins = pick(self.marks(10, chapters), FPS, count=2, chapters=chapters, short_at=short_at)
+        self.assertEqual(len(wins), 2)  # still as many windows as fit; the titled one is among them
+        self.assertEqual(sum(w.short_title == "Short 2" for w in wins), 1)
+        problem = untitled_problem(wins, chapters, short_at, "en")
+        bad = next(w for w in wins if not w.short_title)
+        self.assertIn(f"chapter {bad.chapter!r}: no short_title (en)", problem)
+        self.assertIn("(title and Vietnamese line): 'Part 2'", problem)
+        self.assertIn("--allow-untitled", problem)
+        # Whether titles are required: a short_title in any language turns it on; a lesson has none.
+        self.assertTrue(has_short_titles(doc))
+        vi_only = scenes_doc(10)
+        vi_only["scenes"][0]["short_title"] = {"vi": "Chỉ tiếng Việt"}
+        self.assertTrue(has_short_titles(vi_only))
+        self.assertFalse(has_short_titles(scenes_doc(10)))
+        self.assertFalse(has_short_titles(None))
+        self.assertIsNone(short_finder(None, timeline, "en"))
+
     def test_names_ass_and_layout(self):
         self.assertEqual(short_name(Path("rag.en.mp4"), "en", 2), "rag-2.en.mp4")
         self.assertEqual(ass_time(61.234), "0:01:01.23")
@@ -256,6 +343,90 @@ class CutTest(unittest.TestCase):
         self.assertEqual((report["wanted"], report["found"]), (3, 3))
         self.assertEqual(set(workdir.final_videos(self.job)) - {"demo.en.mp4"},
                          {f"shorts/demo-{i}.en.mp4" for i in (1, 2, 3)})  # so clean --after-upload covers them
+
+    def test_untitled_windows_are_refused_unless_allowed(self):
+        video = make_video(self.job, 10)
+        (self.job / "scenes.json").write_text(json.dumps(titled_scenes_doc(10, (2,))), encoding="utf-8")
+        (self.job / "shorts").mkdir()
+        (self.job / "shorts" / "demo-1.en.mp4").write_bytes(b"old")  # an earlier cut stays when the new one is refused
+        with self.assertRaises(ShortsError) as caught:
+            make_shorts(video, "en", titled_scenes_doc(10, (2,)), ShortOptions(count=2, preset="ultrafast"))
+        self.assertIn("no short_title", str(caught.exception))
+        self.assertEqual((self.job / "shorts" / "demo-1.en.mp4").read_bytes(), b"old")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(["shorts", str(video), "--count", "2", "--dry-run"])
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertIn("short_title 'Short 2', short_vi", out.getvalue())  # the dry run still prints the windows
+        self.assertIn("no short_title", out.getvalue())
+        self.assertIn("FAIL 1 of 2 Shorts window(s)", err.getvalue())
+        self.assertIn("'Part 2'", err.getvalue())
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(["shorts", str(video), "--count", "2", "--dry-run", "--allow-untitled"])
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("NOTE 1 of 2 Shorts window(s)", err.getvalue())
+        self.assertEqual(out.getvalue().count("OK   demo-"), 2)
+        result = make_shorts(video, "en", titled_scenes_doc(10, (2,)),
+                             ShortOptions(count=2, allow_untitled=True), dry_run=True)
+        self.assertEqual(len(result.clips), 2)
+        self.assertIsNotNone(result.untitled)
+
+    def test_a_dry_run_reports_every_failure(self):
+        video = make_video(self.job, 4)  # 80 s: one window fits, and it has no Short line
+        (self.job / "scenes.json").write_text(json.dumps(titled_scenes_doc(4, (1,))), encoding="utf-8")
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = cli.main(["shorts", str(video), "--count", "2", "--dry-run"])
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL 1 of 1 Shorts window(s)", err.getvalue())
+        self.assertIn("FAIL only 1 of 2 Shorts windows", err.getvalue())
+
+    def test_titles_are_required_by_the_job_not_only_by_the_scenes(self):
+        video = make_video(self.job, 10)
+        (self.job / "scenes.json").write_text(json.dumps(scenes_doc(10)), encoding="utf-8")  # no Short line at all
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(cli.main(["shorts", str(video), "--count", "2", "--dry-run"]), 0)  # a lesson
+        self.assertIn("NOTE the scenes give no short_title", err.getvalue())
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = cli.main(["shorts", str(video), "--count", "2", "--dry-run", "--require-short-titles"])
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL 2 of 2 Shorts window(s)", err.getvalue())
+        self.assertIn("Vietnamese line): none", err.getvalue())
+        (self.job / "explainer").mkdir()
+        (self.job / "explainer" / "topic.json").write_text("{}", encoding="utf-8")  # an explainer job
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(cli.main(["shorts", str(video), "--count", "2", "--dry-run"]), 1)
+        self.assertIn("FAIL 2 of 2 Shorts window(s)", err.getvalue())
+        # A render in another language than the Short lines: they exist, so the guard is on.
+        vi_only = scenes_doc(10)
+        vi_only["languages"] = ["en", "vi"]
+        for scene in vi_only["scenes"]:
+            for key in ("narration", "chapter"):
+                if key in scene:
+                    scene[key]["vi"] = scene[key]["en"]
+            scene["visual"]["text"]["vi"] = "x"
+        vi_only["title"]["vi"] = "Demo"
+        vi_only["scenes"][0]["short_title"] = {"vi": "Chỉ tiếng Việt", "en": "Only for VI"}
+        vi_only["scenes"][0]["short_title"].pop("en")
+        result = make_shorts(video, "en", vi_only, ShortOptions(count=2), dry_run=True)
+        self.assertIn("no short_title (en)", result.untitled)
+
+    @below_floor
+    def test_a_cut_with_allow_untitled_says_so(self):
+        video = make_video(self.job, 6)  # 120 s: two windows, one in Part 1 with its Short line
+        (self.job / "scenes.json").write_text(json.dumps(titled_scenes_doc(6, (1,))), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(["shorts", str(video), "--count", "2", "--preset", "ultrafast", "--allow-untitled"])
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("NOTE 1 of 2 Shorts window(s)", err.getvalue())
+        self.assertEqual(sorted(p.name for p in (self.job / "shorts").glob("*.mp4")), ["demo-1.en.mp4", "demo-2.en.mp4"])
+        report = json.loads((self.job / "shorts" / "demo.en.shorts.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(str(c["short_title"]) for c in report["clips"]), ["None", "Short 1"])
 
     @below_floor
     def test_short_video_is_reported_and_not_padded(self):

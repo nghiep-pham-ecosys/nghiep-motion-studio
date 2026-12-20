@@ -140,6 +140,13 @@ class OrderTest(Fixture):
         self.assertEqual(by_cmd["narrate"][-2:], ["--device", "cpu"])
         self.assertEqual(by_cmd["subtitles"][-2:], ["--device", "cpu"])
 
+    def test_short_titles_reach_the_shorts_step(self):
+        _, calls, _ = self.pipeline()
+        self.assertNotIn("--require-short-titles", {c[3]: c for c in calls}["shorts"])
+        self.topic = self.write_topic(short_titles=True)  # an explainer's topic (issue 133)
+        _, calls, _ = self.pipeline()
+        self.assertEqual({c[3]: c for c in calls}["shorts"][-1], "--require-short-titles")
+
     def test_steps_run_in_order_with_the_right_python(self):
         report, calls, _ = self.pipeline()
         self.assertTrue(report.ok)
