@@ -41,6 +41,8 @@ from motion_studio.shorts import (  # noqa: E402
     place,
     short_name,
     silence_around,
+    title_finder,
+    untitled_problem,
 )
 from motion_studio.subtitles import Activity, parse_srt  # noqa: E402
 from motion_studio.theme import get_theme  # noqa: E402
@@ -83,6 +85,14 @@ def scenes_doc(scenes: int) -> dict:
             scene["chapter"] = {"en": f"Part {k // 2}"}
         out.append(scene)
     return {"version": 1, "title": {"en": "Demo"}, "languages": ["en"], "scenes": out}
+
+
+def titled_scenes_doc(scenes: int, titled_parts: tuple[int, ...]) -> dict:
+    """``scenes_doc`` with a ``short_title`` on the first scene of each chapter in ``titled_parts``."""
+    doc = scenes_doc(scenes)
+    for part in titled_parts:
+        doc["scenes"][2 * part]["short_title"] = {"en": f"Short {part}"}
+    return doc
 
 
 def activity_for(scenes: int) -> Activity:
@@ -190,6 +200,38 @@ class PickTest(unittest.TestCase):
         wins = pick(marks, FPS, count=3)
         self.assertEqual(len(wins), 2)
 
+    def test_windows_with_a_short_title_come_first(self):
+        # Issue 133: time alone picks Parts 1 and 3; the Short titles are on Parts 0 and 2.
+        timeline, doc = timeline_doc(10), titled_scenes_doc(10, (0, 2))
+        chapters = chapter_starts(doc, timeline, "en")
+        marks = self.marks(10, chapters)
+        plain = pick(marks, FPS, count=2, chapters=chapters)
+        self.assertEqual([w.chapter for w in plain], ["Part 1", "Part 3"])
+        self.assertEqual([w.short_title for w in plain], [None, None])  # no title_at: nothing is looked up
+        title_at = title_finder(doc, timeline, "en")
+        wins = pick(marks, FPS, count=2, chapters=chapters, title_at=title_at)
+        self.assertEqual([(w.chapter, w.short_title) for w in wins], [("Part 0", "Short 0"), ("Part 2", "Short 2")])
+        for w in wins:
+            self.assertTrue(45 <= w.duration_s <= 60, w)
+        self.assertIsNone(untitled_problem(wins, chapters, title_at))
+
+    def test_an_untitled_window_is_named_with_its_chapter(self):
+        timeline, doc = timeline_doc(10), titled_scenes_doc(10, (2,))
+        chapters = chapter_starts(doc, timeline, "en")
+        title_at = title_finder(doc, timeline, "en")
+        wins = pick(self.marks(10, chapters), FPS, count=2, chapters=chapters, title_at=title_at)
+        self.assertEqual(len(wins), 2)  # still as many windows as fit; the titled one is among them
+        self.assertEqual(sum(w.short_title == "Short 2" for w in wins), 1)
+        problem = untitled_problem(wins, chapters, title_at)
+        bad = next(w for w in wins if not w.short_title)
+        self.assertIn(f"chapter {bad.chapter!r}", problem)
+        self.assertIn("chapters with a short_title: 'Part 2'", problem)
+        self.assertIn("--allow-untitled", problem)
+        # A build without any short_title (a lesson) has nothing to rank by and nothing to refuse.
+        self.assertIsNone(title_finder(scenes_doc(10), timeline, "en"))
+        self.assertIsNone(title_finder(None, timeline, "en"))
+        self.assertIsNone(untitled_problem(wins, chapters, None))
+
     def test_names_ass_and_layout(self):
         self.assertEqual(short_name(Path("rag.en.mp4"), "en", 2), "rag-2.en.mp4")
         self.assertEqual(ass_time(61.234), "0:01:01.23")
@@ -256,6 +298,34 @@ class CutTest(unittest.TestCase):
         self.assertEqual((report["wanted"], report["found"]), (3, 3))
         self.assertEqual(set(workdir.final_videos(self.job)) - {"demo.en.mp4"},
                          {f"shorts/demo-{i}.en.mp4" for i in (1, 2, 3)})  # so clean --after-upload covers them
+
+    def test_untitled_windows_are_refused_unless_allowed(self):
+        video = make_video(self.job, 10)
+        (self.job / "scenes.json").write_text(json.dumps(titled_scenes_doc(10, (2,))), encoding="utf-8")
+        (self.job / "shorts").mkdir()
+        (self.job / "shorts" / "demo-1.en.mp4").write_bytes(b"old")  # an earlier cut stays when the new one is refused
+        with self.assertRaises(ShortsError) as caught:
+            make_shorts(video, "en", titled_scenes_doc(10, (2,)), ShortOptions(count=2, preset="ultrafast"))
+        self.assertIn("no short_title", str(caught.exception))
+        self.assertEqual((self.job / "shorts" / "demo-1.en.mp4").read_bytes(), b"old")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(["shorts", str(video), "--count", "2", "--dry-run"])
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertIn("short_title 'Short 2'", out.getvalue())  # the dry run still prints the windows
+        self.assertIn("no short_title", out.getvalue())
+        self.assertIn("FAIL 1 of 2 Shorts window(s)", err.getvalue())
+        self.assertIn("'Part 2'", err.getvalue())
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(["shorts", str(video), "--count", "2", "--dry-run", "--allow-untitled"])
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("NOTE 1 of 2 Shorts window(s)", err.getvalue())
+        self.assertEqual(out.getvalue().count("OK   demo-"), 2)
+        result = make_shorts(video, "en", titled_scenes_doc(10, (2,)),
+                             ShortOptions(count=2, allow_untitled=True), dry_run=True)
+        self.assertEqual(len(result.clips), 2)
+        self.assertIsNotNone(result.untitled)
 
     @below_floor
     def test_short_video_is_reported_and_not_padded(self):
