@@ -963,7 +963,13 @@ an ASS file at the frame's own resolution.
 **Sound.** The window's audio is cut sample-exact (48 kHz stereo) and goes
 through the same two-pass `loudnorm` as a render (`render.normalize_mix`), so
 every clip lands on -14 LUFS with its true peak under -1 dBTP, whatever the
-loudness of that part of the long video. The finished clip is measured again
+loudness of that part of the long video. The encoded clip goes through the
+render's safety net (Loudness, step 6, `render.fit_encoded_peak`; issue 139:
+a clip measured -2.0 dBTP out of `loudnorm` and -0.79 dBTP after the AAC
+encode): if its true peak is above -1.2 dBTP, the window's audio is
+normalised again with a lower TP target and the clip is encoded again, at most
+2 passes. The clip's `loudness` in the report records `peak_passes`, the final
+`target_true_peak_dbtp`, `encoded_tp` and `encoded_ok`. The finished clip is measured again
 with the gate's analysis; a clip outside the gate's tolerance (+/- 1 LU) is a
 `FAIL` line and exit 1. Video and audio have the same length (whole frames,
 checked after encoding).
