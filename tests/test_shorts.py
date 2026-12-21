@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -21,9 +22,11 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from guardskip import below_floor  # noqa: E402
 
-from motion_studio import cli, workdir  # noqa: E402
+from motion_studio import cli, shorts, workdir  # noqa: E402
 from motion_studio.gate import LUFS_TOLERANCE  # noqa: E402
-from motion_studio.render import MAX_TRUE_PEAK_DBTP, TARGET_LUFS, count_video_frames, ffmpeg_available  # noqa: E402
+from motion_studio.render import (  # noqa: E402
+    ENCODED_PEAK_AIM_DBTP, MAX_TRUE_PEAK_DBTP, TARGET_LUFS, TARGET_TRUE_PEAK_DBTP, count_video_frames, ffmpeg_available,
+)
 from motion_studio.shorts import (  # noqa: E402
     Mark,
     Window,
@@ -45,7 +48,7 @@ from motion_studio.shorts import (  # noqa: E402
     short_finder,
     untitled_problem,
 )
-from motion_studio.subtitles import Activity, parse_srt  # noqa: E402
+from motion_studio.subtitles import Activity, Cue, parse_srt  # noqa: E402
 from motion_studio.theme import get_theme  # noqa: E402
 
 SCENE_S = 20  # every synthetic scene: five 3.3 s lines, 0.7 s apart, then a pause before the next scene
@@ -298,6 +301,87 @@ class PickTest(unittest.TestCase):
         for bad in ({"count": 0}, {"min_s": 70}, {"width": 1920, "height": 1080}, {"theme": "neon"}):
             with self.assertRaises(ValueError):
                 ShortOptions(**bad)
+
+
+ENCODED_REPORT = """[Parsed_loudnorm_0 @ 0x1]
+{
+	"input_i" : "%.2f",
+	"input_tp" : "%.2f",
+	"input_lra" : "3.00",
+	"input_thresh" : "-24.00",
+	"output_i" : "-14.00",
+	"output_tp" : "-2.00",
+	"output_lra" : "3.00",
+	"output_thresh" : "-24.00",
+	"normalization_type" : "dynamic",
+	"target_offset" : "0.00"
+}
+"""
+
+
+class CutPeakTest(unittest.TestCase):
+    """``cut`` with ffmpeg replaced by a model: the encoded true peak follows loudnorm's target plus an overshoot."""
+
+    def run_cut(self, first_tp: float, overshoot_db: float):
+        calls = {"normalize": [], "encode": 0}
+        state = {"tp": first_tp}
+        w = Window(0, 50 * FPS, FPS, "chapter", "scene", chapter="Part 1")
+
+        def normalize_mix(workdir, concat, samples, out_name, opts, true_peak_dbtp=TARGET_TRUE_PEAK_DBTP):
+            calls["normalize"].append(true_peak_dbtp)
+            if calls["normalize"][1:]:  # a correction pass: the next encode overshoots the new target
+                state["tp"] = true_peak_dbtp + overshoot_db
+            return {"status": "normalised", "target_lufs": TARGET_LUFS, "target_true_peak_dbtp": true_peak_dbtp,
+                    "output_tp": true_peak_dbtp, "mode": "dynamic"}
+
+        def run(cmd, cwd=None):
+            if cmd[-1].endswith(".mp4"):  # the encode: write the clip it would write
+                calls["encode"] += 1
+                Path(cmd[-1]).write_bytes(b"mp4")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        def measure_run(cmd, cwd=None):  # render._run, as fit_encoded_peak measures the encoded clip
+            return subprocess.CompletedProcess(cmd, 0, "", ENCODED_REPORT % (TARGET_LUFS, state["tp"]))
+
+        def measure_loudness(path, ffmpeg="ffmpeg"):
+            return {"integrated_lufs": TARGET_LUFS, "true_peak_dbtp": state["tp"], "lra_lu": 3.0}
+
+        with tempfile.TemporaryDirectory(prefix="shorts-peak-") as folder, \
+                mock.patch.object(shorts, "_run", side_effect=run), \
+                mock.patch("motion_studio.render._run", side_effect=measure_run), \
+                mock.patch.object(shorts, "normalize_mix", side_effect=normalize_mix), \
+                mock.patch.object(shorts, "activity", return_value=None), \
+                mock.patch.object(shorts, "cues_from_lines", return_value=[Cue(1.0, 2.5, "Hello")]), \
+                mock.patch.object(shorts, "count_video_frames", return_value=w.end_frame - w.start_frame), \
+                mock.patch.object(shorts, "measure_loudness", side_effect=measure_loudness):
+            out = Path(folder) / "demo-1.en.mp4"
+            clip = shorts.cut(Path(folder) / "demo.en.mp4", w, [], out, get_theme(), (1920, 1080),
+                              ShortOptions(preset="ultrafast"))
+            self.assertEqual(out.read_bytes(), b"mp4")
+        return clip, calls
+
+    def test_an_encoded_overshoot_is_normalised_and_encoded_again(self):
+        clip, calls = self.run_cut(-0.79, 1.21)  # the 24/12 render: -2.0 dBTP out of loudnorm, -0.79 after the encode
+        lower = TARGET_TRUE_PEAK_DBTP - (-0.79 - ENCODED_PEAK_AIM_DBTP)
+        self.assertEqual(len(calls["normalize"]), 2)
+        self.assertAlmostEqual(calls["normalize"][1], lower, places=6)
+        self.assertEqual(calls["encode"], 2)
+        self.assertEqual(clip.loudness["peak_passes"], 1)
+        self.assertAlmostEqual(clip.loudness["target_true_peak_dbtp"], lower, places=6)
+        self.assertTrue(clip.loudness["encoded_ok"])
+        self.assertLessEqual(clip.loudness["encoded_tp"], MAX_TRUE_PEAK_DBTP)
+        self.assertTrue(clip.loudness_ok)
+        self.assertEqual(clip.cues, 1)
+
+    def test_a_clip_under_the_limit_gets_no_extra_pass(self):
+        clip, calls = self.run_cut(-1.7, 1.0)
+        self.assertEqual(calls["normalize"], [TARGET_TRUE_PEAK_DBTP])
+        self.assertEqual(calls["encode"], 1)
+        self.assertEqual(clip.loudness["peak_passes"], 0)
+        self.assertEqual(clip.loudness["target_true_peak_dbtp"], TARGET_TRUE_PEAK_DBTP)
+        self.assertEqual(clip.loudness["encoded_tp"], -1.7)
+        self.assertTrue(clip.loudness["encoded_ok"])
+        self.assertTrue(clip.loudness_ok)
 
 
 @unittest.skipUnless(has_libass(), "ffmpeg with libass is not installed")

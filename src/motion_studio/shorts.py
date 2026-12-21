@@ -29,7 +29,10 @@ How it works (docs/spec.md, "Shorts"):
    inside the area the Shorts player leaves free (top 15 % and bottom 25 %
    stay clear). The audio of the window goes through the same two-pass
    ``loudnorm`` as a render (``render.normalize_mix``), so each clip meets the
-   quality gate's loudness targets, and the result is measured again.
+   quality gate's loudness targets. The encoded clip goes through the
+   render's safety net (``render.fit_encoded_peak``): a true peak the AAC
+   encode pushed near or over the limit is normalised again with a lower
+   true-peak target and encoded again. The result is measured again.
 
 Clips go to ``<job>/shorts/<name>-<n>.<lang>.mp4`` with an ``.srt`` each and a
 ``<name>.<lang>.shorts.json`` report, so ``clean --after-upload`` covers them.
@@ -52,7 +55,7 @@ from .encoder import NVENC, check as check_encoder, nvenc_preset, video_args
 from .gate import LUFS_TOLERANCE, measure_loudness
 from .render import (
     MAX_TRUE_PEAK_DBTP, SAMPLE_RATE, TARGET_LUFS, RenderError, RenderOptions, _run, aac_args, count_video_frames,
-    normalize_mix,
+    fit_encoded_peak, normalize_mix,
 )
 from .subtitles import PORTRAIT_CHARS, Activity, Cue, activity, cues_from_lines, parse_srt, to_srt, video_size, wrap
 from .theme import Theme, ass_colour, get_theme
@@ -156,7 +159,7 @@ class Clip:
     path: Path
     window: Window
     cues: int
-    loudness: dict[str, Any] = field(default_factory=dict)  # what normalize_mix did
+    loudness: dict[str, Any] = field(default_factory=dict)  # what normalize_mix and fit_encoded_peak did
     measured: dict[str, float] = field(default_factory=dict)  # the finished clip, as the gate measures it
 
     @property
@@ -578,7 +581,8 @@ def cut(video: Path, w: Window, lines: list[dict[str, Any]], out: Path, theme: T
         _run(cut_audio_cmd(video, w, "cut.wav", opts), cwd=tmp)
         (tmp / "audio.ffconcat").write_text("ffconcat version 1.0\nfile 'cut.wav'\n", encoding="utf-8")
         ropts = RenderOptions(ffmpeg=opts.ffmpeg, ffprobe=opts.ffprobe)
-        loudness = normalize_mix(tmp, "audio.ffconcat", round(w.duration_s * SAMPLE_RATE), "mix.wav", ropts)
+        samples = round(w.duration_s * SAMPLE_RATE)
+        loudness = normalize_mix(tmp, "audio.ffconcat", samples, "mix.wav", ropts)
         cues = cues_from_lines(clip_lines(lines, w), PORTRAIT_CHARS, act=activity(tmp / "mix.wav", opts.ffmpeg))
         cues = [c for c in cues if c.start_s < w.duration_s]
         cues = [Cue(c.start_s, min(c.end_s, w.duration_s), c.text) for c in cues]
@@ -587,7 +591,19 @@ def cut(video: Path, w: Window, lines: list[dict[str, Any]], out: Path, theme: T
         if header:
             (tmp / "header.txt").write_text(wrap(w.chapter or "", HEADER_CHARS), encoding="utf-8")
         partial = tmp / "short.mp4"
-        _run(encode_cmd(video, w, lay, theme, header, partial, opts), cwd=tmp)
+
+        def encode() -> None:
+            _run(encode_cmd(video, w, lay, theme, header, partial, opts), cwd=tmp)
+
+        encode()
+        if loudness["status"] == "normalised":  # measure the encoded clip; correct its true peak if needed (issue 139)
+            fitted = fit_encoded_peak(
+                tmp, partial,
+                lambda tp: normalize_mix(tmp, "audio.ffconcat", samples, "mix.wav", ropts, true_peak_dbtp=tp),
+                encode, ropts,
+            )
+            loudness.update(fitted.pop("renormalised", {}))  # the mix in the clip is the last one normalised
+            loudness.update(fitted)
         got = count_video_frames(partial, opts.ffprobe)
         if got != w.end_frame - w.start_frame:
             raise ShortsError(f"{out.name}: {got} frame(s), expected {w.end_frame - w.start_frame}")
