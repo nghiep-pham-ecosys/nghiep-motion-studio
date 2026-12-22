@@ -1,0 +1,6 @@
+the same pixels
+  mean 1.00000, lowest 1.0000 at frame 0 (0.0 s), frames below 0.999: 0
+a render that rounds the edges of the bar differently
+  mean 0.99990, lowest 0.9999 at frame 13 (0.4 s), frames below 0.999: 0
+the same, and the bar 2 px lower for one second
+  mean 0.99780, lowest 0.9031 at frame 617 (20.6 s), frames below 0.999: 30

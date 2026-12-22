@@ -1,0 +1,18 @@
+a policy for the called method only, TTL 300 s
+  t=  0 s  GET  /orders   Lambda  200
+  t= 10 s  GET  /profile  cached  403
+  t= 20 s  POST /orders   cached  403
+  t=400 s  GET  /profile  Lambda  200
+  the Lambda function ran 2 times
+a policy for the whole API, TTL 300 s
+  t=  0 s  GET  /orders   Lambda  200
+  t= 10 s  GET  /profile  cached  200
+  t= 20 s  POST /orders   cached  200
+  t=400 s  GET  /profile  Lambda  200
+  the Lambda function ran 2 times
+a policy for the called method only, TTL 0 s
+  t=  0 s  GET  /orders   Lambda  200
+  t= 10 s  GET  /profile  Lambda  200
+  t= 20 s  POST /orders   Lambda  200
+  t=400 s  GET  /profile  Lambda  200
+  the Lambda function ran 4 times
