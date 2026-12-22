@@ -1,0 +1,12 @@
+a patch that changed nothing
+  84 of 84 identical, 0 changed, 0 missing, 0 new
+a patch that changed how the feed escapes '
+  83 of 84 identical, 1 changed, 0 missing, 0 new
+  first changed file: rss.xml
+    -<title>Don't trust green</title>
+    +<title>Don&apos;t trust green</title>
+no patch at all, but the build writes the time
+  42 of 84 identical, 42 changed, 0 missing, 0 new
+  first changed file: 404.html
+    -<html><head><title>404.html</title></head></html>
+    +<html><head><meta name="built" content="2026-12-17T09:41:07Z"><title>404.html</title></head></html>

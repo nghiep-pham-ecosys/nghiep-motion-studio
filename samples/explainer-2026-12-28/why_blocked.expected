@@ -1,0 +1,17 @@
+blog, pull request 94
+fast-xml-parser 5.12.1 is installed; the patch moved it to 5.12.1
+  @astrojs/rss                      4.0.19   asks ^5.5.7  -> allows 5.12.1? yes
+css-what 7.0.0 is installed; the fix is in 8.1.0
+  css-select                        6.0.0    asks ^7.0.0  -> allows 8.1.0? NO
+  svgo                              4.1.0    asks ^7.0.0  -> allows 8.1.0? NO
+svgo 4.1.0 is installed; the newest is 4.1.0
+  astro                             7.4.11   asks ^4.1.0  -> allows 4.1.0? yes
+
+video renderer, pull request 92: the override says ^7.8.6 for every semver
+semver 7.8.6 is installed; the override installs 7.8.6
+  @babel/core                       7.29.20  asks ^6.3.1  -> allows 7.8.6? NO
+  @babel/helper-compilation-targets 7.29.17  asks ^6.3.1  -> allows 7.8.6? NO
+  @remotion/cli                     4.0.550  asks 7.5.3   -> allows 7.8.6? NO
+  @remotion/studio                  4.0.550  asks 7.5.3   -> allows 7.8.6? NO
+  @remotion/studio-server           4.0.550  asks 7.5.3   -> allows 7.8.6? NO
+  css-loader                        7.1.4    asks ^7.6.3  -> allows 7.8.6? yes

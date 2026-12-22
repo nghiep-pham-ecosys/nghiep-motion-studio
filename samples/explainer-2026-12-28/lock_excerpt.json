@@ -1,0 +1,76 @@
+{
+  "_note": "Trimmed from two package-lock.json files of lab-to-prod: only the packages that ask for the named packages, with their version and that one range. Values unchanged.",
+  "blog/package-lock.json at ce2a0e0 (lab-to-prod pull request 94)": {
+    "node_modules/@astrojs/rss": {
+      "version": "4.0.19",
+      "asks": {
+        "fast-xml-parser": "^5.5.7"
+      }
+    },
+    "node_modules/astro": {
+      "version": "7.4.11",
+      "asks": {
+        "svgo": "^4.1.0"
+      }
+    },
+    "node_modules/css-select": {
+      "version": "6.0.0",
+      "asks": {
+        "css-what": "^7.0.0"
+      }
+    },
+    "node_modules/css-what": {
+      "version": "7.0.0"
+    },
+    "node_modules/fast-xml-parser": {
+      "version": "5.12.1"
+    },
+    "node_modules/svgo": {
+      "version": "4.1.0",
+      "asks": {
+        "css-what": "^7.0.0"
+      }
+    }
+  },
+  "render/short/package-lock.json at 134e4ef (lab-to-prod pull request 92)": {
+    "node_modules/@babel/core": {
+      "version": "7.29.20",
+      "asks": {
+        "semver": "^6.3.1"
+      }
+    },
+    "node_modules/@babel/helper-compilation-targets": {
+      "version": "7.29.17",
+      "asks": {
+        "semver": "^6.3.1"
+      }
+    },
+    "node_modules/@remotion/cli": {
+      "version": "4.0.550",
+      "asks": {
+        "semver": "7.5.3"
+      }
+    },
+    "node_modules/@remotion/studio": {
+      "version": "4.0.550",
+      "asks": {
+        "semver": "7.5.3"
+      }
+    },
+    "node_modules/@remotion/studio-server": {
+      "version": "4.0.550",
+      "asks": {
+        "semver": "7.5.3"
+      }
+    },
+    "node_modules/css-loader": {
+      "version": "7.1.4",
+      "asks": {
+        "semver": "^7.6.3"
+      }
+    },
+    "node_modules/semver": {
+      "version": "7.8.6"
+    }
+  }
+}

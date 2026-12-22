@@ -1,0 +1,15 @@
+the payload of the valid token, decoded (no key is needed to read it):
+  sub       user-1
+  iss       https://cognito-idp.us-east-1.amazonaws.com/us-east-1_EXAMPLE
+  client_id example-app-client
+  token_use access
+  scope     orders/read
+  iat       1797999400
+  exp       1798003000
+a valid access token                  ACCEPT: sub user-1, scope orders/read
+the same, payload edited to user-2    REJECT: bad signature
+expired (60 min, 10 min ago)          REJECT: expired 600 s ago
+for another app client                REJECT: another app client
+from another user pool                REJECT: another issuer
+an ID token, sent as access           REJECT: token_use is id, not access
+alg none, no signature                REJECT: unexpected alg
