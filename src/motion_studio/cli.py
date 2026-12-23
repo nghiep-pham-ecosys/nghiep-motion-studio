@@ -1,4 +1,4 @@
-"""Command line: ``motion-studio video|lesson|explainer|images-library|validate|render|narrate|subtitles|gate|shorts|thumbnail|stage-upload|...``."""
+"""Command line: ``motion-studio video|lesson|explainer|images-library|validate|render|narrate|subtitles|gate|shorts|thumbnail|stage-upload|upload-day|...``."""
 
 from __future__ import annotations
 
@@ -877,6 +877,18 @@ def _cmd_pending_cleanup(args: argparse.Namespace) -> int:
     return 1 if items and args.check else 0
 
 
+def _cmd_upload_day(args: argparse.Namespace) -> int:
+    from .uploadday import BAD_INPUT, run_day
+
+    try:
+        root = workdir.work_dir()
+    except WorkDirError as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return BAD_INPUT
+    return run_day(args.date, root, mode=args.mode, dry_run=args.dry_run, lang=args.lang,
+                   lab=Path(args.lab_to_prod).expanduser() if args.lab_to_prod else None)
+
+
 def _cmd_disk(_: argparse.Namespace) -> int:
     try:
         report = workdir.disk_report(workdir.work_dir(), workdir.cap_bytes())
@@ -1199,6 +1211,26 @@ def build_parser() -> argparse.ArgumentParser:
                         "staged batches without an upload record (finish-upload them)")
     pc.add_argument("--check", action="store_true", help="exit 1 when anything is waiting")
     pc.set_defaults(func=_cmd_pending_cleanup)
+
+    ud = sub.add_parser("upload-day", help="upload and finish every staged job of one date, one at a time: skip a "
+                        "job whose upload.json names its batch, dispatch through lab-to-prod's helper only when no "
+                        "live run uploaded it, finish-upload each, then pending-cleanup; rerun-safe")
+    ud.add_argument("date", help="YYYY-MM-DD: the jobs whose folder name carries it, e.g. en-2026-12-26-...")
+    mode = ud.add_mutually_exclusive_group()
+    mode.add_argument("--auto", dest="mode", action="store_const", const="auto",
+                      help="(default) ask the youtube-upload runs, read-only, whether each batch is up: finish-upload "
+                           "it when it is, else dispatch it first; stop when gh cannot tell")
+    mode.add_argument("--finish-only", dest="mode", action="store_const", const="finish-only",
+                      help="never dispatch: the scheduled run uploaded the batches")
+    mode.add_argument("--dispatch", dest="mode", action="store_const", const="dispatch",
+                      help="dispatch every job not finished yet, then finish-upload it")
+    ud.set_defaults(mode="auto")
+    ud.add_argument("--lang", default="en", help="the staging record <job>.<lang>.staged.json to take (default: en)")
+    ud.add_argument("--lab-to-prod", metavar="DIR", help="the lab-to-prod checkout the dispatch runs in (default: "
+                    "$MOTION_STUDIO_LAB_TO_PROD, else the sibling of this checkout, else "
+                    "~/projects/nghiep-pham-ecosys/projects/lab-to-prod)")
+    ud.add_argument("--dry-run", action="store_true", help="print the plan; run and ask nothing")
+    ud.set_defaults(func=_cmd_upload_day)
 
     d = sub.add_parser("disk", help="print the work dir size and the free space on the Windows drive of the WSL disk")
     d.set_defaults(func=_cmd_disk)

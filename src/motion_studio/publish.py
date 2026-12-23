@@ -93,6 +93,11 @@ class PublishError(RuntimeError):
     """Staging or finishing was refused; the message says why. Nothing was half-done on the remote side."""
 
 
+class NoUploadYet(PublishError):
+    """``fetch_result`` read the workflow runs and none has a complete result of the batch: it is not uploaded yet.
+    Any other ``PublishError`` of ``fetch_result`` (gh failed, an artifact cannot be read) says nothing either way."""
+
+
 # --- gh -------------------------------------------------------------------------------------------------------------
 
 
@@ -884,7 +889,7 @@ def fetch_result(gh: Gh, repo: str, tag: str, run_id: str | None = None) -> dict
                 return result
             notes.append(f"queue run {rid} left {tag} incomplete")
         state = "; ".join(notes[:4]) if notes else "no finished live run"
-        raise PublishError(f"no successful upload of {tag} yet ({state}); run the workflow with live=true")
+        raise NoUploadYet(f"no successful upload of {tag} yet ({state}); run the workflow with live=true")
 
 
 def _result_of_run(gh: Gh, repo: str, tag: str, run_id: str, tmp: Path) -> dict[str, Any]:

@@ -1132,6 +1132,42 @@ Every `gh` call goes through one wrapper (`$MOTION_STUDIO_GH` names the
 binary), so the tests use a fake gh. `$MOTION_STUDIO_RELEASE_REPO` (or
 `--repo`) changes the repository, `nghiep-pham-ecosys/lab-to-prod` by default.
 
+### One day's set (issue 143)
+
+`motion-studio upload-day DATE` (`just upload-day DATE`) replaces the
+upload script written for each day. Its jobs are the job folders in the work
+dir whose name carries the date as a whole word (`en-2026-12-25-...`) and
+that hold `<job>.<lang>.staged.json` (`--lang`, default `en`), earliest
+publish time first; a job of the date without one is named in a NOTE. For
+each job, one at a time:
+
+- **Skip** when `<job>/upload.json` names the staged tag (`release`), so a
+  rerun never dispatches a finished batch again.
+- **Auto** (default): read the runs as `finish-upload` does (read-only `gh run
+  list`, `gh run download`). A complete result means a live run (the daily
+  queue or an earlier dispatch) uploaded the batch: only `finish-upload`
+  runs. No live run with a complete result (`NoUploadYet`) means it is not
+  up: dispatch first. A dispatch of a half-uploaded batch is safe, since the
+  workflow skips what `result.json` on the draft lists. When gh fails or a
+  result cannot be read, it stops (exit 4) and dispatches nothing.
+  `--finish-only` never dispatches; `--dispatch` always dispatches.
+- **Dispatch**: lab-to-prod's guarded helper, run in the lab-to-prod checkout
+  (`--lab-to-prod`, else `$MOTION_STUDIO_LAB_TO_PROD`, else the sibling of
+  this checkout, else `~/projects/nghiep-pham-ecosys/projects/lab-to-prod`)
+  as `mise exec -- uv run -q --with-requirements tools/requirements.txt
+  python -m publish.youtube_dispatch --tag <tag> --live --go`
+  (`$MOTION_STUDIO_MISE` names mise). It refuses while another upload run is
+  busy and past the daily limit, and watches the run to its end.
+- **Finish**: `motion-studio finish-upload <staged>`; it must leave an upload
+  record that names the tag.
+
+Then `pending-cleanup` runs. Every command runs without `GH_TOKEN` or
+`GITHUB_TOKEN`, so gh uses its stored login. The first failure stops the run:
+exit 1 a dispatch, 2 a finish-upload, 4 cannot tell, 5 bad input (date, no
+staged job, bad staging record, no lab-to-prod), 6 pending-cleanup.
+`--dry-run` prints the plan and runs and asks nothing. It takes no
+heavy-job lock.
+
 ## Quality checks per step
 
 1. Script: `motion-studio validate` passes; every scene has narration in every
