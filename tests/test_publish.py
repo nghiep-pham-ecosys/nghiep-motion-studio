@@ -278,12 +278,32 @@ class PublishTest(unittest.TestCase):
             with self.subTest(name):
                 self.write_gate(doc, older)
                 fake = FakeGh()
-                with self.assertRaisesRegex(PublishError, message):
+                with self.assertRaisesRegex(PublishError, message) as caught:
                     self.stage(fake)
+                self.assertIn(f"run the gate again: motion-studio gate {self.video} --scenes {self.scenes}",
+                              str(caught.exception))
                 self.assertEqual(fake.cmds, [])
         (self.job / "demo.en.gate.json").unlink()
-        with self.assertRaisesRegex(PublishError, "run `motion-studio gate` first"):
+        with self.assertRaisesRegex(PublishError, "no readable gate report") as caught:
             self.stage()
+        self.assertIn(f"run the gate first: motion-studio gate {self.video} --scenes {self.scenes}",
+                      str(caught.exception))
+
+    def test_the_refusal_names_the_duration_window_of_the_topic(self):
+        (self.job / "demo.en.gate.json").unlink(missing_ok=True)
+        with self.assertRaisesRegex(PublishError, "--min-s 1200 --max-s 1800$"):
+            publish.check_gate(self.video, window=(1200.0, 1800.0))
+        with self.assertRaisesRegex(PublishError, "if the topic file sets a gate window"):
+            publish.check_gate(self.video)
+        report = self.job / "demo.video.json"
+        report.write_text(json.dumps({"gate_window": {"min_s": 600.0, "max_s": 1200.0}}), encoding="utf-8")
+        with self.assertRaisesRegex(PublishError, r"scenes\.json$"):
+            publish.check_gate(self.video)
+        report.write_text(json.dumps({"gate_window": {"min_s": 1200.0, "max_s": 1800.0}}), encoding="utf-8")
+        self.write_gate(gate_doc(self.video, limits={**asdict(Limits()), "min_duration_s": 1200.0,
+                                                     "max_duration_s": 1800.0}))
+        with self.assertRaisesRegex(PublishError, "pass it with --topic.*--min-s 1200 --max-s 1800$"):
+            publish.check_gate(self.video)
 
     def test_stage_accepts_changed_gate_limits_only_when_asked(self):
         self.write_gate(gate_doc(self.video, limits={**asdict(Limits()), "min_duration_s": 1.0}))

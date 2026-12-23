@@ -4,7 +4,9 @@ cleanup after an upload (``motion-studio pending-cleanup``).
 A morning report read a video's state from a pull request body written days before; the job folder already said
 more. So the status comes from the files the steps write: the run report ``<job>.video.json``, the gate reports
 ``<job>.<lang>.gate.json``, ``factcheck.md`` (unticked ``- [ ]`` claims, reviewer, re-check stamp), the staging
-records ``*.staged.json``, the upload record ``upload.json`` and the videos still on disk.
+records ``*.staged.json``, the upload record ``upload.json`` and the videos still on disk. A rendered video that is
+not uploaded and has no gate record, or one older than the video, is flagged: a run with ``--from shorts`` skips the
+gate step, and only stage-upload noticed it, days later (issue 134).
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from . import workdir
-from .gate import FACTCHECK_NAME, claims
+from .gate import FACTCHECK_NAME, claims, gate_command, record_state
 
 REPORT_SUFFIX = ".video.json"
 
@@ -40,6 +42,7 @@ class JobStatus:
     folder: Path
     run: dict[str, Any] = field(default_factory=dict)  # ok, failed_step, last_step, finished
     gates: dict[str, dict[str, Any]] = field(default_factory=dict)  # lang -> ok, failed, stale, draft
+    gate_todo: dict[str, tuple[str, str]] = field(default_factory=dict)  # lang -> state, gate command; not uploaded
     factcheck: dict[str, Any] = field(default_factory=dict)  # checked, unchecked, reviewer, rechecked, path
     staged: list[str] = field(default_factory=list)  # staged tags
     uploaded: dict[str, str] = field(default_factory=dict)  # path -> remote id
@@ -65,16 +68,25 @@ class JobStatus:
             return "uploaded"
         if self.staged:
             return "staged"
-        if self.gates and all(g.get("ok") for g in self.gates.values()):
+        if self.gates and not self.gate_todo and all(g.get("ok") for g in self.gates.values()):
             return "gated"
         if self.run and not self.run.get("ok"):
             return f"stopped at {self.run.get('failed_step') or '?'}"
-        if self.run:
+        if self.run or self.gate_todo:
             return "rendered"
         return "built"
 
+    def flags(self) -> str:
+        """What the one-line view adds: videos without a gate record, or with one older than the video."""
+        out = ""
+        for state, text in (("missing", "NO GATE RECORD"), ("stale", "GATE OLDER THAN THE VIDEO")):
+            langs = [lang for lang, (found, _) in sorted(self.gate_todo.items()) if found == state]
+            if langs:
+                out += f", {text} ({', '.join(langs)})"
+        return out
+
     def lines(self) -> list[str]:
-        out = [f"{self.job}: {self.stage()} ({self.folder})"]
+        out = [f"{self.job}: {self.stage()}{self.flags()} ({self.folder})"]
         if self.run:
             state = "ok" if self.run.get("ok") else f"FAILED at {self.run.get('failed_step')}"
             out.append(f"  run: {state}, last step {self.run.get('last_step') or '-'}, finished "
@@ -86,7 +98,9 @@ class JobStatus:
                 verdict = f"DRAFT (failed: {', '.join(g['failed'])})"
             else:
                 verdict = f"FAIL ({', '.join(g['failed'])})"
-            out.append(f"  gate {lang}: {verdict}" + ("; older than the video: run it again" if g.get("stale") else ""))
+            out.append(f"  gate {lang}: {verdict}" + ("; older than the video" if g.get("stale") else ""))
+        for lang, (state, command) in sorted(self.gate_todo.items()):
+            out.append(f"  gate {lang}: {'MISSING; ' if state == 'missing' else ''}run: {command}")
         fc = self.factcheck
         if fc:
             if not fc.get("exists"):
@@ -147,6 +161,13 @@ def job_status(folder: Path) -> JobStatus:
                     st.finished_tags.add(str(entry["release"]))
         st.cleaned = bool(record.get("cleaned"))
     st.videos = workdir.final_videos(folder) if folder.is_dir() else []
+    for name in st.videos:
+        m = re.fullmatch(rf"{re.escape(folder.name)}\.([a-z]{{2}})\.mp4", name)  # not a burned copy, not a Short
+        if not m or name in st.uploaded or workdir._twin(name) in st.uploaded:
+            continue
+        state = record_state(folder / name)
+        if state != "ok":
+            st.gate_todo[m.group(1)] = (state, gate_command(folder / name))
     st.size = sum((folder / v).stat().st_size for v in st.videos if (folder / v).is_file())
     return st
 

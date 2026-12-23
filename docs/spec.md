@@ -380,7 +380,15 @@ prints where a job stands from its own files: the run report (failed or last
 step), each gate report (`PASS`, `FAIL` or `DRAFT` with the failing checks,
 and whether it is older than the video), the fact check (checked and unchecked
 claims, `Reviewed-by`, `Re-checked`), staged tags, the upload record and the
-videos still on disk. Without a job it prints one line per job.
+videos still on disk. Without a job it prints one line per job. A rendered
+`<job>.<lang>.mp4` that is not uploaded is flagged in both views when it has no
+gate record (`NO GATE RECORD (en)`) or one older than the video (`GATE OLDER
+THAN THE VIDEO (en)`, never `gated`); the job view adds the `gate` command to
+run, for a failed record too. The command carries `--min-s` and `--max-s` when
+the topic file sets its own window: the run report keeps it as `gate_window`,
+and without that field a note asks for the two flags. A run that skips the gate
+step (`--from shorts`, or `--until` an earlier step) ends with a `WARN` and the
+same command for each video whose record is missing, failed or stale.
 `motion-studio pending-cleanup` lists the jobs whose upload record names
 their videos while the files are still on disk (`CLEAN`, with the
 `clean --after-upload` command), the jobs where only some videos are uploaded
@@ -1021,7 +1029,8 @@ token. Three steps:
    calls nothing, unless the video is the clean `<job>.<lang>.mp4` in its job
    folder and its `.gate.json` names it, is newer than it, says `ok`, lists
    all five checks as passed and used the default limits
-   (`--allow-gate-limits` is for a test upload only). The publish time needs
+   (`--allow-gate-limits` is for a test upload only). A refusal ends with the
+   exact `gate` command to run. The publish time needs
    a UTC offset and must be in the future. Then it builds the metadata:
    - title: `title` of scenes.json in that language (at most 100 characters,
      no `<` or `>`);

@@ -36,6 +36,7 @@ import hashlib
 import json
 import math
 import re
+import shlex
 import subprocess
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -149,6 +150,50 @@ class GateReport:
 def sidecar(video: Path, suffix: str) -> Path:
     """``out/x.en.mp4`` -> ``out/x.en<suffix>``."""
     return Path(video).with_suffix(suffix)
+
+
+def record_state(video: Path) -> str:
+    """The gate record next to a video: ``missing`` (or unreadable), ``failed``, ``stale`` (older than the video) or
+    ``ok``. stage-upload checks more (:func:`.publish.check_gate`)."""
+    record = sidecar(video, ".gate.json")
+    try:
+        data = json.loads(record.read_text(encoding="utf-8"))
+        older = record.stat().st_mtime < Path(video).stat().st_mtime
+    except (OSError, ValueError):
+        return "missing"
+    if not isinstance(data, dict):
+        return "missing"
+    if data.get("ok") is not True:
+        return "failed"
+    return "stale" if older else "ok"
+
+
+def recorded_window(job: Path) -> tuple[float, float] | None:
+    """The duration window of the job's topic file, as its run report ``<job>.video.json`` keeps it, or None."""
+    job = Path(job).resolve()
+    try:
+        window = json.loads((job / f"{job.name}.video.json").read_text(encoding="utf-8"))["gate_window"]
+        return float(window["min_s"]), float(window["max_s"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def window_args(window: tuple[float, float]) -> list[str]:
+    """The ``gate`` flags of a duration window; none for the default one."""
+    if tuple(window) == (MIN_DURATION_S, MAX_DURATION_S):
+        return []
+    return ["--min-s", f"{window[0]:.10g}", "--max-s", f"{window[1]:.10g}"]
+
+
+def gate_command(video: Path, scenes: Path | None = None, window: tuple[float, float] | None = None) -> str:
+    """The command that writes the gate record of ``video``, to print for a person. ``scenes`` defaults to the job's
+    scenes.json, ``window`` to the one in the run report; when neither says, a note asks for the topic's window."""
+    video = Path(video)
+    window = window or recorded_window(video.parent)
+    argv = ["motion-studio", "gate", str(video), "--scenes", str(scenes or video.parent / "scenes.json")]
+    if window is None:
+        return shlex.join(argv) + " (add --min-s and --max-s if the topic file sets a gate window)"
+    return shlex.join(argv + window_args(window))
 
 
 def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
