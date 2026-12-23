@@ -368,10 +368,10 @@ class LayoutTests(unittest.TestCase):
 
     def test_overlay_has_labels_name_bubble_and_card(self) -> None:
         visual = {"kind": "illustrated", "image": "a.jpg", "talk": "him", "name": "Minh", "part": "3 · Listen",
-                  "label": "AI voice", "badge": "Made with AI", "caption": {"text": "Every **day**.", "sub": "Mỗi ngày."},
+                  "label": "Draft", "badge": "Preview", "caption": {"text": "Every **day**.", "sub": "Mỗi ngày."},
                   "board": {"title": "Word", "lines": [{"style": "big", "text": "widget"}]}}
         svg = V.overlay_svg(visual, LIGHT, 1920, 1080)
-        for text in ("Minh", "3 · Listen", "AI voice", "Made with AI", "Mỗi ngày.", "widget", "<polygon"):
+        for text in ("Minh", "3 · Listen", "Draft", "Preview", "Mỗi ngày.", "widget", "<polygon"):
             self.assertIn(text, svg)
         self.assertNotIn("<image", svg)  # the still is laid under the overlay by ffmpeg, not embedded
 
@@ -386,11 +386,11 @@ class LayoutTests(unittest.TestCase):
         self.assertNotIn("filter", shapes)
         self.assertIsNone(V.shadow_svg({"kind": "illustrated", "image": "a.jpg", "part": "1"}, LIGHT, 1920, 1080))
 
-    def test_ai_chips_are_small_and_faint_but_shown(self) -> None:
+    def test_top_right_chips_are_small_and_faint(self) -> None:
         visual = {"kind": "illustrated", "image": "a.jpg", "talk": "her", "part": "3 · Listen",
-                  "label": "AI voice", "badge": "Made with AI", "caption": {"text": "Hi."}}
+                  "label": "Draft", "badge": "Preview", "caption": {"text": "Hi."}}
         svg = V.overlay_svg(visual, LIGHT, 1920, 1080)
-        for text in ("AI voice", "Made with AI"):
+        for text in ("Draft", "Preview"):
             chip = re.search(r'<g opacity="([0-9.]+)"><rect [^>]*height="(\d+)" rx="(\d+)"[^>]*/><text [^>]*'
                              r'font-size="(\d+)"[^>]*>' + re.escape(text) + "<", svg)
             self.assertIsNotNone(chip, text)
@@ -539,7 +539,8 @@ class LessonLookTests(unittest.TestCase):
             self.assertEqual(v["kind"], "illustrated")
             self.assertEqual(v["talk"], f["visual"]["talk"])
             self.assertEqual(v["name"], L.NAMES[v["talk"]])
-            self.assertEqual((v["label"], v["badge"]), (L.AI_LABEL, L.AI_BADGE))
+            self.assertNotIn("label", v)  # no AI chip (decided 2026-12-23)
+            self.assertNotIn("badge", v)
             self.assertEqual(v["caption"], f["visual"]["caption"])
             self.assertEqual(v.get("pause"), f["visual"].get("pause"))
             self.assertEqual(s["narration"], f["narration"])  # same voice track as the flat look

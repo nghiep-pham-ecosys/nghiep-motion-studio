@@ -10,9 +10,10 @@ PyTorch edition. Each unit takes 2-4 sections of the book and gives:
   mistake and three self-check questions per section;
 - two explainer videos of 10-15 minutes, one in English and one in Vietnamese, built from the same scenes, each with
   2 Shorts (`unit-NN/*.talk.md`, built with `motion-studio explainer`). Every number on screen comes from the run
-  outputs. The narrator is the presenter's own voice, cloned by a local AI model. The upload discloses this through
-  YouTube's altered or synthetic content setting (`synthetic_media: true`); the description has no "made with AI"
-  paragraph (decided 2026-12-11).
+  outputs. The narrator is the presenter's own voice, cloned locally; the description's credit line names the
+  voice model. The video carries no AI label: no chip, no spoken line, no "made with AI" text and YouTube's AI-use
+  setting off (decided 2026-12-23, "No AI label" in [docs/voices.md](../../docs/voices.md)). Units 1 and 2 were
+  uploaded before that, with the line; a new unit's talk has no line or bullet about the cloned voice.
 
 The run outputs, the notes and the plan of all units live in a separate private repository (`d2l-notes`, cloned
 next to this one); this folder keeps the video scripts (`unit-NN/*.talk.md`) and their fact checks.

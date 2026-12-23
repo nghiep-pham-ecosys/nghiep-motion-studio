@@ -65,7 +65,7 @@ from .characters import CharacterError, load_pose_set, pick_poses, pose_set_dir
 from .follow import follow_cards
 from .gate import STRICT_FROM, claims as factcheck_claims, narration_hash, strict
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
-from .lesson import AI_BADGE, AI_LABEL, HER, HIM, NAMES, VOICES, plain, voices_config, write_origin
+from .lesson import HER, HIM, NAMES, VOICES, plain, voices_config, write_origin
 from .narrate import split_lines
 
 GATE_WINDOW = (480.0, 900.0)  # 8-15 minutes
@@ -75,7 +75,6 @@ ROTATION = ("classroom", "cafe", "desk", "classroom", "cafe", "desk", "classroom
 HOST = "host"  # the owner's clone, in a narrated talk
 SPEAKERS = {"lan": HER, "minh": HIM, "host": HOST}
 LANGS = ("en", "vi")
-LABELS = {"en": (AI_LABEL, AI_BADGE), "vi": ("Giọng AI", "Làm bằng AI")}  # the chips of a narrated card
 # The owner's clone, as the repository's voices.json names it (a test keeps the two equal), and the male-male preset
 # as guest and stand-in (never read: a narrated talk has no guest line, and the run refuses a missing clip).
 NARRATOR = {"en": {"engine": "clone-en", "voice": "clone-standard", "ref_env": "MOTION_STUDIO_REF_WAV_EN"},
@@ -92,11 +91,11 @@ LESSON_SECTIONS = ("concept", "worked example", "edge cases", "quiz")
 BLOG_NOTES = "https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/"
 PLAYLISTS = {
     "post": ("lab-to-prod-ai-engineering", "Lab to Prod — AI engineering in practice",
-             "The project work behind each Lab to Prod post, explained by two AI characters: the problem, the code "
-             "that runs, the measured number and its limit."),
+             "The project work behind each Lab to Prod post, explained by Lan and Minh: the problem, the code that "
+             "runs, the measured number and its limit."),
     "lesson": ("study-notes-explained", "Study notes explained — cloud, data structures and agents",
-               "Study lessons explained by two AI characters: the concept, a worked example, the edge cases and a "
-               "short quiz."),
+               "Study lessons explained by Lan and Minh: the concept, a worked example, the edge cases and a short "
+               "quiz."),
 }
 PANELS = ("code", "output", "image", "chart", "points", "flow")
 
@@ -692,7 +691,6 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
     lines_for_stills: list[tuple[str, str, str]] = []
     panels: dict[tuple[str, str], Panel] = {}
     lang = talk.lang
-    label, badge = LABELS[lang] if talk.narrated else (AI_LABEL, AI_BADGE)
     pose_set = None
     if talk.narrated and talk.still.startswith("@"):
         try:
@@ -740,7 +738,7 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                     too_long.append(f"{what}: {plain(sentence)!r}")
                 count += 1
                 sid = f"{key}-{count}"
-                visual: dict[str, Any] = {"talk": line.who, "part": f"{k + 1} · {section.heading}", "label": label,
+                visual: dict[str, Any] = {"talk": line.who, "part": f"{k + 1} · {section.heading}",
                                           "caption": {"text": " ".join(sentence.split())}}
                 if panel is not None:
                     visual["panel"] = panel.spec
@@ -782,9 +780,8 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
             flat = scene["visual"]
             visual = {"kind": "card", "image": f"media/{picture.name}", "focus": [0.5, 0.5], "talk": HIM,
                       "name": talk.host}
-            for k2 in ("part", "label", "caption", "panel"):
+            for k2 in ("part", "caption", "panel"):
                 visual[k2] = flat[k2]
-            visual["badge"] = badge
             scene["visual"] = visual
         follow_cards(scenes, lang)
         doc = {"version": 1, "title": {lang: video_title(source, talk)}, "languages": [lang],
@@ -807,7 +804,6 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
         for k2 in ("part", "label", "caption", "board", "pause", "panel"):
             if k2 in flat:
                 visual[k2] = flat[k2]
-        visual["badge"] = AI_BADGE
         scene["visual"] = visual
     follow_cards(scenes, lang)
     voice = lambda who: {"en": {"engine": "kokoro", "voice": VOICES[who]}}  # noqa: E731
@@ -1096,8 +1092,7 @@ def draft_talk(source: Source) -> str:
     """A starting talk: the sections, the source's own sentences and its code and output cards; every place a person
     must write is a ``TODO`` line, which the builder refuses until it is written."""
     out = [f"Title: {video_title(source, Talk('', '', []))}", "", "## Intro {classroom}",
-           "Lan: Hello, and welcome. I'm Lan.", "Minh: And I'm Minh.",
-           "Lan: Both of our voices are AI voices, and the pictures are made with AI.", ""]
+           "Lan: Hello, and welcome. I'm Lan.", "Minh: And I'm Minh.", ""]
     if source.kind == "post":
         _, body = front_matter(source.texts["post.md"])
         note = body.split("## linkedin", 1)[1].split("\n## ", 1)[0] if "## linkedin" in body else body
@@ -1133,8 +1128,7 @@ def draft_talk(source: Source) -> str:
 
 
 def description_intro(source: Source, lang: str = "en", narrated: bool = False) -> str:
-    """The top text of a description. It has no AI paragraph: the disclosure is YouTube's altered or synthetic
-    content setting (``synthetic_media: true`` in every manifest item, decided 2026-12-11)."""
+    """The top text of a description. It has no AI text (decided 2026-12-11 and 2026-12-23; ``docs/voices.md``)."""
     lines = []
     if source.kind == "notes":
         meta = source.meta

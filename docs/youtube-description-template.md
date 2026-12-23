@@ -3,12 +3,12 @@
 The channel template for video descriptions and Short titles, approved on 2026-12-11 (issue #95). `stage-upload`
 builds every description from it (`publish.build`, `ytcopy`), and anyone writing copy by hand follows it too.
 Every template is plain text, at most 5,000 bytes, with no `<` or `>` (YouTube rejects them; `publish.check_text`
-checks both). No "Made with AI" paragraph: the disclosure is YouTube's altered or synthetic content setting.
-The motion-studio uploads send it (`synthetic_media: true` in the manifest becomes `containsSyntheticMedia`
-in lab-to-prod `publish/youtube_release.py`). The post Shorts do not: lab-to-prod `publish/youtube.py` sends
-`containsSyntheticMedia: False`. That fits today: a post Short is a code-drawn card video (Remotion) with burned-in
-captions and no voice (`render/short/render.mjs`). If a post Short ever gets an AI voice or AI images, that flag must
-change in the same pull request that drops its AI note.
+checks both). No AI label (decided 2026-12-23; the rule and its source: "No AI label" in `docs/voices.md`): no
+"Made with AI" paragraph or other AI wording, and YouTube's "AI use" (altered or synthetic content) setting off.
+The motion-studio uploads send `synthetic_media: false` in the manifest, which lab-to-prod
+`publish/youtube_release.py` turns into `containsSyntheticMedia`; the post Shorts (lab-to-prod `publish/youtube.py`)
+send `containsSyntheticMedia: False` too. YouTube asks for the setting only for realistic content, and for
+AI-generated music: a video that ever carries AI-generated music sets it for that video.
 
 `{field}` marks a value. The table under each template says where the builder finds it.
 
@@ -100,7 +100,7 @@ Leave out "Sources" when there are none.
 | playlist | the title of the playlist block in the manifest | `choose_playlist()`: `--playlist`, else the topic preset, else `playlists.by_language` |
 
 Never put in a description: personal data, employer or client names, names of paid classes, claude.ai links, links
-to private repos, or the words "Made with AI".
+to private repos, or any AI label ("Made with AI", "AI voice", "AI characters").
 
 ## 1. English lesson ("English for engineers")
 

@@ -6,6 +6,7 @@ Synthetic sources only (Example Co handbooks and made-up numbers), plus the comm
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -265,10 +266,11 @@ class BuilderTests(Fixture):
         self.assertEqual(quiz["board"]["title"], "Question")
         self.assertEqual(quiz["pause"], {"scale": 0.0, "add_s": 6.0, "cue": "Answer aloud"})
 
-    def test_ai_chips_on_every_scene_and_preset_voices_only(self) -> None:
+    def test_no_ai_chips_and_preset_voices_only(self) -> None:
         for scene in self.doc["scenes"]:
             v = scene["visual"]
-            self.assertEqual((v["label"], v["badge"]), ("AI voice", "Made with AI"))
+            self.assertNotIn("label", v)  # no AI chip (decided 2026-12-23)
+            self.assertNotIn("badge", v)
             self.assertEqual(v["talk"], scene["speaker"])
             self.assertEqual(v["name"], {"her": "Lan", "him": "Minh"}[v["talk"]])
         voices = {k: v["en"] for k, v in self.doc["speakers"].items()}
@@ -341,6 +343,8 @@ class WriteSourceTests(Fixture):
         voices = json.loads((out / "voices.json").read_text(encoding="utf-8"))
         self.assertEqual(voices["playlists"]["presets"]["lab-to-prod-ai-engineering"]["title"],
                          "Lab to Prod — AI engineering in practice")
+        for _, _, about in E.PLAYLISTS.values():  # the topic may say AI; the description has no AI label
+            self.assertNotIn("AI", about)
         self.assertTrue((out / "script.md").read_text(encoding="utf-8").startswith("# Example Co search, explained"))
         self.assertFalse(written.factcheck_ready)
         loaded = load_topic(written.topic)
@@ -367,6 +371,7 @@ class WriteSourceTests(Fixture):
         self.assertIn("[code toy.py 4-5 | add_title()]", draft)
         self.assertIn("[output toy.expected 1-3]", draft)
         self.assertIn("Lan: 12 of 40.", draft)
+        self.assertNotIn("AI", draft)  # no spoken AI line in a new talk (decided 2026-12-23)
         with self.assertRaisesRegex(E.ExplainerError, "TODO"):
             E.parse_talk(draft)
         path = self.base / "queues.md"
@@ -531,7 +536,8 @@ class NarratedTests(unittest.TestCase):
             self.assertEqual(list(scene["narration"]), ["vi"])
             v = scene["visual"]
             self.assertEqual((v["kind"], v["image"], v["name"]), ("card", "media/host.png", "Example Host"))
-            self.assertEqual((v["label"], v["badge"]), ("Giọng AI", "Làm bằng AI"))
+            self.assertNotIn("label", v)  # no AI chip (decided 2026-12-23)
+            self.assertNotIn("badge", v)
         self.assertEqual(doc["scenes"][0]["chapter"], {"vi": "The tensor"})
         self.assertTrue((self.base / "out" / "media" / "host.png").is_file())
         from_dict(doc, self.base / "out")
@@ -579,7 +585,7 @@ class NarratedTests(unittest.TestCase):
         self.assertEqual(E.description_intro(src, "vi", narrated=True), text)  # the notes' own fields, any language
 
     def test_descriptions_have_no_ai_paragraph(self) -> None:
-        # decided 2026-12-11: the disclosure is YouTube's synthetic content setting (synthetic_media), not text
+        # no AI text (decided 2026-12-11 and 2026-12-23)
         from motion_studio.publish import describe
 
         src = E.load_source(self.unit / "notes.md")
@@ -607,6 +613,25 @@ class NarratedTests(unittest.TestCase):
         with self.assertRaisesRegex(E.ExplainerError, "names its Job"):
             E.write_source(notes, self.talk(NARRATED.format(lang="en").replace("Job: en-example-u01\n", "")),
                            self.base / "out")
+
+
+class NoAiLabelTests(unittest.TestCase):
+    """Decided 2026-12-23: no AI label in a video. Scripts of videos not yet rendered say none (older dated scripts are
+    history: their videos are rendered or uploaded, so they keep the line they were made with)."""
+
+    LABEL = r"\b(AI voices?|made with AI|cloned by (a local )?AI|nhân bản bằng (một mô hình )?AI|Giọng AI|Làm bằng AI)\b"
+    FROM = "2026-12-26"  # the first video set rendered after the decision
+
+    def test_scripts_from_the_decision_on_carry_no_ai_label(self) -> None:
+        checked = 0
+        for path in sorted((ROOT / "samples").glob("*-20??-??-??/*.md")):
+            day = path.parent.name[-10:]
+            if day < self.FROM or not path.name.endswith((".talk.md", ".lesson.md")):
+                continue
+            checked += 1
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                self.assertNotRegex(line, re.compile(self.LABEL, re.I), f"{path.relative_to(ROOT)}:{n}")
+        self.assertGreaterEqual(checked, 3)  # the 2026-12-28 set at least
 
 
 class PilotTests(unittest.TestCase):
@@ -687,10 +712,10 @@ class CardLayoutTests(unittest.TestCase):
 
     def test_frame_shows_the_chips_name_source_and_caption(self) -> None:
         v = {"kind": "card", "image": "x.jpg", "talk": "him", "name": "Minh", "part": "2 · Code",
-             "label": "AI voice", "badge": "Made with AI", "caption": {"text": "Two **lines**."},
+             "label": "Draft", "badge": "Preview", "caption": {"text": "Two **lines**."},
              "panel": {"type": "points", "title": "Facts", "items": ["one"], "source": "toy.py, lines 4-5"}}
         svg = C.frame_svg(v, LIGHT, 1920, 1080)
-        for text in ("AI voice", "Made with AI", "Minh", "2 · Code", "toy.py, lines 4-5", "Facts", "lines"):
+        for text in ("Draft", "Preview", "Minh", "2 · Code", "toy.py, lines 4-5", "Facts", "lines"):
             self.assertIn(text, svg)
 
     def test_frame_has_no_blur_filter_and_the_shadow_layer_has_only_the_shadows(self) -> None:

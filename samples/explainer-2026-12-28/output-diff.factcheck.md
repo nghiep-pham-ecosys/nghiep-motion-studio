@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-28
-Narration: f57d5649f905
+Narration: f46d57320944
 
 Draft of 2026-12-22. No claim is ticked until a person has checked it and written a name after `Reviewed-by:`.
 

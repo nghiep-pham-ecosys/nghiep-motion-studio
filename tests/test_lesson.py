@@ -197,7 +197,8 @@ class OpeningTests(unittest.TestCase):
         self.assertEqual([s["visual"]["talk"] for s in doc["scenes"][:2]], ["him", "her"])
         self.assertEqual(doc["scenes"][0]["chapter"]["en"], "Intro")
         self.assertFalse(any("welcome" in line for line in lines))
-        self.assertIn("Both of our voices are AI voices.", lines[-4:])
+        self.assertFalse(any(" AI" in line for line in lines))  # no spoken AI line (decided 2026-12-23)
+        self.assertEqual(lines[-2:], ["That's all for today. See you in the next lesson.", "Bye, and keep practising."])
         self.assertIn("Now a call with a customer.", lines)
         self.assertFalse(any("job interview" in line for line in lines))
 
@@ -279,7 +280,8 @@ class BuilderTests(unittest.TestCase):
         for scene in self.doc["scenes"]:
             self.assertIn(scene["speaker"], speakers)
             self.assertEqual(scene["visual"]["talk"], scene["speaker"].split("-")[0])
-            self.assertEqual(scene["visual"]["label"], "AI voice")
+            self.assertNotIn("label", scene["visual"])  # no AI chip (decided 2026-12-23)
+            self.assertNotIn("badge", scene["visual"])
         voices = {v["en"]["voice"] for v in speakers.values()}
         self.assertEqual(voices, {"af_heart", "am_michael", "af_heart@0.8", "am_michael@0.8"})
         self.assertTrue(all(v["en"]["engine"] == "kokoro" for v in speakers.values()))
@@ -378,7 +380,8 @@ class SourceAndOutputTests(unittest.TestCase):
             cast = resolve_cast(voices, topic.cast["en"], "en", {}, allow_stand_in=False)  # no clip needed
             self.assertFalse(cast.stand_in)
             self.assertEqual((cast.narrator["voice"], cast.guest["voice"]), ("af_heart", "am_michael"))
-            self.assertIn("AI voices", cast.note())
+            self.assertTrue(cast.note().startswith("voices: narrator kokoro af_heart"), cast.note())
+            self.assertNotIn("AI", cast.note())
             self.assertNotIn("clone (", cast.note())
             self.assertFalse(src.factcheck_ready)
             text = (src.folder / "factcheck.md").read_text(encoding="utf-8")
@@ -409,13 +412,13 @@ class SourceAndOutputTests(unittest.TestCase):
         self.assertEqual(L.chapter_marks(doc, timeline), want)
         text = L.description(lesson, doc, timeline)
         self.assertIn("Chapters\n0:00 Intro\n", text)
-        for label in ("AI voice", "Made with AI"):  # no AI paragraph (2026-12-11): synthetic_media carries it
+        for label in ("AI voice", "Made with AI"):  # no AI text (decided 2026-12-11 and 2026-12-23)
             self.assertNotIn(label, text)
         for t, name in want:
             self.assertIn(f"{t // 60}:{t % 60:02d} {name}" if t < 3600 else name, text)
 
     def test_ffmetadata_has_one_chapter_per_part(self) -> None:
-        meta = L.ffmetadata("T", [(0, "Intro"), (40, "Words")], 100.0, "AI voice")
+        meta = L.ffmetadata("T", [(0, "Intro"), (40, "Words")], 100.0, "Voices: Kokoro af_heart and am_michael")
         self.assertEqual(meta.count("[CHAPTER]"), 2)
         self.assertIn("START=40000\nEND=100000\ntitle=Words", meta)
 
@@ -485,8 +488,11 @@ class PilotLessonTests(unittest.TestCase):
         self.assertEqual(len(lesson.words), 12)
         doc = L.build_scenes(lesson)
         self.assertEqual(sum(1 for s in doc["scenes"] if "chapter" in s), 10)
+        self.assertEqual(doc["scenes"][5]["narration"]["en"], "Let's start.")  # no AI voice line (2026-12-23)
         reviewed = path.with_name("ai-eng-p3.factcheck.md")
-        if reviewed.is_file():  # the reviewed fact check names the narration this builder makes
+        if reviewed.is_file():  # the reviewed fact check names the narration this builder made on 2026-11-26:
+            # the same lines, with the intro's AI voice sentence that 2026-12-23 dropped (the sample is history)
+            doc["scenes"][5]["narration"]["en"] = "Both of our voices are AI voices. Let's start."
             self.assertIn(f"Narration: {narration_hash(doc)[:12]}", reviewed.read_text(encoding="utf-8"))
 
 

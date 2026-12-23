@@ -365,14 +365,14 @@ def _layout(items: list[tuple[str, str]], width: float, height: float, theme: Th
 
 
 CHIP = (30, 52)  # font size and height of a label chip (part label, speaker's name)
-AI_CHIP = (20, 36)  # the AI disclosure chips ("AI voice", "Made with AI"): smaller, top right
-AI_CHIP_OPACITY = 0.55  # and fainter, but always shown
+SMALL_CHIP = (20, 36)  # the optional chips at the top right (``label``, ``badge``): smaller
+SMALL_CHIP_OPACITY = 0.55  # and fainter; the builders set none (no AI label, decided 2026-12-23)
 
 
 def chip_svg(x: float, y: float, text: str, theme: Theme, fill: str, colour: str, right: bool = False,
              small: bool = False, fill_opacity: float = 1.0) -> tuple[str, float]:
-    """A rounded label (SVG) and its width; ``small`` is the faint AI disclosure chip."""
-    size, height = AI_CHIP if small else CHIP
+    """A rounded label (SVG) and its width; ``small`` is the faint top-right chip."""
+    size, height = SMALL_CHIP if small else CHIP
     pad = 22 * size / CHIP[0]
     w = _width(((text, True),), size) + 2 * pad
     if right:
@@ -382,7 +382,7 @@ def chip_svg(x: float, y: float, text: str, theme: Theme, fill: str, colour: str
            f'<text x="{x + pad:.1f}" y="{y + height / 2 + size * 0.37:.1f}" font-family="{theme.font}" '
            f'font-size="{size}" font-weight="bold" fill="{colour}">{escape(text)}</text>')
     if small:
-        svg = f'<g opacity="{AI_CHIP_OPACITY}">{svg}</g>'
+        svg = f'<g opacity="{SMALL_CHIP_OPACITY}">{svg}</g>'
     return svg, w
 
 
@@ -401,7 +401,7 @@ def _inner_svg(text: str) -> str:
 
 
 def scene_svg(visual: dict[str, Any], scenery: str, theme: Theme, width: int, height: int) -> str:
-    """Background, part label, AI voice label, board and caption of one scene, as one SVG."""
+    """Background, part label, optional top-right label, board and caption of one scene, as one SVG."""
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
              f'viewBox="0 0 {BASE_W} {BASE_H}"><g>{_inner_svg(scenery)}</g>']
     if visual.get("part"):
@@ -504,7 +504,7 @@ def _concat(entries: list[tuple[Path, int]], fps: int) -> str:
 
 class DialogueAdapter(Adapter):
     kind = KIND
-    version = "2"  # 2: a smaller, fainter AI voice chip
+    version = "2"  # 2: a smaller, fainter top-right chip
     paced = False  # the clip has its own length: narration + tail + pause
     reads_run = True  # the build sees the target length and the language (through the audio)
 

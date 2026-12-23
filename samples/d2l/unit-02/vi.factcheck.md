@@ -2,7 +2,7 @@
 
 Reviewed-by: Pham Quoc Nghiep (approved in chat 2026-12-11; claims checked against sources by Claude Code)
 Date: 2026-12-03
-Narration: 3184b241b88c
+Narration: 5ea6a302a46b
 
 Source: the study notes notes.vi.md and the code and run outputs next to them.
 Check each claim against its source, then tick it. The builder found every number below in the file and
@@ -47,9 +47,9 @@ counts.
 - [x] "Python 3.9.25, torch 2.0.0+cu118, d2l 1.0.3" (m-u panel) - source: 3.9 at notes.vi.md:23, 2.0 at notes.vi.md:23, 1.0 at notes.vi.md:23
 - [x] "8 + 13 + 6 + 4 ô code, khoảng 19 s" (m-u panel) - source: 8 at notes.vi.md:24, 13 at notes.vi.md:24, 6 at notes.vi.md:24, 4 at notes.vi.md:9, 19 at notes.vi.md:25
 - [x] "2 hình vẽ" (m-u panel) - source: 2 at notes.vi.md:3
-- [x] "Python 3.9, torch 2.0.0 cho CUDA 11.8, và d2l 1.0.3." (m-u-9) - source: 3.9 at notes.vi.md:23, 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23, 1.0 at notes.vi.md:23
-- [x] "Bốn mục lần lượt có 8, 13, 6 và 4 ô code." (m-u-10) - source: 8 at notes.vi.md:24, 13 at notes.vi.md:24, 6 at notes.vi.md:24, 4 at notes.vi.md:9
-- [x] "Chúng chạy trong khoảng 19 giây, và có hai ô vẽ hình." (m-u-11) - source: 19 at notes.vi.md:25
+- [x] "Python 3.9, torch 2.0.0 cho CUDA 11.8, và d2l 1.0.3." (m-u-8) - source: 3.9 at notes.vi.md:23, 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23, 1.0 at notes.vi.md:23
+- [x] "Bốn mục lần lượt có 8, 13, 6 và 4 ô code." (m-u-9) - source: 8 at notes.vi.md:24, 13 at notes.vi.md:24, 6 at notes.vi.md:24, 4 at notes.vi.md:9
+- [x] "Chúng chạy trong khoảng 19 giây, và có hai ô vẽ hình." (m-u-10) - source: 19 at notes.vi.md:25
 - [x] "Bắt đầu với mục 2.4, giải tích." (2-4-o-h-m-1) - source: 2.4 at notes.vi.md:6
 - [x] "Sau đó cho h tiến dần về 0." (2-4-o-h-m-6) - source: 0 at notes.vi.md:73
 - [x] "f(x) = 3x² - 4x, và độ dốc tại x = 1" (2-4-o-h-m panel) - source: 1 at notes.vi.md:23

@@ -13,10 +13,9 @@ Host: Xin chào, đây là bài 2 trong loạt ghi chú học sách Dive into De
 Host: Sách của Zhang, Lipton, Li và Smola, đọc miễn phí tại d2l.ai.
 Host: Video này đi qua bốn mục của chương 2.
 Host: Giải tích, tính vi phân tự động, xác suất, và cách tra tài liệu.
-[points Cách làm của loạt bài | Tự chạy code PyTorch của sách | Mọi con số trên màn hình lấy từ lần chạy đó | Giọng đọc là giọng tôi, nhân bản bằng AI]
+[points Cách làm của loạt bài | Tự chạy code PyTorch của sách | Mọi con số trên màn hình lấy từ lần chạy đó]
 Host: Giống bài 1, tôi tự chạy code PyTorch của sách.
 Host: Mọi con số bạn thấy trên màn hình đều lấy từ lần chạy đó.
-Host: Và giọng bạn đang nghe là giọng tôi, nhân bản bằng AI chạy trên máy.
 [points Lần chạy | Python 3.9.25, torch 2.0.0+cu118, d2l 1.0.3 | 8 + 13 + 6 + 4 ô code, khoảng 19 s | 2 hình vẽ]
 Host: Môi trường vẫn như bài trước.
 Host: Python 3.9, torch 2.0.0 cho CUDA 11.8, và d2l 1.0.3.

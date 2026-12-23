@@ -188,4 +188,3 @@ Host: One question for you. The cache TTL is 300 seconds.
 Host: The policy allows only GET orders. What does GET profile get, 10 seconds later?
 Host: A 403. The cached policy answers, and the function never runs.
 Host: The demo code and the fact check are linked in the description.
-Host: The voice you heard is my own voice, cloned by a local AI model.

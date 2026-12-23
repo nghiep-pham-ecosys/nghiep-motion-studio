@@ -312,7 +312,7 @@
         },
         "talk": {"description": "Who speaks this scene's narration.", "enum": ["her", "him"]},
         "part": {"description": "Label at the top left, e.g. 2 · Words.", "type": "string", "maxLength": 60},
-        "label": {"description": "Label at the top right, e.g. AI voice.", "type": "string", "maxLength": 40},
+        "label": {"description": "Optional label at the top right (the builders set none).", "type": "string", "maxLength": 40},
         "caption": {
           "description": "The current sentence in the caption box; **x** marks a word in the accent colour; sub is a second line (e.g. the Vietnamese meaning).",
           "type": "object",
@@ -374,8 +374,8 @@
         "aim": {"description": "Where a pan ends (the listener's face), as a share of the width and height.", "$ref": "#/$defs/visual_illustrated/properties/focus"},
         "name": {"description": "The speaker's name on the bubble.", "type": "string", "maxLength": 30},
         "part": {"description": "Label at the top left, e.g. 2 · Words.", "type": "string", "maxLength": 60},
-        "label": {"description": "Label at the top right, e.g. AI voice.", "type": "string", "maxLength": 40},
-        "badge": {"description": "Second label at the top right, e.g. Made with AI.", "type": "string", "maxLength": 40},
+        "label": {"description": "Optional label at the top right (the builders set none).", "type": "string", "maxLength": 40},
+        "badge": {"description": "Optional second label at the top right (the builders set none).", "type": "string", "maxLength": 40},
         "caption": {"$ref": "#/$defs/visual_dialogue/properties/caption"},
         "board": {"$ref": "#/$defs/visual_dialogue/properties/board"},
         "pause": {"$ref": "#/$defs/visual_dialogue/properties/pause"},
@@ -383,7 +383,7 @@
       }
     },
     "visual_card": {
-      "description": "A full-frame panel (code, program output, a bar chart, points, a flow of boxes or a picture) with the speaker's still as a square inset cropped around focus, the speaker's name, the panel's source note, the caption across the bottom and the part and AI labels. Code and output lines are part of the visual. The panel may follow the spoken line (active, shown, a per-scene highlight) and move (camera); the still is a little closer on loud syllables when the scene has narration. The clip lasts narration + 0.5 s, so the scene is stretched to it.",
+      "description": "A full-frame panel (code, program output, a bar chart, points, a flow of boxes or a picture) with the speaker's still as a square inset cropped around focus, the speaker's name, the panel's source note, the caption across the bottom, the part label and optional top-right labels. Code and output lines are part of the visual. The panel may follow the spoken line (active, shown, a per-scene highlight) and move (camera); the still is a little closer on loud syllables when the scene has narration. The clip lasts narration + 0.5 s, so the scene is stretched to it.",
       "type": "object",
       "required": ["kind", "image", "talk", "panel"],
       "additionalProperties": false,

@@ -2,7 +2,7 @@
 
 Reviewed-by:
 Date: 2026-12-28
-Narration: c9d68e402126
+Narration: 628a9b94e0b5
 
 Draft of 2026-12-22. No claim is ticked until a person has checked it and written a name after `Reviewed-by:`.
 The facts are copied from the project video of the same day (explainer-2026-12-28). Pull request 94, issue 93 and the
