@@ -443,7 +443,7 @@ voice step stops it before the render). Inside the window it prints the estimate
 Three optional fields: `Title: ...` in the header is the video title as
 written (without it: "English for engineers: <topic>"); `Open:` in the header,
 with `- Lan: line` and `- Minh: line` under it, plays those lines first, then
-a short intro without a welcome, and the AI voice line moves to the end;
+a short intro without a welcome;
 `**Scene:** line` in (c) replaces "Now a job interview. I ask, and Minh
 answers." when the question is not a job interview.
 
@@ -459,8 +459,9 @@ she is the examiner, he the candidate; IELTS Writing: he reads the essay with
 the paragraph on the board, she explains the band 7 notes. Backgrounds per
 part: classroom, desk, interview room, exam room. Slow lines use the same
 voice at speed 0.8 (`am_michael@0.8`: Kokoro takes a speed after `@`). Both
-voices are preset AI voices, never the clone; every scene shows "AI voice"
-and the description says so.
+voices are preset Kokoro voices, never the clone. No scene, line or
+description says the voices are AI voices (decided 2026-12-23, see "No AI
+label").
 
 **Pauses.** A repeat pause lasts `scale` x the line's length + `add_s`: `/`
 1.0 x + 0.5 s, `//` 1.2 x + 1.2 s, a word 1.0 x + 1.2 s, a slow example
@@ -591,8 +592,8 @@ ease-out, 3 % + 1.2 % per second of the clip, at most 12 %, towards `focus`,
 the speaker's face), `pull-out` (the same backwards), `pan` (16 % closer, from
 the speaker to `aim`, the listener's face, on a two-shot) or `punch-in`
 (holds for 35 % of the clip, then 10 % closer in 0.35 s); one transparent SVG per scene on top: the
-part label, small faint "AI voice" and "Made with AI" chips (20 px, 55 % opacity,
-top right; the AI disclosure is never left out), a large speech bubble at the
+part label, optional small faint `label` and `badge` chips (20 px, 55 % opacity,
+top right; the builders set none since 2026-12-23), a large speech bubble at the
 bottom on the speaker's side (52 px sentence, 38 px Vietnamese line, shrinks
 to fit, the speaker's name on its edge, a tail pointing up at the speaker),
 and the board as a card in the bottom corner beside the bubble, on the other
@@ -684,9 +685,9 @@ and specialty videos; `src/motion_studio/explainer.py`.
 - **Look.** The illustrated look of the lessons (Lan and Minh, the chibi D and anime A library) for plain lines; a
   new `card` visual for code, program output, a bar chart, points, a flow of boxes or the post's image: the panel
   fills the left of the frame, the speaker's still is a square inset cropped at the face, the source of the panel
-  (file and lines) sits under the speaker's name, the caption runs along the bottom, and the "AI voice" and "Made
-  with AI" chips stay at the top right. Code is coloured by a small highlighter on the theme's code colours (no
-  Manim run per card); long lines wrap at a space; the font shrinks from 30 to 22 px before a line wraps.
+  (file and lines) sits under the speaker's name, the caption runs along the bottom, and the top right stays free
+  (no AI chip, decided 2026-12-23). Code is coloured by a small highlighter on the theme's code colours (no Manim
+  run per card); long lines wrap at a space; the font shrinks from 30 to 22 px before a line wraps.
 - **Cards follow the spoken line (issue 73).** A panel stays up for every sentence until the next directive, so the
   builder gives each of those scenes its own state, by rule (`follow.py`, no model): on `points` the item that shares
   the sentence's rarest content words is `active` (highlighted; later items dimmed; a sentence with no match keeps the
@@ -731,7 +732,7 @@ and specialty videos; `src/motion_studio/explainer.py`.
   `host` preset casts the owner's clone (`clone-en` `clone-standard` for English, `clone` for Vietnamese, as in
   `voices.json`); without the reference clip the run stops (there is no guest line to fall back on). The inset shows
   `STILL` with `NAME`. With `@ID` instead of a file, the inset shows the pose of the character's set that fits
-  each line (see "Character hosts"). The chips are "AI voice" / "Made with AI" or "Giọng AI" / "Làm bằng AI". The
+  each line (see "Character hosts"). No chip and no spoken line says the voice is AI (decided 2026-12-23). The
   notes' credit, licence and link become the description's credit line; a preview is written as
   `<job>.<lang>.description.txt`. Example: the d2l series, `samples/d2l/`.
 
@@ -1034,15 +1035,15 @@ token. Three steps:
      nothing, unless `--allow-thin-description` (the title then stands in for
      the hook); missing bullets fall back to the chapter names with a NOTE.
      `--description-file` text replaces the built description (the chapters
-     follow it). There is no "made with AI" paragraph (decided 2026-12-11): the
-     disclosure is `synthetic_media: true` below. Chapters start where the scene's
-     `chapter` changes (as for Shorts), in whole seconds from the render's
+     follow it). There is no "made with AI" paragraph (decided 2026-12-11) and
+     no other AI label (decided 2026-12-23, see "No AI label"). Chapters start
+     where the scene's `chapter` changes (as for Shorts), in whole seconds from the render's
      `.timeline.json`; the first starts at 0:00 (the video title when the
      first scene has no chapter). YouTube shows chapters only when there are
      at least 3 and each is at least 10 s long, so anything else is refused;
    - tags (at most 500 characters), language (`defaultLanguage` and
-     `defaultAudioLanguage`), `publish_at`, and `synthetic_media: true`
-     (YouTube's altered or synthetic content flag; the voice is TTS).
+     `defaultAudioLanguage`), `publish_at`, and `synthetic_media: false`
+     (YouTube's "AI use" setting off, decided 2026-12-23; see "No AI label").
    With `--shorts`, each clip of the video's Shorts report (all clips found
    and inside the loudness targets, newer than the video) is an item too:
    title `<short_title> #Shorts` (the `short_title` of the scene the clip
@@ -1265,8 +1266,29 @@ any long video is made.
 - The cloned voice is made from a local reference clip of the author's own
   voice; the clip stays outside the repo. The final VI voice is chosen by ear
   on the comparison page.
-- Every video discloses the AI-generated narration. Since 2026-12-11 this is YouTube's altered or synthetic
-  content setting (`synthetic_media: true` on every upload item), not a paragraph in the description.
+- No AI label (decided 2026-12-23, replaces the disclosure rule of 2026-12-11). See "No AI label" below.
+
+## No AI label (Nghiep, 2026-12-23)
+
+Issue 145. New renders and uploads carry no AI label anywhere:
+
+- no chip or badge on screen ("AI voice", "Made with AI", "Giọng AI", "Làm bằng AI"): the lesson and explainer
+  builders set no `label` or `badge`; the renderers keep them as optional generic chips;
+- no spoken line about AI voices or a voice "cloned by AI" (lesson intro and recap, the `draft_talk` template, the
+  talk files from 2026-12-26 on; a test scans them);
+- no AI wording in descriptions, playlist descriptions (`PLAYLISTS` in `explainer.py`, `voices.json`) or the
+  mp4 and m4a comment tags;
+- YouTube's "AI use" (altered or synthetic content) setting off: `synthetic_media: false` on every upload item
+  (`publish.SYNTHETIC_MEDIA`).
+
+Why the setting may be off: YouTube Help, "Disclosing use of GenAI content" (answer 14328491, read 2026-12-23),
+lists "Cloning one's own voice to create voice overs or dubs" and non-realistic animated content ("Using an
+AI-generated or altered animation of a missile in a fully animated video") under "Examples of content creators
+don't have to disclose". The lessons and explainers are cartoon characters with preset voices or the owner's own
+cloned voice. The same page puts "AI generated music" on the must-disclose list: no pipeline here makes music
+(checked 2026-12-23), so a video that ever carries AI-generated music sets the flag for that video. The Credits line
+of a description still names the voice model and its licence (`ytcopy.VOICE_MODELS`); that is a licence credit,
+not a label. Videos rendered or uploaded before the decision keep what they were made with.
 
 ## Decisions (2026-11-25, issue 17)
 

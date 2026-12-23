@@ -199,7 +199,7 @@ class PublishTest(unittest.TestCase):
 
     # --- stage --------------------------------------------------------------------------------------------------
 
-    def test_stage_puts_the_batch_on_a_draft_release_with_chapters_and_the_ai_label(self):
+    def test_stage_puts_the_batch_on_a_draft_release_with_chapters_and_no_ai_label(self):
         staged, fake = self.stage(tags=["rag", "llm"])
         verbs = [c[1:3] for c in fake.cmds]
         self.assertEqual(verbs, [["run", "list"], ["api", "-H"], ["release", "view"], ["release", "create"],
@@ -215,9 +215,9 @@ class PublishTest(unittest.TestCase):
         self.assertEqual((item["title"], item["language"], item["publish_at"], item["kind"]),
                          ("RAG explained", "en", WHEN, "video"))
         self.assertIn("Chapters\n0:00 Intro\n0:40 Why it matters\n5:40 How it works", item["description"])
-        # no AI paragraph in the text (decided 2026-12-11): the disclosure is YouTube's synthetic content setting
+        # no AI label: no AI paragraph (decided 2026-12-11), YouTube's AI-use setting off (decided 2026-12-23)
         self.assertNotIn("made with ai", item["description"].lower())
-        self.assertIs(item["synthetic_media"], True)
+        self.assertIs(item["synthetic_media"], False)
         self.assertEqual(item["tags"], ["rag", "llm"])
         record = json.loads(staged.record.read_text())
         self.assertEqual((record["tag"], record["status"], staged.record.name), ("yt-demo-en", "staged", "demo.en.staged.json"))
@@ -336,7 +336,7 @@ class PublishTest(unittest.TestCase):
         self.assertEqual([i["publish_at"] for i in items[1:]], ["2026-12-02T19:00:00+07:00", "2026-12-03T19:00:00+07:00"])
         self.assertEqual(items[1]["path"], "shorts/demo-1.en.mp4")
         self.assertFalse(any("made with ai" in i["description"].lower() for i in items))
-        self.assertTrue(all(i["synthetic_media"] is True for i in items))
+        self.assertTrue(all(i["synthetic_media"] is False for i in items))
         self.assertIn("demo-2.en.srt", fake.releases["yt-demo-en"]["assets"])
         self.assertEqual(len(staged.files), 6)
 

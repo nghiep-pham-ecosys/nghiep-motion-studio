@@ -19,13 +19,13 @@ lesson without both is a short lesson (no IELTS parts, 8 chapters, 9-15 minutes)
 
 Optional, all in the header except the last: ``Title: ...`` is the video title as written (without it the title is
 "English for engineers: <topic>"); ``Open:`` with ``- Lan: ...`` and ``- Minh: ...`` lines under it plays those lines
-first, before anyone says who they are, and moves the AI voice line to the end; ``**Scene:** line`` in (c) replaces
+first, before anyone says who they are; ``**Scene:** line`` in (c) replaces
 "Now a job interview. I ask, and Minh answers." when the question is not a job interview.
 
 ``build_scenes`` turns it into one scenes.json of ten parts, played by two
 original characters (``samples/characters``): Lan (her: teacher, interviewer,
 examiner; Kokoro ``af_heart``) and Minh (him: learner, candidate; Kokoro
-``am_michael``). Both are preset AI voices, never the owner's clone. Slow lines
+``am_michael``). Both are preset Kokoro voices, never the owner's clone. Slow lines
 use the same voice at speed 0.8 (``af_heart@0.8``). Repeat silences come from
 the ``pause`` of each dialogue visual: ``scale`` x the line's length +
 ``add_s``.
@@ -68,8 +68,6 @@ VOICES = {HER: "af_heart", HIM: "am_michael"}
 STAND_IN = "bm_george"  # required by the voices schema; never read: the narrator needs no reference clip
 SLOW = 0.8
 NAMES = {HER: "Lan", HIM: "Minh"}
-AI_LABEL = "AI voice"
-AI_BADGE = "Made with AI"
 LOOKS = ("flat", "illustrated")
 # The library place of each part in the illustrated look (the flat look keeps the scenery of PARTS).
 PLACES = {"intro": "classroom", "words": "classroom", "listen": "cafe", "shadowing": "cafe", "listen-again": "cafe",
@@ -545,7 +543,6 @@ class Builder:
             "cast": {HER: f"{self.characters}/her.svg", HIM: f"{self.characters}/him.svg"},
             "talk": who,
             "part": f"{self.part_index + 1} · {chapter}",
-            "label": AI_LABEL,
             "caption": caption,
         }
         if board:
@@ -593,11 +590,11 @@ def _full_intro(b: Builder, n_words: int, outline: dict[str, Any]) -> None:
           board=outline)
     if lesson.has_ielts:
         b.say(HIM, "Then we do IELTS speaking and writing, with band 7 samples.", board=outline)
-    b.say(HER, "Both of our voices are AI voices. Let's start.", board=outline)
+    b.say(HER, "Let's start.", board=outline)
 
 
 def _short_intro(b: Builder, n_words: int, outline: dict[str, Any]) -> None:
-    """After an ``Open:``: no welcome, and the AI voice line waits for the end (the chip stays on every scene)."""
+    """After an ``Open:``: no welcome."""
     b.say(HER, f"Let's practise that. I'm {NAMES[HER]}, and this is {NAMES[HIM]}.", board=outline)
     b.say(HER, f"You get {number(n_words)} words, a short story to shadow, and an answer to practise.", board=outline)
     if b.lesson.has_ielts:
@@ -774,8 +771,6 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
         term = w.term.rstrip(".")
         b.say(HER, f"{term}.", board=_word_card(lesson, i), sub=w.gloss, tag="word")
         b.say(HIM, f"{term}.", board=_word_card(lesson, i), sub=w.gloss, tag="repeat")
-    if lesson.opening:
-        b.say(HER, "Both of our voices are AI voices.")
     b.say(HER, "That's all for today. See you in the next lesson.")
     b.say(HIM, "Bye, and keep practising.")
 
@@ -797,8 +792,8 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
 def illustrate(scenes: list[dict[str, Any]], parts: list[str], library: Library, stills: str = "library",
                seed: str = "") -> None:
     """Turn each flat ``dialogue`` visual into an ``illustrated`` one (in place): the library still of the line's place
-    and speaker, the camera's focus on the speaker's face, the speaker's name and the "Made with AI" badge; text and
-    pause stay. ``focus_for`` refuses a still that does not show the speaker.
+    and speaker, the camera's focus on the speaker's face, the speaker's name; text and pause
+    stay. ``focus_for`` refuses a still that does not show the speaker.
 
     The still order is seeded by ``seed`` (the job name); a question or a hand-over ("repeat after Minh") shows a
     two-shot, and the camera move comes from the line's intent (``cues``): a pan ends on the listener (``aim``)."""
@@ -819,7 +814,6 @@ def illustrate(scenes: list[dict[str, Any]], parts: list[str], library: Library,
         for key in ("part", "label", "caption", "board", "pause"):
             if key in flat:
                 visual[key] = flat[key]
-        visual["badge"] = AI_BADGE
         scene["visual"] = visual
 
 
@@ -1111,7 +1105,7 @@ class Extras:
 
 
 def write_extras(lesson: Lesson, job: Path, name: str, run: Callable[[list[str]], None] | None = None) -> Extras:
-    """After a passing run: the m4a (chapters, AI voice comment), the description and the bilingual SRT."""
+    """After a passing run: the m4a (chapters, voice comment), the description and the bilingual SRT."""
     video = job / f"{name}.en.mp4"
     doc = json.loads((job / "scenes.json").read_text(encoding="utf-8"))
     timeline = json.loads(video.with_suffix(".timeline.json").read_text(encoding="utf-8"))
@@ -1122,7 +1116,7 @@ def write_extras(lesson: Lesson, job: Path, name: str, run: Callable[[list[str]]
     desc.write_text(description(lesson, doc, timeline) + "\n", encoding="utf-8")
     meta = job / f".{name}.ffmetadata"
     meta.write_text(ffmetadata(doc["title"]["en"], marks, float(timeline["duration_s"]),
-                               f"{AI_LABEL}: Kokoro {VOICES[HER]} and {VOICES[HIM]}"), encoding="utf-8")
+                               f"Voices: Kokoro {VOICES[HER]} and {VOICES[HIM]}"), encoding="utf-8")
     audio = job / f"{name}.en.m4a"
     try:
         (run or _run)(audio_cmd(video, meta, audio))

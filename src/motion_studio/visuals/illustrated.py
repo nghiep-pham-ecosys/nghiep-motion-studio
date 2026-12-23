@@ -5,8 +5,8 @@ The scene gives the still (``image``, from the library that
 (``focus``: a share of width and height, at the speaker's face), who talks
 (``talk``: the bubble sits on that side and its tail points at ``focus``)
 and the same optional text as the ``dialogue`` kind: the speaker's name, a
-part label, labels at the top right (``label``: "AI voice", ``badge``: "Made
-with AI"), the caption (current sentence, with a Vietnamese line under it)
+part label, optional labels at the top right (``label``, ``badge``; the
+builders set none), the caption (current sentence, with a Vietnamese line under it)
 in the bubble, a board (a word card or a list) as a card in the bottom corner
 on the other side, beside the bubble (faces are in the upper half, so it
 never hides the listener of a two-shot), and a pause with a cue and a countdown bar.

@@ -14,10 +14,10 @@ marked **not usable**.
 
 | Engine (`--engine`) | Language | Model | Code / weights licence | Monetised channel | Voice cloning |
 |---|---|---|---|---|---|
-| `kokoro` | English | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) via `kokoro==0.9.4` | Apache-2.0 / Apache-2.0 | **usable**, with the AI-voice disclosure below | no |
+| `kokoro` | English | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) via `kokoro==0.9.4` | Apache-2.0 / Apache-2.0 | **usable**, with the credit line below | no |
 | `vieneu` | Vietnamese (+ English words) | [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo) via `vieneu==3.8.4` | Apache-2.0 / Apache-2.0 | **usable** (preset voices listed below) | yes |
 | `clone` | Vietnamese | VieNeu-TTS v3 Turbo, zero-shot clone of a local reference clip | as `vieneu` | **usable** for your own voice only | yes |
-| `clone-en` | English | [Chatterbox-Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) (voice `clone`) or [Chatterbox](https://huggingface.co/ResembleAI/chatterbox) (voice `clone-standard`) via `chatterbox-tts==0.1.7`, zero-shot clone of a local reference clip | MIT / MIT | **usable** for your own voice only, with the disclosure below | yes |
+| `clone-en` | English | [Chatterbox-Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) (voice `clone`) or [Chatterbox](https://huggingface.co/ResembleAI/chatterbox) (voice `clone-standard`) via `chatterbox-tts==0.1.7`, zero-shot clone of a local reference clip | MIT / MIT | **usable** for your own voice only, with the credit line below | yes |
 | `mock` | any | test tone, no model | n/a | not for videos | no |
 
 ### Kokoro-82M (English)
@@ -28,10 +28,11 @@ marked **not usable**.
 - GPL parts: `phonemizer-fork` and the espeak-ng library inside `espeakng-loader` are GPL-3.0. They run
   locally and are never redistributed; the GPL does not cover program output
   ([GPL FAQ](https://www.gnu.org/licenses/gpl-faq.html#GPLOutput)).
-- Disclosure: the card names [StyleTTS2-LJSpeech](https://huggingface.co/yl4579/StyleTTS2-LJSpeech) as base
+- Credit: the card names [StyleTTS2-LJSpeech](https://huggingface.co/yl4579/StyleTTS2-LJSpeech) as base
   model, and [StyleTTS2](https://github.com/yl4579/StyleTTS2#license) asks users of its pre-trained models to tell
-  listeners the speech is synthesised. Every video therefore has YouTube's altered or synthetic content setting on
-  (`synthetic_media: true`, which shows YouTube's own label), and the scenes show an "AI voice" chip.
+  listeners the speech is synthesised. The description's "Credits" line does that: "Voice model: Kokoro-82M
+  (Apache-2.0) for both characters." (`stage-upload` writes it from the voices that read the scenes). There is no
+  AI chip, spoken AI line or YouTube AI-use setting (see "No AI label" below).
 - Residual risk: the card says part of the training audio was made by closed TTS systems, without saying which
   voices. Open questions about per-voice provenance ([#379](https://github.com/hexgrad/kokoro/issues/379),
   [#385](https://github.com/hexgrad/kokoro/issues/385)) had no maintainer reply on 2026-11-25. No licence forbids
@@ -88,10 +89,10 @@ Checked on **2026-11-25** against the primary sources.
 - Training data: "0.5M hours of cleaned data" (model card), sources not public. As with Kokoro and VieNeu, this is a
   provenance risk, not a licence bar.
 - Watermark: every line carries Resemble AI's Perth watermark (imperceptible, made to survive MP3 compression and
-  editing). It stays in place; it helps the disclosure below.
-- Disclosure: videos that use the English clone have YouTube's altered or synthetic content setting on
-  (`synthetic_media: true`); the description has no AI paragraph (decided 2026-12-11). Its "Credits" line names
-  the model: "Voice model: Chatterbox (MIT), cloned from my own voice." (`stage-upload` writes it from the voices
+  editing). It stays in place. YouTube may label a video on its own when its systems detect AI content (see "No AI
+  label" below); the creator can answer No in Studio for a wrong automatic label, except a C2PA one.
+- Credit: videos that use the English clone carry no AI label (see "No AI label" below). The description's
+  "Credits" line names the model: "Voice model: Chatterbox (MIT), cloned from my own voice." (`stage-upload` writes it from the voices
   that read the scenes; Kokoro is "Kokoro-82M (Apache-2.0)", VieNeu "VieNeu-TTS (Apache-2.0)", and
   the VieNeu clone "VieNeu-TTS (Apache-2.0), cloned from my own voice"). The card's only use term
   is "Don't use this model to do bad things": clone only your own voice.
@@ -113,6 +114,30 @@ Checked on **2026-11-25** against the primary sources.
 | [OpenVoice V2](https://huggingface.co/myshell-ai/OpenVoiceV2) + [MeloTTS-English](https://huggingface.co/myshell-ai/MeloTTS-English) | usable (fallback) | MIT code and weights; changes the timbre of another TTS's output, so the clone is less close than Chatterbox's zero-shot model |
 | [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) | not usable | Coqui Public Model License (non-commercial) |
 | [F5-TTS](https://huggingface.co/SWivid/F5-TTS) | not usable | weights CC BY-NC 4.0 |
+
+## No AI label
+
+Decided by Nghiep on 2026-12-23 (issue 145; the rule in full: "No AI label" in `docs/spec.md`). New renders and
+uploads carry no AI label: no "AI voice" / "Made with AI" chip, no spoken line that the voices are AI or "cloned by
+AI", no AI wording in descriptions, playlist descriptions or file comment tags, and `synthetic_media: false` on
+every upload item (`publish.SYNTHETIC_MEDIA`), so YouTube's "AI use" (altered or synthetic content) setting is off.
+
+Source: YouTube Help, "Disclosing use of GenAI content", answer 14328491
+(<https://support.google.com/youtube/answer/14328491>), read on 2026-12-23. Its list "Examples of content creators
+don't have to disclose" includes "Cloning one's own voice to create voice overs or dubs" (Minor) and "Using an
+AI-generated or altered animation of a missile in a fully animated video" (Not realistic): the owner's clone and the
+cartoon characters with preset voices fall under these. The same page asks for disclosure of "AI generated music";
+no pipeline in this repo makes music (checked 2026-12-23: no music model, no audio bed, the only extra audio input is
+silence). A video that ever carries AI-generated music sets `synthetic_media: true` for that video. A clone of
+someone else's voice is not covered by the exemption and is not used here.
+
+Kept: the "Credits" line that names each voice model and its licence (`ytcopy.VOICE_MODELS`, for example
+"Voice model: Chatterbox (MIT), cloned from my own voice."). It is a licence credit, and for Kokoro it is how
+listeners learn the speech is synthesised (StyleTTS2's term above). The page also says YouTube "may automatically
+apply an AI label" when its systems detect AI content; a wrong automatic label can be answered with No under
+Attributes in YouTube Studio, except for content with C2PA metadata or a label applied after manual review.
+
+Videos rendered or uploaded before 2026-12-23 keep what they were made with; this change re-renders nothing.
 
 ## Other Vietnamese options checked
 

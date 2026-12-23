@@ -24,7 +24,7 @@ The builders store the fields as the ``youtube`` block of scenes.json, and the S
 ``short_line`` and ``short_vi`` on the scene that starts the chapter. ``stage-upload`` builds the description from
 them (:func:`long_description`, :func:`short_description`) and refuses a description that lacks the hook, the
 Vietnamese block or the Links/Sources block (:func:`missing`) unless told to accept it. There is no "made with AI"
-paragraph: the disclosure is YouTube's altered or synthetic content setting (decided 2026-12-11).
+paragraph or other AI label (decided 2026-12-11 and 2026-12-23, docs/voices.md).
 """
 
 from __future__ import annotations

@@ -12,11 +12,10 @@ Host: Xin chào, đây là bài 1 trong loạt ghi chú học sách Dive into De
 Host: Sách của Zhang, Lipton, Li và Smola, đọc miễn phí tại d2l.ai.
 Host: Video này đi qua ba mục của chương 2.
 Host: Thao tác với dữ liệu, xử lý sơ bộ dữ liệu, và đại số tuyến tính.
-[points Cách làm của loạt bài | Tự chạy code PyTorch của sách | Mọi con số trên màn hình lấy từ lần chạy đó | Giọng đọc là giọng tôi, nhân bản bằng AI | Ghi chú có bản tiếng Anh và tiếng Việt]
+[points Cách làm của loạt bài | Tự chạy code PyTorch của sách | Mọi con số trên màn hình lấy từ lần chạy đó | Ghi chú có bản tiếng Anh và tiếng Việt]
 Host: Loạt bài này làm như sau.
 Host: Tôi tự chạy code PyTorch của sách, trên laptop của mình.
 Host: Mọi con số bạn thấy trên màn hình đều lấy từ lần chạy đó.
-Host: Giọng bạn đang nghe là giọng của tôi, nhân bản bằng một mô hình AI chạy trên máy.
 Host: Và ghi chú có cả bản tiếng Anh lẫn tiếng Việt.
 [points Lần chạy | Python 3.9.25 | torch 2.0.0+cu118, CUDA 11.8 | d2l 1.0.3 | 24 + 5 + 30 ô code, không có hình vẽ]
 Host: Trước hết là môi trường, vì phiên bản rất quan trọng.

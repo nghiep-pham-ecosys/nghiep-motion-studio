@@ -182,5 +182,4 @@ Host: And this is one repository, and two patches.
 Host: Try it on your next dependency update.
 Host: Build before, build after, and compare every file.
 Host: The script and the fact check are linked in the description.
-Host: The voice is mine, cloned by a local AI model.
 Host: What does your CI really run on a dependency patch?

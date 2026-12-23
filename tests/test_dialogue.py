@@ -153,15 +153,20 @@ class TextTests(unittest.TestCase):
 
     def test_scene_svg_has_labels_caption_and_board(self) -> None:
         scenery = (CHARS / "classroom.svg").read_text(encoding="utf-8")
-        svg = D.scene_svg(visual(part="2 · Words", label="AI voice", caption={"text": "A & **B**", "sub": "nghĩa"},
+        svg = D.scene_svg(visual(part="2 · Words", label="Draft", caption={"text": "A & **B**", "sub": "nghĩa"},
                                  board={"title": "Word 1", "lines": [{"style": "big", "text": "rubric"}]}),
                           scenery, LIGHT, 640, 360)
-        for needle in ("2 · Words", "AI voice", "A &amp; ", ">B<", "nghĩa", "Word 1", "rubric"):
+        for needle in ("2 · Words", "Draft", "A &amp; ", ">B<", "nghĩa", "Word 1", "rubric"):
             self.assertIn(needle, svg)
         self.assertNotIn("<!--", svg)
-        self.assertIn('<g opacity="0.55">', svg)  # the AI voice chip: small and faint, never left out
-        self.assertRegex(svg, r'height="36" rx="18"[^>]*/><text [^>]*font-size="20"[^>]*>AI voice<')
+        self.assertIn('<g opacity="0.55">', svg)  # an optional top-right chip: small and faint
+        self.assertRegex(svg, r'height="36" rx="18"[^>]*/><text [^>]*font-size="20"[^>]*>Draft<')
         self.assertRegex(svg, r'height="52" rx="26"[^>]*/><text [^>]*font-size="30"[^>]*>2 · Words<')
+
+    def test_scene_svg_without_a_label_draws_no_top_right_chip(self) -> None:
+        scenery = (CHARS / "classroom.svg").read_text(encoding="utf-8")
+        svg = D.scene_svg(visual(part="2 · Words", caption={"text": "Hi."}), scenery, LIGHT, 640, 360)
+        self.assertNotIn('<g opacity="0.55">', svg)  # the builders set no label (no AI chip, decided 2026-12-23)
 
     def test_long_board_text_shrinks_to_fit(self) -> None:
         blocks = D._layout([("body", "word " * 400)], 900, 500, LIGHT)
@@ -174,7 +179,7 @@ class SchemaTests(unittest.TestCase):
                 "scenes": [{"id": "a", "narration": {"en": "Hello."}, "duration_s": 1, "visual": v}]}
 
     def test_dialogue_validates(self) -> None:
-        full = visual(part="1 · Intro", label="AI voice", caption={"text": "Hello.", "sub": "Xin chào."},
+        full = visual(part="1 · Intro", label="Draft", caption={"text": "Hello.", "sub": "Xin chào."},
                       board={"title": "T", "lines": [{"style": "bullet", "text": "x"}]},
                       pause={"scale": 1.0, "add_s": 1.0, "cue": "Your turn"})
         self.assertEqual(validate(self.doc(full)), [])

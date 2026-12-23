@@ -192,7 +192,7 @@ class Cast:
     def note(self) -> str:
         """One line for the video's metadata and the report."""
         if not self.cloned:
-            return (f"AI voices: narrator {self.narrator['engine']} {self.narrator['voice']}, "
+            return (f"voices: narrator {self.narrator['engine']} {self.narrator['voice']}, "
                     f"guest {self.guest['engine']} {self.guest['voice']} (preset voices, no clone)")
         if not self.stand_in:
             return f"narrator: owner's clone ({self.narrator['engine']} {self.narrator['voice']})"

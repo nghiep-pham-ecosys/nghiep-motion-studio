@@ -2,7 +2,7 @@
 
 Reviewed-by: Pham Quoc Nghiep (approved in chat 2026-12-11; claims checked against sources by Claude Code)
 Date: 2026-12-03
-Narration: 6c4adda4b80c
+Narration: 45bb69fa3df1
 
 Source: the study notes notes.vi.md and the code and run outputs next to them.
 Check each claim against its source, then tick it. The builder found every number below in the file and
@@ -60,8 +60,8 @@ which copy those outputs. Code cards show lines of the run transcripts unchanged
 - [x] "torch 2.0.0+cu118, CUDA 11.8" (m-u panel) - source: 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23
 - [x] "d2l 1.0.3" (m-u panel) - source: 1.0 at notes.vi.md:3
 - [x] "24 + 5 + 30 ô code, không có hình vẽ" (m-u panel) - source: 24 at notes.vi.md:24, 5 at notes.vi.md:24, 30 at notes.vi.md:24
-- [x] "Python 3.9, torch 2.0.0 cho CUDA 11.8, và d2l 1.0.3." (m-u-11) - source: 3.9 at notes.vi.md:23, 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23, 1.0 at notes.vi.md:23
-- [x] "Lần lượt là 24 ô, 5 ô và 30 ô, không ô nào vẽ hình." (m-u-13) - source: 24 at notes.vi.md:24, 5 at notes.vi.md:24, 30 at notes.vi.md:24
+- [x] "Python 3.9, torch 2.0.0 cho CUDA 11.8, và d2l 1.0.3." (m-u-10) - source: 3.9 at notes.vi.md:23, 2.0 at notes.vi.md:23, 11.8 at notes.vi.md:23, 1.0 at notes.vi.md:23
+- [x] "Lần lượt là 24 ô, 5 ô và 30 ô, không ô nào vẽ hình." (m-u-12) - source: 24 at notes.vi.md:24, 5 at notes.vi.md:24, 30 at notes.vi.md:24
 - [x] "1 trục: vector" (2-1-tensor panel) - source: 1 at notes.vi.md:187
 - [x] "2 trục: ma trận" (2-1-tensor panel) - source: 2 at notes.vi.md:8
 - [x] "Bắt đầu với mục 2.1, thao tác với dữ liệu." (2-1-tensor-1) - source: 2.1 at notes.vi.md:21

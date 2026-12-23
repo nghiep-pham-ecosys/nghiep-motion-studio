@@ -5,7 +5,7 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
 
 ``stage`` (``motion-studio stage-upload``)
     Refuses unless the video's ``.gate.json`` passed, with the default limits and newer than the video. Builds the
-    metadata (title, description, tags, language, publish time, ``synthetic_media: true``), then puts the mp4, its
+    metadata (title, description, tags, language, publish time, ``synthetic_media: false``), then puts the mp4, its
     SRT and ``manifest.json`` (plus the Shorts, if asked) on a DRAFT release of lab-to-prod.
     The description follows the channel template (docs/youtube-description-template.md, :mod:`.ytcopy`): the
     ``youtube`` block of scenes.json (the topic file's block wins field by field) gives the hook, the bullets, the
@@ -13,9 +13,9 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
     voice credit from the cast. A Short gets the Short layout and its title from the ``short_title`` of the scene it
     starts in. Without the hook, the Vietnamese block or the Links/Sources block (or a Short without its title or
     Vietnamese line) staging is refused unless ``allow_thin_description``. ``--description-file`` text replaces the
-    built long description (the chapters follow it). No "made with AI" paragraph: the disclosure is YouTube's altered
-    or synthetic content setting (decided 2026-12-11). Draft releases and their assets are visible only to people
-    with push access. Writes ``<job>/<job>.<lang>.staged.json`` with the release tag and the manifest.
+    built long description (the chapters follow it). No AI label anywhere: no "made with AI" paragraph
+    (decided 2026-12-11) and YouTube's AI-use setting off (:data:`SYNTHETIC_MEDIA`, decided 2026-12-23). Draft
+    releases and their assets are visible only to people with push access. Writes ``<job>/<job>.<lang>.staged.json`` with the release tag and the manifest.
     Every item (the video and its Shorts) carries the same ``playlist`` block ``{title, description, privacy}``:
     ``--playlist <title>``, else the topic file's ``playlist`` preset (``--topic``), else the preset of the
     video's language in voices.json (``playlists.by_language``). lab-to-prod finds that playlist by title or
@@ -73,6 +73,10 @@ RESULT = "result.json"
 STATE_BRANCH = "publish-state"  # lab-to-prod keeps published.json (post Shorts uploaded by publish.yml) there
 DAILY_UPLOADS = 10  # uploads per Pacific day, as lab-to-prod's publish/youtube_dispatch.py (DAILY_UPLOADS)
 VERSION = 1
+# YouTube's "AI use" (altered or synthetic content) setting of every item. Off (decided 2026-12-23, docs/voices.md):
+# YouTube Help answer 14328491 needs no disclosure for one's own cloned voice or non-realistic animation. A video
+# with AI-generated music would need it; no pipeline here makes music.
+SYNTHETIC_MEDIA = False
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,64}")
 GATE_CHECKS = ("duration", "loudness", "black-frames", "subtitle-drift", "static-stretch", "camera-moves",
@@ -443,7 +447,7 @@ def short_items(job: Path, stem: str, lang: str, title: str, tags: list[str], wh
         items.append({"key": mp4.name[: -len(".mp4")], "kind": "short", "path": rel, "video": mp4.name,
                       "captions": srt.name, "title": short_title, "description": desc, "tags": tags,
                       "language": lang, "publish_at": (when + _dt.timedelta(days=every_days * n)).isoformat(),
-                      "synthetic_media": True})
+                      "synthetic_media": SYNTHETIC_MEDIA})
         files += [mp4, srt]
     return items, files
 
@@ -497,7 +501,7 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
     srt = _asset(sidecar(video, ".srt"))
     items = [{"key": f"{job_name}.{lang}", "kind": "video", "path": video.name, "video": video.name,
               "captions": srt.name, "title": title, "description": desc, "tags": tags, "language": lang,
-              "publish_at": when.isoformat(), "synthetic_media": True}]
+              "publish_at": when.isoformat(), "synthetic_media": SYNTHETIC_MEDIA}]
     files = [_asset(job / video.name), srt]
     if thumbnail is not None:
         try:

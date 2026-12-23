@@ -46,7 +46,7 @@ just lesson samples/lesson-2026-11-26/ai-eng-p3.lesson.md     # one English less
 ```
 
 A lesson is played by two original animated characters ([`samples/characters/`](samples/characters/sheet.svg)) with
-preset AI voices; the speaker's mouth follows its own audio. Details: "English lesson as a dialogue" in the spec.
+preset Kokoro voices; the speaker's mouth follows its own audio. Details: "English lesson as a dialogue" in the spec.
 
 ```sh
 just images-setup && just images-library                       # once: anime stills of both characters on the local GPU
@@ -77,7 +77,7 @@ preset Kokoro voices) explain the problem, the method, the code that runs, the m
 - A `[...]` line sets what the next lines show: `[code FILE A-B hl C-D | title]` and `[output FILE A-B]` (lines of a
   file next to the source, at most 16), `[image FILE]`, `[chart TITLE | max N | label = value (text) | note ...]`,
   `[points TITLE | item | ...]` and `[flow TITLE | a -> b, c -> d]` become full-frame cards (the `card` visual: the
-  panel, the speaker's still as an inset, the caption, the AI chips); `[card TITLE | line ...]` and `[still]` keep the
+  panel, the speaker's still as an inset, the caption); `[card TITLE | line ...]` and `[still]` keep the
   illustrated look. `Lan: question? [pause 8]` adds an answer pause with a cue.
 - Every number in the voice or on a card must occur in the source (the post, its scripts and `.expected` files, its
   work entries, or the lesson file); the build stops on one that does not. Code and output cards are copied from
@@ -225,8 +225,8 @@ are not; `--finish-only` never dispatches, `--dispatch` always does. It stops at
 2 finish-upload, 4 cannot tell, 5 bad input, 6 pending-cleanup).
 
 `stage-upload` refuses a video whose quality gate did not pass. It puts the mp4, its SRT and the metadata (title,
-description, tags, `synthetic_media: true` for YouTube's altered or synthetic content label) on a draft release,
-which is not public. This repository holds no YouTube token. The description follows the channel template
+description, tags, `synthetic_media: false`: no AI label, see "No AI label" in [docs/voices.md](docs/voices.md)) on
+a draft release, which is not public. This repository holds no YouTube token. The description follows the channel template
 ([docs/youtube-description-template.md](docs/youtube-description-template.md)): hook, "In this video", the
 Vietnamese block, chapters, links, sources, credits and the playlist; each Short gets its own title and the Short
 layout. A description without the hook, the Vietnamese block or the Links/Sources block, or a Short without its

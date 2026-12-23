@@ -1,5 +1,5 @@
 """The ``card`` visual: a full-frame panel (code, program output, a chart, points, a flow or a picture) with the
-speaker's still as an inset, the spoken line under it and the AI disclosure chips.
+speaker's still as an inset, the spoken line under it and optional chips.
 
 The explainer video (``motion-studio explainer``) shows what Lan and Minh talk about on this card: the code that
 runs, the output it printed, the measured number as a bar chart, a list of points, a small flow of boxes and
@@ -9,7 +9,7 @@ and its lines), shown under the speaker's name.
 
 Layout (1920 x 1080 units): the panel on the left, the speaker's still (a square crop around ``focus``, the face)
 at the top right with the name chip under it, the caption across the bottom, the part chip at the top left and
-the "AI voice" / "Made with AI" chips at the top right, as in the ``illustrated`` kind.
+the optional ``label`` / ``badge`` chips at the top right, as in the ``illustrated`` kind (the builders set none).
 
 How the clip is made (ffmpeg only): the panel, chips and caption are one SVG on a transparent canvas, rasterised
 once and laid over the shadow layer (the page background and the soft drop shadows of the panel, the inset frame and
