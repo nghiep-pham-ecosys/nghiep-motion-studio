@@ -191,6 +191,13 @@ stage-upload video *args:
 finish-upload staged *args:
     python3 -m motion_studio finish-upload "$@"
 
+# Upload and finish one day's staged set, rerun-safe: skip a finished job, dispatch through lab-to-prod's helper only
+# what no live run uploaded (--finish-only never dispatches, --dispatch always), finish-upload each, then
+# pending-cleanup; stops at the first failure, e.g. just upload-day 2026-12-26 --dry-run
+[positional-arguments]
+upload-day date *args:
+    python3 -m motion_studio upload-day "$@"
+
 # Jobs whose videos are on YouTube but whose renders are still on disk, and staged batches not finished yet
 pending-cleanup:
     python3 -m motion_studio pending-cleanup

@@ -214,7 +214,15 @@ Upload to YouTube (private and scheduled; see "Upload to YouTube" in [docs/spec.
 just stage-upload ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 --scenes samples/demo/scenes.json --publish-at 2026-12-01T19:00:00+07:00 --shorts
 # after the batch is approved, lab-to-prod's youtube-upload workflow uploads it (private, publishAt)
 just finish-upload ~/.cache/nghiep-motion-studio/work/demo/demo.en.staged.json   # upload.json, then the cleanup
+just upload-day 2026-12-26 --dry-run   # a day's whole set: plan only
+just upload-day 2026-12-26             # skip finished jobs, dispatch only what no run uploaded, finish-upload each, pending-cleanup
 ```
+
+`upload-day DATE` takes the jobs whose folder name carries the date and that hold `<job>.en.staged.json`. It is
+rerun-safe: a job whose `upload.json` names its batch is skipped. By default it asks the youtube-upload runs,
+read-only, whether each batch is up and dispatches (through lab-to-prod's helper, one at a time) only the ones that
+are not; `--finish-only` never dispatches, `--dispatch` always does. It stops at the first failure (exit 1 dispatch,
+2 finish-upload, 4 cannot tell, 5 bad input, 6 pending-cleanup).
 
 `stage-upload` refuses a video whose quality gate did not pass. It puts the mp4, its SRT and the metadata (title,
 description, tags, `synthetic_media: true` for YouTube's altered or synthetic content label) on a draft release,
