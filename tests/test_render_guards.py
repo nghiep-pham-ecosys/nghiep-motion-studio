@@ -356,6 +356,67 @@ class Status(unittest.TestCase):
         self.assertIn("re-checked 2026-12-18 independent agent", text)
         self.assertIn("on disk: 1 video(s)", text)
 
+    def rendered(self, name, gate=None, older=False, window=None):
+        """A job after `--from shorts`: the run is ok, and the gate record is ``gate`` (True, False or None)."""
+        job = self.job(name)
+        run = {"ok": True, "steps": [{"step": "shorts", "lang": "en"}]}
+        if window:
+            run["gate_window"] = dict(zip(("min_s", "max_s"), window))
+        (job / f"{name}.video.json").write_text(json.dumps(run))
+        video = job / f"{name}.en.mp4"
+        video.write_bytes(b"0")
+        (job / f"{name}.en.burned.mp4").write_bytes(b"0")
+        if gate is not None:
+            record = job / f"{name}.en.gate.json"
+            record.write_text(json.dumps({"video": video.name, "lang": "en", "ok": gate,
+                                          "checks": [{"name": "duration", "ok": gate}]}))
+            when = video.stat().st_mtime + (-100 if older else 1)
+            os.utime(record, (when, when))
+        return job
+
+    def test_status_flags_a_rendered_video_without_a_fresh_gate_record(self):
+        window = (600.0, 1200.0)
+        cases = {  # job: (its files, stage, flag in the one-line view, a gate command in the job view)
+            "acme-missing": ({}, "rendered", "NO GATE RECORD (en)", True),
+            "acme-failed": ({"gate": False}, "rendered", None, True),
+            "acme-stale": ({"gate": True, "older": True}, "rendered", "GATE OLDER THAN THE VIDEO (en)", True),
+            "acme-passing": ({"gate": True}, "gated", None, False),
+        }
+        for name, (files, stage, flag, command) in cases.items():
+            with self.subTest(name):
+                job = self.rendered(name, window=window, **files)
+                st = S.job_status(job)
+                first, *rest = st.lines()
+                self.assertEqual(first, f"{name}: {stage}{f', {flag}' if flag else ''} ({job})")
+                expected = f"run: motion-studio gate {job / (name + '.en.mp4')} --scenes {job / 'scenes.json'}"
+                self.assertEqual([line for line in rest if line.endswith(expected)] != [], command)
+        self.assertEqual(S.pending_cleanup(self.root), [])
+
+    def test_status_gate_flag_per_language_and_without_a_run_report(self):
+        job = self.rendered("acme-two", gate=True)
+        (job / "acme-two.vi.mp4").write_bytes(b"0")
+        self.assertIn("acme-two: rendered, NO GATE RECORD (vi) (", S.job_status(job).lines()[0])
+        (job / "acme-two.video.json").unlink()
+        text = "\n".join(S.job_status(job).lines())
+        self.assertIn("acme-two: rendered, NO GATE RECORD (vi)", text)
+        self.assertIn("if the topic file sets a gate window", text)
+
+    def test_status_gate_command_has_the_topics_window(self):
+        job = self.rendered("acme-lesson", window=(1200.0, 1800.0))
+        self.assertIn("gate en: MISSING; run: motion-studio gate", "\n".join(S.job_status(job).lines()))
+        self.assertIn("--min-s 1200 --max-s 1800", "\n".join(S.job_status(job).lines()))
+
+    def test_status_leaves_uploaded_and_cleaned_jobs_alone(self):
+        for name in ("acme-up", "acme-cleaned"):
+            job = self.rendered(name)
+            (job / workdir.UPLOAD_RECORD).write_text(json.dumps({"version": 1, "status": "uploaded", "job": name,
+                "files": [{"path": f"{name}.en.mp4", "remote_id": "abcdef1", "release": "tag-1"}]}))
+        for path in job.glob("*.mp4"):
+            path.unlink()
+        for name, stage in (("acme-up", "uploaded"), ("acme-cleaned", "uploaded+cleaned")):
+            st = S.job_status(self.root / name)
+            self.assertEqual((st.stage(), st.flags(), st.gate_todo), (stage, "", {}))
+
     def test_pending_cleanup(self):
         done = self.job("acme-done")
         (done / "acme-done.en.mp4").write_bytes(b"0")

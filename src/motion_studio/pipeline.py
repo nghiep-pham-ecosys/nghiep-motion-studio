@@ -58,7 +58,7 @@ from jsonschema import Draft202012Validator
 
 from . import guard, workdir
 from .encoder import ENCODERS
-from .gate import MAX_DURATION_S, MIN_DURATION_S, ORIGIN_NAME, Limits, check_factcheck
+from .gate import MAX_DURATION_S, MIN_DURATION_S, ORIGIN_NAME, Limits, check_factcheck, gate_command, record_state, window_args
 from .narrate import split_lines
 from .schema import FILE_KINDS, Scenes, ScenesError, load
 from .visuals import GENERATED_KINDS, missing_tools
@@ -436,6 +436,7 @@ class Report:
     ok: bool = False
     failed_step: str | None = None
     outputs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    gate_window: dict[str, float] = field(default_factory=dict)  # the topic's min_s and max_s (gate.recorded_window)
 
     def json(self) -> str:
         return json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n"
@@ -612,9 +613,7 @@ class Pipeline:
             cmd = self._module(self.python, "gate", video, "--scenes", str(scenes_file))
             if self.draft_factcheck:
                 cmd.append("--draft-factcheck")
-            if (self.topic.min_s, self.topic.max_s) != (MIN_DURATION_S, MAX_DURATION_S):
-                cmd += ["--min-s", f"{self.topic.min_s:g}", "--max-s", f"{self.topic.max_s:g}"]
-            return cmd
+            return cmd + window_args((self.topic.min_s, self.topic.max_s))
         if step == "shorts":
             cmd = self._module(self.python, "shorts", video, "--scenes", str(scenes_file), "--count",
                                str(self.topic.shorts), *self._encoder_args())
@@ -630,6 +629,7 @@ class Pipeline:
         report = Report(
             version=1, topic=str(self.topic.path.name), job=self.topic.job, job_dir=str(job), languages=langs,
             cast={c.lang: asdict(c) for c in casts}, started=_now(),
+            gate_window={"min_s": self.topic.min_s, "max_s": self.topic.max_s},
         )
         for cast in casts:
             line = f"{cast.lang} cast ({cast.preset}): narrator {cast.narrator['engine']} {cast.narrator['voice']}, " \
@@ -771,7 +771,21 @@ class Pipeline:
             for short in outs.get("shorts", []):
                 self.out(f"     short: {short}")
         self.out(f"OK   report: {job / (self.topic.job + REPORT_SUFFIX)}")
+        if not self.selected("gate"):
+            self._warn_gate_skipped(job, scenes_file, langs)
         return report
+
+    def _warn_gate_skipped(self, job: Path, scenes_file: Path, langs: list[str]) -> None:
+        """A run without the gate step (``--from shorts``): name every video that stage-upload would refuse."""
+        why = {"missing": "has no gate record", "failed": "has a failed gate record",
+               "stale": "has a gate record older than the video"}
+        for lang in langs:
+            video = self.video(job, lang)
+            state = record_state(video) if video.is_file() else "ok"
+            if state != "ok":
+                command = gate_command(video, scenes_file, (self.topic.min_s, self.topic.max_s))
+                self.err(f"WARN the gate step did not run and {video.name} {why[state]}, so stage-upload refuses it; "
+                         f"run: {command}")
 
     def _length_problem(self, scenes_file: Path, lang: str) -> str | None:
         """Stop before a long render whose length the gate would refuse anyway (only when the gate will run)."""

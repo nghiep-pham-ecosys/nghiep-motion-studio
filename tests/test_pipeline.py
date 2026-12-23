@@ -132,6 +132,42 @@ class Fixture(unittest.TestCase):
         return report, calls, out
 
 
+class GateSkippedTest(Fixture):
+    """A run without the gate step ends with a warning while the video has no passing, fresh gate record."""
+
+    def last(self, **kwargs):
+        report, _, out = self.pipeline(**{"from_step": "shorts", **kwargs})
+        self.assertTrue(report.ok)
+        return out[-1]
+
+    def test_from_shorts_warns_with_the_gate_command(self):
+        job = self.work / "demo"
+        job.mkdir(parents=True)
+        video, record = job / "demo.en.mp4", job / "demo.en.gate.json"
+        self.assertNotIn("WARN", self.last())  # no video on disk: nothing to gate
+        video.write_bytes(b"0")
+        command = f"run: motion-studio gate {video} --scenes {job / 'scenes.json'} --min-s 1 --max-s 600"
+        self.assertIn("has no gate record", self.last())
+        self.assertTrue(self.last().endswith(command))
+        self.assertEqual(json.loads((job / "demo.video.json").read_text())["gate_window"], {"min_s": 1.0, "max_s": 600.0})
+        now = video.stat().st_mtime
+        for ok, shift, text in ((False, 1, "failed gate record"), (True, -100, "older than the video")):
+            record.write_text(json.dumps({"ok": ok}))
+            os.utime(record, (now + shift, now + shift))
+            self.assertIn(text, self.last())
+            self.assertTrue(self.last().endswith(command))
+        os.utime(record, (now + 1, now + 1))
+        self.assertNotIn("WARN", self.last())  # the gate passed, then a resume with --from shorts
+        record.unlink()
+        self.assertNotIn("WARN the gate", self.last(from_step="gate"))  # the gate step ran
+
+    def test_default_window_adds_no_flags(self):
+        self.topic = self.write_topic(gate={})
+        (self.work / "demo").mkdir(parents=True)
+        (self.work / "demo" / "demo.en.mp4").write_bytes(b"0")
+        self.assertTrue(self.last().endswith("scenes.json"))
+
+
 class OrderTest(Fixture):
     def test_cpu_device_reaches_the_voice_and_subtitle_steps(self):
         # a voice step without --device picked "auto" and probed the GPU, even on a run asked to stay on the CPU

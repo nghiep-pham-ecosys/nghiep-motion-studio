@@ -56,7 +56,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from . import thumbnail as thumbs, workdir, ytcopy
-from .gate import Limits, sidecar
+from .gate import Limits, gate_command, recorded_window, sidecar
 from .schema import load
 from .shorts import chapter_starts
 
@@ -161,21 +161,23 @@ def topic_window(topic: Path | None) -> tuple[float, float] | None:
 
 
 def check_gate(video: Path, allow_limits: bool = False,
-               window: tuple[float, float] | None = None) -> dict[str, Any]:
+               window: tuple[float, float] | None = None, scenes: Path | None = None) -> dict[str, Any]:
     """The video's ``.gate.json`` must exist, be newer than the video, name it, and pass every check (fail closed).
-    ``window`` is the duration window of the video's topic file: only those two limits may differ from the defaults."""
+    ``window`` is the duration window of the video's topic file: only those two limits may differ from the defaults.
+    A refusal ends with the gate command to run (``scenes``: the scenes.json it names, default the job's own)."""
     report = sidecar(video, ".gate.json")
+    command = gate_command(video, scenes, window)
     try:
         data = json.loads(report.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise PublishError(f"no readable gate report {report.name}: run `motion-studio gate` first ({exc})") from exc
+        raise PublishError(f"no readable gate report {report.name} ({exc}); run the gate first: {command}") from exc
     problems = []
     if not isinstance(data, dict):
-        raise PublishError(f"{report.name} is not a gate report")
+        raise PublishError(f"{report.name} is not a gate report; run the gate again: {command}")
     if Path(str(data.get("video", ""))).name != video.name:
         problems.append(f"it is the report of {data.get('video')!r}, not {video.name}")
     if report.stat().st_mtime < video.stat().st_mtime:
-        problems.append("it is older than the video: run the gate again")
+        problems.append("it is older than the video")
     checks = data.get("checks") if isinstance(data.get("checks"), list) else []
     passed = {c.get("name") for c in checks if isinstance(c, dict) and c.get("ok") is True}
     failed = [c.get("name") for c in checks if not (isinstance(c, dict) and c.get("ok") is True)]
@@ -188,8 +190,11 @@ def check_gate(video: Path, allow_limits: bool = False,
     if not allow_limits and data.get("limits") != asdict(expected):
         problems.append("the gate ran with changed limits; run it with the defaults "
                         "(--allow-gate-limits is for a test upload only)")
+        if window is None and recorded_window(video.parent) not in (None, (expected.min_duration_s, expected.max_duration_s)):
+            problems.append("the job's topic file sets its own gate window: pass it with --topic")
     if problems:
-        raise PublishError(f"{video.name}: refused, nothing staged: {report.name}: " + "; ".join(problems))
+        raise PublishError(f"{video.name}: refused, nothing staged: {report.name}: " + "; ".join(problems)
+                           + f"; fix the cause, then run the gate again: {command}")
     return data
 
 
@@ -472,7 +477,7 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
         raise PublishError(f"publish time {publish_at} is in the past")
     if video_id is not None and not VIDEO_ID_RE.fullmatch(video_id):
         raise PublishError(f"--video-id {video_id!r} is not a YouTube video id")
-    check_gate(video, allow_gate_limits, topic_window(topic))
+    check_gate(video, allow_gate_limits, topic_window(topic), scenes_file)
     scenes = load(scenes_file)
     if lang not in scenes.languages:
         raise PublishError(f"{scenes_file} has no {lang} narration")

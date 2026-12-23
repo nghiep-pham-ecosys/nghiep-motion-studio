@@ -1201,7 +1201,8 @@ def build_parser() -> argparse.ArgumentParser:
                     f"(default: ${workdir.CLOUD_COPY_ENV}; off when unset)")
     fu.set_defaults(func=_cmd_finish_upload)
 
-    stt = sub.add_parser("status", help="where a job stands, from its own files: run report, gate, fact check "
+    stt = sub.add_parser("status", help="where a job stands, from its own files: run report, gate (a rendered "
+                         "video without a gate record is flagged, with the command to run), fact check "
                          "(unticked claims, re-check), staging, upload record, videos on disk; no job: one line "
                          "per job")
     stt.add_argument("jobs", nargs="*", help="job names in the work dir, or job folders")
