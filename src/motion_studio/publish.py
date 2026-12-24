@@ -76,6 +76,9 @@ CHECK_FAILED_EXIT = 3  # finish-upload: the upload is recorded, but the live che
 STATE_BRANCH = "publish-state"  # lab-to-prod keeps published.json (post Shorts uploaded by publish.yml) there
 DAILY_UPLOADS = 10  # uploads per Pacific day, as lab-to-prod's publish/youtube_dispatch.py (DAILY_UPLOADS)
 VERSION = 1
+# A result is from before a staging only when its uploads are older than ``staged_at`` by more than this: the two times
+# come from two machines. A real upload is later (stage-upload takes the time before the files go to the draft).
+CLOCK_SKEW = _dt.timedelta(minutes=15)
 # YouTube's "AI use" (altered or synthetic content) setting of every item. Off (decided 2026-12-23, docs/voices.md):
 # YouTube Help answer 14328491 needs no disclosure for one's own cloned voice or non-realistic animation. A video
 # with AI-generated music would need it; no pipeline here makes music.
@@ -852,24 +855,48 @@ def _download(gh: Gh, repo: str, run_id: str, artifact: str, into: Path) -> str 
     return lines[-1] if lines else f"exit {proc.returncode}"
 
 
-def fetch_result(gh: Gh, repo: str, tag: str, run_id: str | None = None) -> dict[str, Any]:
+def before_staging(times: list[Any], staged_at: Any) -> bool:
+    """True when every upload time is older than ``staged_at`` (less :data:`CLOCK_SKEW`): the videos are from an
+    earlier staging under the same tag. False when a time is missing or has no offset, since nobody can tell then."""
+    staged, whens = _aware(staged_at), [_aware(t) for t in times]
+    return staged is not None and bool(whens) and all(w is not None and w < staged - CLOCK_SKEW for w in whens)
+
+
+def _is_old(result: dict[str, Any], staged_at: Any) -> bool:
+    items = result.get("items")
+    return isinstance(items, dict) and before_staging(
+        [i.get("uploaded_at") if isinstance(i, dict) else None for i in items.values()], staged_at)
+
+
+def fetch_result(gh: Gh, repo: str, tag: str, run_id: str | None = None, staged_at: Any = None) -> dict[str, Any]:
     """``result.json`` of ``tag`` from the newest live run of the workflow that has it.
 
     A tag run (``youtube upload live <tag>``) has ``result.json`` in its artifact ``youtube-upload-<tag>``. A green
     one counts. One that did not end green counts only when its result is ``complete``: a failed live check turns a
-    run red although every item is up. Without an artifact, or incomplete, the search goes on. A queue run (``youtube upload live queue``) counts whatever its conclusion, because another
-    batch can turn it red: its artifact ``youtube-upload-queue`` holds ``<tag>/result.json`` for every batch, and the
-    one of ``tag`` is taken only when it is there and ``complete``. Runs are tried newest first, so a newer tag run
-    wins over an older queue run and the other way round. When gh cannot download an artifact for another reason than
-    having none, this raises: the caller must not take "cannot tell" for "not uploaded" (:class:`NoUploadYet`) and
-    dispatch the batch again. ``run_id`` names the run: its tag artifact, else the queue
-    artifact's ``<tag>/result.json``.
+    run red although every item is up. Without an artifact, or incomplete, the search goes on.
+
+    A queue run (``youtube upload live queue``) counts whatever its conclusion, because another batch can turn it red:
+    its artifact ``youtube-upload-queue`` holds ``<tag>/result.json`` for every batch, and the one of ``tag`` is taken
+    only when it is there and ``complete``. Runs are tried newest first, so a newer tag run wins over an older queue
+    run and the other way round.
+
+    A result whose uploads are all from before ``staged_at`` (the staging record's time, see :func:`before_staging`)
+    belongs to an earlier staging under the same tag: it is noted and ignored.
+
+    When gh cannot download an artifact for another reason than having none, this raises: the caller must not take
+    "cannot tell" for "not uploaded" (:class:`NoUploadYet`) and dispatch the batch again.
+
+    ``run_id`` names the run: its tag artifact, else the queue artifact's ``<tag>/result.json``.
     """
     if not NAME_RE.fullmatch(tag):
         raise PublishError(f"bad tag {tag!r}")
     with tempfile.TemporaryDirectory(prefix="motion-studio-result-") as tmp:
         if run_id is not None:
-            return _result_of_run(gh, repo, tag, str(run_id), Path(tmp))
+            result = _result_of_run(gh, repo, tag, str(run_id), Path(tmp))
+            if _is_old(result, staged_at):
+                raise PublishError(f"run {run_id} uploaded {tag} before it was staged at {staged_at}: its videos are "
+                                   "from an earlier staging; nothing recorded")
+            return result
         proc = gh(["run", "list", "--repo", repo, "--workflow", WORKFLOW, "--limit", "100",
                    "--json", "databaseId,displayTitle,status,conclusion"])
         try:
@@ -898,6 +925,9 @@ def fetch_result(gh: Gh, repo: str, tag: str, run_id: str | None = None) -> dict
                     notes.append(f"{ended} without a result")
                     continue
                 result = read_json(path)
+                if _is_old(result, staged_at):
+                    notes.append(f"tag run {rid} is from before the staging")
+                    continue
                 if green or result.get("complete") is True:
                     return result
                 notes.append(f"{ended} and left {tag} incomplete")
@@ -916,6 +946,9 @@ def fetch_result(gh: Gh, repo: str, tag: str, run_id: str | None = None) -> dict
                 notes.append(f"queue run {rid} has no result for {tag}")
                 continue
             result = read_json(path)
+            if _is_old(result, staged_at):
+                notes.append(f"queue run {rid} is from before the staging")
+                continue
             if result.get("complete") is True:
                 return result
             notes.append(f"queue run {rid} left {tag} incomplete")
@@ -971,7 +1004,8 @@ def uploaded_files(staged: dict[str, Any], result: dict[str, Any]) -> list[dict[
             problems.append(f"{item['key']}: bad path {item['path']!r}")
             continue
         out.append({"path": item["path"], "remote_id": vid, "platform": "youtube", "url": entry.get("url"),
-                    "publish_at": entry.get("publish_at"), "captions": entry.get("captions"), "release": staged["tag"]})
+                    "publish_at": entry.get("publish_at"), "captions": entry.get("captions"), "release": staged["tag"],
+                    "uploaded_at": entry.get("uploaded_at")})
     if problems:
         raise PublishError("the result does not match the staged batch: " + "; ".join(problems))
     return out
@@ -980,8 +1014,9 @@ def uploaded_files(staged: dict[str, Any], result: dict[str, Any]) -> list[dict[
 def write_record(job: Path, files: list[dict[str, Any]], tag: str | None = None,
                  live_check: dict[str, Any] | None = None) -> Path:
     """Write ``<job>/upload.json`` (version 1, status uploaded), keeping the entries of earlier uploads of the job.
-    ``live_check`` goes under ``live_check.<tag>``, so the batches of one job stay apart; without one, what an earlier
-    run recorded for the batch stays."""
+    ``live_check`` goes under ``live_check.<tag>``, so the batches of one job stay apart. What an earlier run recorded
+    for the same videos stays when there is no new block, and a ``failed`` one also when the new block is only
+    ``not_checked``: that says nothing about the correction."""
     record = job / workdir.UPLOAD_RECORD
     data: dict[str, Any] = {"version": workdir.UPLOAD_RECORD_VERSION, "status": "uploaded", "job": job.name, "files": []}
     if record.exists():
@@ -994,11 +1029,28 @@ def write_record(job: Path, files: list[dict[str, Any]], tag: str | None = None,
     for entry in files:
         by_path[entry["path"]] = entry
     data["files"] = sorted(by_path.values(), key=lambda e: e["path"])
-    if tag and live_check is not None:
-        old_checks = data.get(LIVE_CHECK)
-        data[LIVE_CHECK] = {**(old_checks if isinstance(old_checks, dict) else {}), tag: live_check}
+    if tag:
+        checks = dict(data[LIVE_CHECK]) if isinstance(data.get(LIVE_CHECK), dict) else {}
+        last = checks.pop(tag, None)
+        if not _same_videos(last, files):
+            last = None
+        if live_check is None or (live_check.get("status") == "not_checked" and last and last.get("status") == "failed"):
+            live_check = last
+        if live_check is not None:
+            checks[tag] = live_check
+        if checks or LIVE_CHECK in data:
+            data[LIVE_CHECK] = checks
     _write_json(record, data)
     return record
+
+
+def _same_videos(block: Any, files: list[dict[str, Any]]) -> bool:
+    """False for a live check of other videos than ``files``: the batch was staged and uploaded again."""
+    if not isinstance(block, dict):
+        return False
+    items = block.get("items") if isinstance(block.get("items"), dict) else {}
+    ids = {i.get("video_id") for i in items.values() if isinstance(i, dict)}
+    return ids <= {f.get("remote_id") for f in files}
 
 
 def recorded_check(job: Path, tag: str) -> dict[str, Any] | None:
@@ -1036,8 +1088,8 @@ def check_lines(staged: dict[str, Any], block: dict[str, Any] | None) -> list[st
         repo = repo_name(staged.get("repo"))
         out.append("     the videos are up: correct them on YouTube, do not stage the batch again; after the next "
                    "youtube-upload run has checked it, run finish-upload again")
-        out.append(f"     the draft release keeps the files (video, SRT, thumbnail): gh release download {tag} "
-                   f"--repo {repo}")
+        out.append(f"     the draft release normally still has the files (video, SRT, thumbnail): gh release download "
+                   f"{tag} --repo {repo}; when it is gone, no run checks again: see \"Draft gone\" in docs/spec.md")
     return out
 
 
@@ -1061,13 +1113,18 @@ def finish(staged_path: Path, gh: Gh | None = None, result_file: Path | None = N
     gh = gh or Gh()
     staged_path = Path(staged_path)
     staged = read_staged(staged_path)
-    result = read_json(result_file) if result_file else fetch_result(gh, repo_name(staged.get("repo")), staged["tag"], run_id)
+    result = read_json(result_file) if result_file else \
+        fetch_result(gh, repo_name(staged.get("repo")), staged["tag"], run_id, staged.get("staged_at"))
     files = uploaded_files(staged, result)
     job = staged_path.resolve().parent
     block = result.get(LIVE_CHECK)
     record = write_record(job, files, staged["tag"], block if isinstance(block, dict) else None)
     out = Finished(record, files, check=recorded_check(job, staged["tag"]))
     out.check_lines = check_lines(staged, out.check)
+    if out.check_failed and isinstance(block, dict) and block.get("status") == "not_checked":
+        why = " ".join(str(block.get("error") or "no reason given").split())
+        out.check_lines.append(f"NOTE the newest run did not check {staged['tag']} ({why}): the failed check above is "
+                               "from an earlier run and stays recorded")
     if not clean:
         out.note = "cleanup skipped (--no-clean)"
         return out
@@ -1079,6 +1136,9 @@ def finish(staged_path: Path, gh: Gh | None = None, result_file: Path | None = N
     out.waiting = [rel for rel in workdir.final_videos(job) if rel not in named and workdir._twin(rel) not in named]
     if out.waiting:
         out.note = "videos kept until they are uploaded too: " + ", ".join(out.waiting)
+        return out
+    if not workdir.final_videos(job):  # the size cap stripped the job before, or an earlier finish-upload cleaned it
+        out.note = "no finished video is left in the job; nothing to clean"
         return out
     try:
         out.cleaned = workdir.clean_after_upload(record, root, copy_to=copy_to)

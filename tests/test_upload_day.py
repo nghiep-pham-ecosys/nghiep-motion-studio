@@ -390,6 +390,28 @@ class WorkflowRanTest(Base):
         self.assertTrue(uploadday.workflow_ran(job, self.gh(runs, {"tag": job.tag, "complete": True})))
         self.assertFalse(uploadday.workflow_ran(job, self.gh(runs, {"tag": job.tag, "complete": False})))
 
+    def test_a_batch_staged_again_is_dispatched_again(self):
+        folder = make_job(self.root, "en-2026-12-25-a")
+        path = folder / "en-2026-12-25-a.en.staged.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), "staged_at": "2026-12-24T09:00:00+00:00"}))
+        tag = "yt-en-2026-12-25-a-en"
+        for when, up in (("2026-12-23T09:00:00+00:00", False), ("2026-12-24T09:30:00+00:00", True), (None, True)):
+            with self.subTest(when):
+                write_record(folder, tag)
+                record = json.loads((folder / workdir.UPLOAD_RECORD).read_text())
+                record["files"][0]["uploaded_at"] = when
+                (folder / workdir.UPLOAD_RECORD).write_text(json.dumps(record))
+                job = uploadday.day_jobs(DAY, self.root).jobs[0]
+                self.assertEqual(job.done, up)
+                runs = [{"databaseId": 7, "displayTitle": f"youtube upload live {tag}", "status": "completed",
+                         "conclusion": "success"}]
+                doc = {"tag": tag, "complete": True, "items": {"video": {"uploaded_at": when}}}
+                gh = self.gh(runs, doc)
+                self.assertEqual(uploadday.workflow_ran(job, gh), up)
+                self.lines.clear()
+                rc, runner = self.run_day(probe=lambda j: uploadday.workflow_ran(j, gh))  # noqa: B023
+                self.assertEqual((rc, "dispatch" in [s for s, _ in runner.steps()]), (OK, not up), self.lines)
+
     def test_a_red_run_with_a_complete_result_means_uploaded(self):
         job = self.job()
         runs = [{"databaseId": 7, "displayTitle": f"youtube upload live {job.tag}", "status": "completed",

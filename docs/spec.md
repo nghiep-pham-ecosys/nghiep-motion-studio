@@ -1120,7 +1120,7 @@ token. Three steps:
    `youtube-upload-<tag>` and deletes the draft only when every item is up
    and right on YouTube: it reads every item back (the live check) and writes
    the outcome as `live_check` into `result.json`. A failed check turns the
-   run red and keeps the draft, although every video is up
+   run red and normally keeps the draft, although every video is up
    (`"complete": true`).
    The daily scheduled run (or a dispatch without a tag) drains the queue of
    staged drafts: its title is `youtube upload live queue` and its artifact
@@ -1131,19 +1131,24 @@ token. Three steps:
    that has it (`gh run list`, `gh run download`): a tag run
    (`youtube upload live <tag>`, artifact `youtube-upload-<tag>`; one that is
    not green counts only when its result is complete, else the search goes
-   on), or a queue run of any conclusion whose `youtube-upload-queue` holds a complete
-   `<tag>/result.json` (another batch can turn a queue run red). At most the
-   30 newest queue runs are opened. When gh cannot download an artifact for
+   on), or a queue run of any conclusion whose `youtube-upload-queue` holds a
+   complete `<tag>/result.json` (another batch can turn a queue run red). A
+   result whose items all have an `uploaded_at` older than the record's
+   `staged_at` belongs to an earlier staging under the same tag and is
+   ignored (`--run` refuses it), with 15 minutes of allowance for the clocks
+   of the two machines; an item without a time counts as new. At most the 30
+   newest queue runs are opened. When gh cannot download an artifact for
    another reason than the run having none, it stops instead of calling the
    batch not uploaded. `--run ID` reads that run, a tag run or a
    queue run; `--result FILE` reads a file. It checks that the result is
    complete and matches the staged items, and writes `<job>/upload.json` in
    the format of "Work dir and disk", with `platform`, `url`, `publish_at`,
-   `captions` and `release` on each file. An earlier record of the job is
+   `captions`, `release` and `uploaded_at` on each file. An earlier record of the job is
    merged (the English and Vietnamese videos are uploaded one after the
    other). Then it runs `clean --after-upload`, but only once every finished
    video of the job is in the record; until then it says which videos wait
-   and deletes nothing. `--no-clean` writes the record only.
+   and deletes nothing. When the size cap already deleted the videos, or an
+   earlier run cleaned the job, a NOTE says so. `--no-clean` writes the record only.
 
    **Live check.** The `live_check` block of the result is copied as it is to
    `live_check.<tag>` at the top level of `upload.json`, so the batches of one
@@ -1151,17 +1156,30 @@ token. Three steps:
    the record are not affected. The command prints one line for the batch
    (`passed`, `failed`, `waiting`, `not_checked`, or that the result has none)
    and one for each item with problems or warnings. Running it again after a
-   later run replaces the block and the file entries; a result without a block
-   keeps the recorded one. Exit codes: 0 recorded (a check that is `waiting`,
+   later run replaces the block and the file entries. The recorded block stays
+   when the result has none, and a `failed` one also when the later run is
+   only `not_checked` (with a NOTE), as long as the videos are the same.
+   Exit codes: 0 recorded (a check that is `waiting`,
    `not_checked` or missing is a NOTE), 1 nothing recorded or the cleanup
    refused, 3 recorded and cleaned as usual, but the live check failed.
 
    **Cleanup after a failed check: as usual.** The correction needs no local
    video: titles, descriptions, playlists and times are changed on YouTube
-   (`youtube-metadata` in lab-to-prod, or Studio). lab-to-prod keeps the draft
-   release, with the mp4, the SRT and the thumbnail, until the check passes,
-   so a refused thumbnail comes from there (`gh release download <tag>`).
-   The staging record survives the cleanup for the next `finish-upload`.
+   (`youtube-metadata` in lab-to-prod, or Studio). A refused thumbnail comes
+   from the draft release (`gh release download <tag>`), which normally stays,
+   with the mp4, the SRT and the thumbnail, until the check passes. It is gone
+   when lab-to-prod could not keep `result.json` on it, or when the author
+   deleted it; then draw the thumbnail again (`motion-studio thumbnail`). The
+   staging record survives the cleanup for the next `finish-upload`.
+
+   **Draft gone.** Without the draft no run checks the batch again, so the
+   recorded check stays `failed`. Do not stage the batch again: its videos
+   would go up twice. Correct the video, look at it on YouTube, then record
+   that by hand: download the run's artifact (`gh run download <run> --name
+   youtube-upload-<tag>`, or `youtube-upload-queue` with
+   `<tag>/result.json`; kept 30 days), set `status` to `passed` in its
+   `live_check` block and in the corrected items, empty their `problems`, and
+   run `motion-studio finish-upload <staged> --result <file>`.
 
 Every `gh` call goes through one wrapper (`$MOTION_STUDIO_GH` names the
 binary), so the tests use a fake gh. `$MOTION_STUDIO_RELEASE_REPO` (or
@@ -1177,7 +1195,9 @@ publish time first; a job of the date without one is named in a NOTE. For
 each job, one at a time:
 
 - **Skip** when `<job>/upload.json` names the staged tag (`release`), so a
-  rerun never dispatches a finished batch again.
+  rerun never dispatches a finished batch again. A job staged again under the
+  same tag after that upload (`uploaded_at` older than `staged_at`, as for
+  `finish-upload`) is not skipped.
 - **Auto** (default): read the runs as `finish-upload` does (read-only `gh run
   list`, `gh run download`). A complete result means a live run (the daily
   queue or an earlier dispatch) uploaded the batch: only `finish-upload`
