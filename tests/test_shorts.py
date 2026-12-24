@@ -7,6 +7,7 @@ files, all in a temp folder removed after each test.
 
 import io
 import json
+import random
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,7 @@ from motion_studio.render import (  # noqa: E402
     ENCODED_PEAK_AIM_DBTP, MAX_TRUE_PEAK_DBTP, TARGET_LUFS, TARGET_TRUE_PEAK_DBTP, count_video_frames, ffmpeg_available,
 )
 from motion_studio.shorts import (  # noqa: E402
+    RANK,
     Mark,
     Window,
     ShortOptions,
@@ -245,6 +247,66 @@ class PickTest(unittest.TestCase):
                  Window(1600, 3200, FPS, "scene", "scene", "Part 0", "Short 0", "Dòng 0")]
         self.assertIn("#2 at 53.33 s in chapter 'Part 0': the same short_title 'Short 0' as #1",
                       untitled_problem(twice, chapters, short_at, "en"))
+
+    def test_a_title_used_two_windows_back_counts_once(self):
+        # Issue 137: A, None, A got two bonuses and beat A, None, C, which has two titles but plainer marks.
+        marks = [Mark(0, "chapter", 0, 0), Mark(50, "scene", 1500, 1500), Mark(100, "chapter", 3000, 3000),
+                 Mark(103, "sentence", 3090, 3090), Mark(150, "scene", 4500, 4500)]
+        titles = {0.0: "A", 100.0: "A", 103.0: "C"}
+
+        def short_at(start_s: float) -> dict[str, str]:
+            return {"title": titles[start_s], "vi": "Dòng"} if start_s in titles else {}
+
+        wins = pick(marks, FPS, count=3, short_at=short_at)
+        self.assertEqual([w.short_title for w in wins], ["A", None, "C"])
+
+    def test_pick_is_the_best_of_all_sets(self):
+        # Every set of windows, scored by the rule in the spec, on small random timelines (1 frame per second).
+        rng = random.Random(137)
+        seen = {"repeat": 0, "none": 0, "tie": 0}
+        for case in range(3000):
+            t, marks = 0, []
+            for _ in range(rng.randint(2, 9)):
+                marks.append(Mark(float(t), rng.choice(("chapter", "scene", "sentence")), t, t))
+                t += rng.randint(1, 4)
+            marks.append(Mark(float(t), "end", t, t))
+            count, lo, hi = rng.randint(1, 6), rng.randint(1, 4), rng.randint(4, 8)
+            shorts_at = {float(m.start_frame): rng.choice(
+                ({}, {"title": "A", "vi": "a"}, {"title": "B", "vi": "b"}, {"title": "C", "vi": "c"}, {"title": "A"}))
+                for m in marks}
+            expected, ties = self.best_of_all_sets(marks, count, lo, hi, shorts_at)
+            wins = pick(marks, 1, count=count, min_s=lo, max_s=hi, short_at=shorts_at.__getitem__)
+            got = [(w.start_frame, w.end_frame) for w in wins]
+            self.assertEqual(got, expected, f"case {case}: count {count}, {lo}-{hi} s, {marks}, {shorts_at}")
+            whole = [w.short_title for w in wins if w.short_title and w.short_vi]
+            seen["repeat"] += len(whole) > len(set(whole))
+            seen["none"] += len(whole) < len(wins)
+            seen["tie"] += ties > 1
+        self.assertTrue(all(v > 20 for v in seen.values()), seen)  # the cases do reach what they are for
+
+    @staticmethod
+    def best_of_all_sets(marks, count, lo, hi, shorts_at):
+        """``([(start, end), ...], how many sets are equally good)`` by trying every set; whole-number scores."""
+        spans = [(s, e) for s in marks for e in marks
+                 if s.kind != "end" and s.t < e.t and lo <= e.end_frame - s.start_frame <= hi]
+        found = []
+
+        def extend(chosen):
+            if chosen:
+                titles = {f["title"] for s, _ in chosen if (f := shorts_at[float(s.start_frame)]).get("vi")}
+                score = sum((10 * RANK[s.kind] + 3 * RANK[e.kind]) * hi + e.end_frame - s.start_frame for s, e in chosen)
+                last_first = [(e.end_frame, s.start_frame) for s, e in reversed(chosen)]
+                found.append(((-len(chosen), -len(titles), -score), last_first))
+            if len(chosen) < count:
+                for s, e in spans:
+                    if not chosen or s.start_frame >= chosen[-1][1].end_frame:
+                        extend([*chosen, (s, e)])
+
+        extend([])
+        if not found:
+            return [], 0
+        rank, last_first = min(found)
+        return [(s, e) for e, s in reversed(last_first)], sum(r == rank for r, _ in found)
 
     def test_a_short_needs_its_vietnamese_line(self):
         timeline = timeline_doc(10)

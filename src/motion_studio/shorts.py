@@ -82,7 +82,8 @@ BORDER = 1 / 270  # frame outline, as a share of the width (4 px at 1080)
 HEADER_CHARS = 22
 RANK = {"chapter": 3, "end": 3, "scene": 2, "sentence": 1}
 MARKS_MAX = 10 * 3 + 3 * 3 + 1  # the best marks score of one window (see pick)
-_Best = tuple[float, int, "str | None"]  # pick: (total, window index, Short key) of the best set ending at a window
+_Best = tuple[int, tuple[int, ...]]  # pick: (total, window indexes from the last one back) of a set of windows
+_Sets = dict[frozenset[str], _Best]  # pick: the best set for each group of Short keys already used
 
 
 class ShortsError(RuntimeError):
@@ -313,15 +314,17 @@ def pick(marks: list[Mark], fps: int, count: int = COUNT, min_s: float = MIN_S, 
     own, then the best-scoring marks.
 
     ``short_at(start_s)`` gives a window's Short fields (``ytcopy.short_fields``); a window *has its own Short* when
-    they hold a title and a Vietnamese line, and that title is not already used by the window before it in the set
-    (two windows in one long chapter find the same Short). Marks score of a window: 10 x the rank of its start mark +
-    3 x the rank of its end mark + its share of ``max_s`` (longer is a little better), at most ``MARKS_MAX``. Each
-    window with its own Short adds ``count x MARKS_MAX + 1``, more than the marks of any whole set, so the order is
-    strict: count, then Shorts, then marks.
+    they hold a title and a Vietnamese line, and no other window of the set already counts that title: each title
+    counts once per set, as in ``untitled_problem`` (two windows in one long chapter, or two chapters with the same
+    title, find the same Short). Marks score of a window: 10 x the rank of its start mark + 3 x the rank of its end
+    mark + its share of ``max_s`` (longer is a little better), at most ``MARKS_MAX``. Each title counted adds
+    ``count x MARKS_MAX + 1``, more than the marks of any whole set, so the order is strict: count, then Shorts, then
+    marks. Between equal sets, the one whose last window comes first (by end, then start) wins, then the one before it.
     """
     lo, hi = math.ceil(min_s * fps - 1e-6), math.floor(max_s * fps + 1e-6)
-    bonus = count * MARKS_MAX + 1
-    wins: list[tuple[float, str | None, Window]] = []  # (marks score, Short key, window)
+    # Scores are whole numbers (the marks score x hi), so equal sets are equal whatever order they are added in.
+    bonus = (count * MARKS_MAX + 1) * hi
+    wins: list[tuple[int, str | None, Window]] = []  # (marks score x hi, Short key, window)
     for s in marks:
         if s.kind == "end":
             continue
@@ -334,53 +337,68 @@ def pick(marks: list[Mark], fps: int, count: int = COUNT, min_s: float = MIN_S, 
             if lo <= length <= hi:
                 w = Window(s.start_frame, e.end_frame, fps, s.kind, e.kind, short_title=title, short_vi=vi)
                 key = title if title and vi else None
-                wins.append((10 * RANK[s.kind] + 3 * RANK[e.kind] + length / hi, key, w))
+                wins.append(((10 * RANK[s.kind] + 3 * RANK[e.kind]) * hi + length, key, w))
     wins.sort(key=lambda sw: (sw[2].end_frame, sw[2].start_frame))
     n = len(wins)
-    if not n:
+    by_start = sorted(range(n), key=lambda i: wins[i][2].start_frame)
+    last_start: dict[str, int] = {}  # the last start of a window with this key
+    for _, key, w in wins:
+        if key:
+            last_start[key] = max(w.start_frame, last_start.get(key, 0))
+    expiry = sorted((start, key) for key, start in last_start.items())
+    # sets[i]: the best set of k windows whose last one is wins[i], for each group of keys the set has used. A key no
+    # later window can have is dropped from the group, so a normal video (each title in one stretch) keeps few groups.
+    sets: list[_Sets] = [{frozenset((key,)) if key else frozenset(): (score + (bonus if key else 0), (i,))}
+                         for i, (score, key, _) in enumerate(wins)]
+    best: _Best | None = None
+    for k in range(1, count + 1):
+        if k > 1:
+            sets = _one_more(wins, by_start, expiry, sets, bonus)
+        full = [found for group in sets for found in group.values()]
+        if not full:
+            break
+        best = min(full, key=_order)
+    if best is None:
         return []
-    ends = [w.end_frame for _, _, w in wins]
-    before = [bisect.bisect_right(ends, w.start_frame) - 1 for _, _, w in wins]  # last window ending by this start
-    neg = -math.inf
-    # f[k][i]: the best total of k windows whose last one is wins[i]; back[k][i]: the window before it in that set.
-    f = [[neg] * n for _ in range(count + 1)]
-    back: list[list[int | None]] = [[None] * n for _ in range(count + 1)]
-    for i, (score, key, _) in enumerate(wins):
-        f[1][i] = score + (bonus if key else 0)
-    for k in range(2, count + 1):
-        # Over each prefix of wins: the best f[k - 1] (value, index, key) and the best whose key differs from it.
-        # The best of all is best for a window with another key; for one with that key, the best with another key
-        # (+ bonus) may beat it (no bonus). So these two cover every choice.
-        prefix: list[tuple[_Best, _Best]] = []
-        b1: _Best = (neg, -1, None)
-        b2: _Best = (neg, -1, None)
-        for j in range(n):
-            cand: _Best = (f[k - 1][j], j, wins[j][1])
-            if cand[0] > b1[0]:
-                if cand[2] != b1[2]:
-                    b2 = b1
-                b1 = cand
-            elif cand[2] != b1[2] and cand[0] > b2[0]:
-                b2 = cand
-            prefix.append((b1, b2))
-        for i, (score, key, _) in enumerate(wins):
-            if before[i] < 0:
-                continue
-            for value, j, jkey in prefix[before[i]]:
-                if value == neg:
-                    continue
-                total = value + score + (bonus if key and key != jkey else 0)
-                if total > f[k][i]:
-                    f[k][i], back[k][i] = total, j
-    k = next((k for k in range(count, 0, -1) if max(f[k]) > neg), 0)
-    chosen: list[Window] = []
-    i: int | None = max(range(n), key=lambda x: f[k][x]) if k else None
-    while k > 0 and i is not None:
-        chosen.append(wins[i][2])
-        i = back[k][i]
-        k -= 1
-    chosen.reverse()
-    return [_with_chapter(w, chapters or []) for w in chosen]
+    return [_with_chapter(wins[i][2], chapters or []) for i in reversed(best[1])]
+
+
+def _order(found: _Best) -> tuple[int, tuple[int, ...]]:
+    """Sorts the better set first: the higher total, then the earlier windows, compared from the last one back."""
+    return -found[0], found[1]
+
+
+def _keep(group: _Sets, used: frozenset[str], found: _Best) -> None:
+    old = group.get(used)
+    if old is None or _order(found) < _order(old):
+        group[used] = found
+
+
+def _one_more(wins: list[tuple[int, str | None, Window]], by_start: list[int], expiry: list[tuple[int, str]],
+              sets: list[_Sets], bonus: int) -> list[_Sets]:
+    """``pick``: from the best sets ending at each window, the best sets with one more window after them."""
+    out: list[_Sets] = [{} for _ in wins]
+    pool: _Sets = {}  # the best of all sets that end by the start of the window at hand
+    gone: set[str] = set()  # keys that no window from here on has
+    ended = expired = 0
+    for i in by_start:
+        score, key, w = wins[i]
+        before = expired
+        while expired < len(expiry) and expiry[expired][0] < w.start_frame:
+            gone.add(expiry[expired][1])
+            expired += 1
+        if expired > before:
+            old, pool = pool, {}
+            for used, found in old.items():
+                _keep(pool, used - gone, found)
+        while ended < len(wins) and wins[ended][2].end_frame <= w.start_frame:
+            for used, found in sets[ended].items():
+                _keep(pool, used - gone, found)
+            ended += 1
+        for used, (total, chain) in pool.items():
+            new = key is not None and key not in used
+            _keep(out[i], used | {key} if new else used, (total + score + (bonus if new else 0), (i, *chain)))
+    return out
 
 
 def _with_chapter(w: Window, chapters: list[tuple[float, str]]) -> Window:

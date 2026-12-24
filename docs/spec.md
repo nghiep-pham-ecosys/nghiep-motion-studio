@@ -931,8 +931,11 @@ sentence 1) + 3 x its end mark (chapter or end of video 3, scene 2, sentence
 adds count x 40 + 1, more than the marks of any set. A window's Short is the
 `short_title` and `short_vi` stage-upload gives its clip (of the scene the
 window starts in, else of the scene that starts its chapter; issue 133); it
-counts only with both, and once per set (two windows in one long chapter
-find the same Short). Short titles are required when the scenes give a
+counts only with both, and each title counts once per set, wherever its
+windows are (two windows in one long chapter, or two chapters with the same
+`short_title`, find the same Short). Repeated titles are allowed in the
+scenes: the choice then prefers a set with other titles (issue 137). Between
+equal sets, the one whose last window ends first wins. Short titles are required when the scenes give a
 `short_title` in any language, the job is an explainer (`<job>/explainer/
 topic.json`, or `short_titles: true` in the topic file, which the explainer
 writes and the pipeline passes on as `--require-short-titles`), or that flag
