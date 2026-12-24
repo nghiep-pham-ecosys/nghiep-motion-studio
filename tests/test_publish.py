@@ -88,6 +88,8 @@ class FakeGh:
             if self.artifacts is None:
                 files = {"result.json": self.result}
             else:
+                if self.artifacts.get(args[2]) == "ERROR":
+                    return subprocess.CompletedProcess(cmd, 1, "", "error downloading: HTTP 502: Bad Gateway\n")
                 files = self.artifacts.get(args[2], {}).get(args[args.index("--name") + 1])
                 if files is None:
                     return subprocess.CompletedProcess(cmd, 1, "", "no artifact matches any of the names or patterns provided\n")
@@ -644,7 +646,7 @@ class PublishTest(unittest.TestCase):
         download = [c for c in fake.cmds if c[1:3] == ["run", "download"]][0]
         self.assertEqual(download[3], "8")
         self.assertIn("youtube-upload-yt-demo-en", download)
-        none = FakeGh(runs=runs[2:], result=self.result_for(staged))
+        none = FakeGh(runs=runs[2:], artifacts={})
         with self.assertRaisesRegex(PublishError, "ended failure"):
             publish.finish(staged.record, gh=Gh(run=none), clean=False)
 
@@ -689,6 +691,169 @@ class PublishTest(unittest.TestCase):
         done, fake = self.finish_with(runs, {"31": {"youtube-upload-queue": queue}})
         self.assertEqual(done.files[0]["remote_id"], "VID00000001")
         self.assertEqual(self.downloads(fake), [("31", "youtube-upload-queue")])  # not the run still going, not 30
+
+    # --- finish: the live check (issue 135) -------------------------------------------------------------------------
+
+    @staticmethod
+    def check_block(status="passed", at="2026-12-24T08:20:00+00:00", **item):
+        entry = {"video_id": "VID00000001", "status": status, "checks": {}, "problems": [], "warnings": [], **item}
+        return {"version": 1, "status": status, "checked_at": at, "attempts": 1, "items": {"demo.en": entry}}
+
+    def finish_cli(self, staged, doc, *extra):
+        result = Path(self.tmp.name) / "result.json"
+        result.write_text(json.dumps(doc))
+        return self.run_cli("finish-upload", str(staged.record), "--result", str(result), *extra)
+
+    def test_finish_red_tag_run_counts_when_the_batch_is_complete(self):
+        staged, _ = self.stage()
+        name = "youtube-upload-yt-demo-en"
+        good = self.result_for(staged, live_check=self.check_block("failed", problems=["playlist: not in it"]))
+        partial = self.result_for(staged, complete=False)
+        runs = [self.live_run(63, "yt-demo-en", "cancelled"), self.live_run(62, "yt-demo-en", "failure"),
+                self.live_run(61, "yt-demo-en", "failure"), self.live_run(60, "yt-demo-en", "failure")]
+        artifacts = {"62": {name: {"result.json": partial}}, "61": {name: {"result.json": good}}}
+        done, fake = self.finish_with(runs, artifacts)
+        self.assertEqual([rid for rid, _ in self.downloads(fake)], ["63", "62", "61"])
+        self.assertTrue(done.check_failed)
+        with self.assertRaisesRegex(publish.NoUploadYet, "tag run 63 ended cancelled without a result; "
+                                                         "tag run 62 ended failure and left yt-demo-en incomplete"):
+            self.finish_with(runs[:2], artifacts)
+
+    def test_a_gh_failure_is_never_taken_for_not_uploaded(self):
+        for kind in ("yt-demo-en", "queue"):
+            with self.subTest(kind), self.assertRaisesRegex(PublishError, "cannot be downloaded.*502") as caught:
+                self.finish_with([self.live_run(70, kind, "failure")], {"70": "ERROR"})
+            self.assertNotIsInstance(caught.exception, publish.NoUploadYet)
+
+    def test_finish_records_a_failed_check_cleans_and_can_run_again(self):
+        staged, _ = self.stage()
+        failed = self.check_block("failed", problems=["title: no #Shorts", "playlist: not in it"],
+                                  warnings=["description: changed"])
+        code, out, err = self.finish_cli(staged, self.result_for(staged, live_check=failed))
+        self.assertEqual((code, err), (publish.CHECK_FAILED_EXIT, ""), out)
+        self.assertIn("FAIL live check of yt-demo-en: failed", out)
+        self.assertIn("demo.en (VID00000001) failed: title: no #Shorts; playlist: not in it; "
+                      "warning: description: changed", out)
+        self.assertIn("gh release download yt-demo-en", out)
+        self.assertFalse(self.video.exists())  # cleaned as usual
+        self.assertTrue(staged.record.is_file())  # kept, so finish-upload can run again
+        record = json.loads((self.job / "upload.json").read_text())
+        self.assertEqual(record["live_check"], {"yt-demo-en": failed})  # copied as it is
+        workdir.read_record(self.job / "upload.json", self.job)
+
+        better = self.check_block("passed", at="2026-12-25T08:20:00+00:00")
+        code, out, err = self.finish_cli(staged, self.result_for(staged, live_check=better))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("OK   live check of yt-demo-en: passed", out)
+        again = json.loads((self.job / "upload.json").read_text())
+        self.assertEqual(again["live_check"], {"yt-demo-en": better})
+        self.assertEqual(again["files"], record["files"])
+
+    def at(self, *times):
+        """Result items of the demo batch with these uploaded_at times (None: no time)."""
+        out = {}
+        for n, when in enumerate(times, 1):
+            path = "demo.en.mp4" if n == 1 else f"shorts/demo-{n - 1}.en.mp4"
+            key = "demo.en" if n == 1 else f"demo-{n - 1}.en"
+            out[key] = {"path": path, "video_id": f"VID{n:08d}", **({"uploaded_at": when} if when else {})}
+        return out
+
+    def test_a_result_from_before_the_staging_is_ignored(self):
+        staged_at = NOW.astimezone(dt.timezone.utc).isoformat(timespec="seconds")  # as stage-upload writes it
+        old, skewed, new = "2026-11-25T10:00:00+00:00", "2026-11-26T01:50:00+00:00", "2026-11-26T02:30:00+00:00"
+        cases = {"older": ([old, old], False), "newer": ([new, new], True), "missing": ([None, None], True),
+                 "one missing": ([old, None], True), "mixed": ([old, new], True), "clock skew": ([skewed], True),
+                 "no items": ([], True)}
+        for kind, name in (("yt-demo-en", "youtube-upload-yt-demo-en"), ("queue", "youtube-upload-queue")):
+            path = "result.json" if kind != "queue" else "yt-demo-en/result.json"
+            for case, (times, counts) in cases.items():
+                with self.subTest(kind=kind, case=case):
+                    doc = {"tag": "yt-demo-en", "complete": True, "items": self.at(*times)}
+                    gh = Gh(run=FakeGh(runs=[self.live_run(80, kind)], artifacts={"80": {name: {path: doc}}}))
+                    fetch = lambda **kw: publish.fetch_result(gh, "o/r", "yt-demo-en", staged_at=staged_at, **kw)  # noqa: E731,B023
+                    if counts:
+                        self.assertEqual(fetch(), doc)
+                        self.assertEqual(fetch(run_id="80"), doc)
+                        continue
+                    with self.assertRaisesRegex(publish.NoUploadYet, "run 80 is from before the staging"):
+                        fetch()
+                    with self.assertRaisesRegex(PublishError, "earlier staging") as caught:
+                        fetch(run_id="80")
+                    self.assertNotIsInstance(caught.exception, publish.NoUploadYet)
+                    self.assertEqual(publish.fetch_result(gh, "o/r", "yt-demo-en"), doc)  # no staging time: as before
+
+    def test_finish_does_not_take_the_old_upload_of_a_batch_staged_again(self):
+        staged, _ = self.stage()
+        old = self.result_for(staged, items=self.at("2026-11-25T10:00:00+00:00"))
+        fake = FakeGh(runs=[self.live_run(81, "yt-demo-en")],
+                      artifacts={"81": {"youtube-upload-yt-demo-en": {"result.json": old}}})
+        with self.assertRaises(publish.NoUploadYet):
+            publish.finish(staged.record, gh=Gh(run=fake))
+        self.assertTrue(self.video.exists())
+        self.assertFalse((self.job / "upload.json").exists())
+
+    def test_finish_a_staged_job_that_the_size_cap_stripped(self):
+        staged, _ = self.stage()
+        pruned = workdir.enforce_cap(self.root, 1)
+        self.assertEqual([name for name, _ in pruned.pruned], ["demo"])
+        self.assertFalse(self.video.exists())
+        code, out, err = self.finish_cli(staged, self.result_for(staged))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("NOTE no finished video is left", out)
+        self.assertEqual(json.loads((self.job / "upload.json").read_text())["files"][0]["remote_id"], "VID00000001")
+
+    def test_not_checked_does_not_replace_a_failed_check_of_the_same_videos(self):
+        staged, _ = self.stage()
+        failed = self.check_block("failed", problems=["title: no #Shorts"])
+        skipped = {"version": 1, "status": "not_checked", "error": "quotaExceeded"}
+        self.finish_cli(staged, self.result_for(staged, live_check=failed), "--no-clean")
+        code, out, _ = self.finish_cli(staged, self.result_for(staged, live_check=skipped), "--no-clean")
+        self.assertEqual(code, publish.CHECK_FAILED_EXIT)
+        self.assertEqual(publish.recorded_check(self.job, staged.tag), failed)
+        self.assertIn("NOTE the newest run did not check yt-demo-en (quotaExceeded)", out)
+        again = self.result_for(staged, items={"demo.en": {"path": "demo.en.mp4", "video_id": "NEWVID01"}})
+        code, _, _ = self.finish_cli(staged, {**again, "live_check": skipped}, "--no-clean")  # other videos
+        self.assertEqual((code, publish.recorded_check(self.job, staged.tag)), (0, skipped))
+        self.finish_cli(staged, self.result_for(staged, live_check=failed), "--no-clean")
+        self.finish_cli(staged, again, "--no-clean")
+        self.assertIsNone(publish.recorded_check(self.job, staged.tag))
+
+    def test_finish_keeps_the_checks_of_the_other_batches(self):
+        vi = self.check_block("passed")
+        (self.job / "upload.json").write_text(json.dumps({
+            "version": 1, "status": "uploaded", "job": "demo", "live_check": {"yt-demo-vi": vi},
+            "files": [{"path": "demo.vi.mp4", "remote_id": "OLDVID01", "release": "yt-demo-vi"}]}))
+        staged, _ = self.stage()
+        en = self.check_block("failed")
+        self.finish_cli(staged, self.result_for(staged, live_check=en), "--no-clean")
+        self.assertEqual(json.loads((self.job / "upload.json").read_text())["live_check"],
+                         {"yt-demo-vi": vi, "yt-demo-en": en})
+
+    def test_finish_shows_what_is_not_checked_and_warnings(self):
+        staged, _ = self.stage()
+        warned = self.check_block("passed", warnings=["title: changed on YouTube"])
+        cases = [(None, "NOTE live check of yt-demo-en: none in the result"),
+                 ({"version": 1, "status": "not_checked", "error": "quotaExceeded"},
+                  "NOTE live check of yt-demo-en: not_checked: quotaExceeded"),
+                 (self.check_block("waiting"), "demo.en (VID00000001) waiting: no details"),
+                 (warned, "demo.en (VID00000001) passed: warning: title: changed on YouTube")]
+        for block, line in cases:
+            with self.subTest(line):
+                doc = self.result_for(staged) if block is None else self.result_for(staged, live_check=block)
+                code, out, err = self.finish_cli(staged, doc, "--no-clean")
+                self.assertEqual(code, 0, out + err)
+                self.assertIn(line, out)
+        self.finish_cli(staged, self.result_for(staged), "--no-clean")  # a result without a block keeps the last one
+        self.assertEqual(publish.recorded_check(self.job, staged.tag), warned)
+
+    def test_a_refused_cleanup_still_shows_the_failed_check(self):
+        staged, _ = self.stage()
+        with workdir.active_job(self.job):
+            code, _, err = self.finish_cli(staged, self.result_for(staged, live_check=self.check_block("failed")))
+        self.assertEqual(code, 1)
+        self.assertIn("being rendered", err)
+        self.assertIn("FAIL live check of yt-demo-en: failed", err)
+        self.assertEqual(publish.recorded_check(self.job, staged.tag)["status"], "failed")
 
     def test_finish_skips_queue_runs_without_the_batch_or_with_it_incomplete(self):
         staged, _ = self.stage()

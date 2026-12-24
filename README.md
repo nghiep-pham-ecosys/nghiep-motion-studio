@@ -221,8 +221,13 @@ just upload-day 2026-12-26             # skip finished jobs, dispatch only what 
 `upload-day DATE` takes the jobs whose folder name carries the date and that hold `<job>.en.staged.json`. It is
 rerun-safe: a job whose `upload.json` names its batch is skipped. By default it asks the youtube-upload runs,
 read-only, whether each batch is up and dispatches (through lab-to-prod's helper, one at a time) only the ones that
-are not; `--finish-only` never dispatches, `--dispatch` always does. It stops at the first failure (exit 1 dispatch,
-2 finish-upload, 4 cannot tell, 5 bad input, 6 pending-cleanup).
+are not; `--finish-only` never dispatches, `--dispatch` does so even when gh cannot tell. It stops at the first failure
+(exit 1 dispatch, 2 finish-upload, 4 cannot tell, 5 bad input, 6 pending-cleanup).
+
+lab-to-prod reads every uploaded item back from YouTube. `finish-upload` copies that live check into `upload.json` and
+prints it: exit 3 means that the videos are up and recorded, but one is not right on YouTube. `upload-day` then goes on
+with the next job, names the failed ones at the end and also exits 3. After the correction and the next youtube-upload
+run, run `finish-upload` again.
 
 `stage-upload` refuses a video whose quality gate did not pass. It puts the mp4, its SRT and the metadata (title,
 description, tags, `synthetic_media: false`: no AI label, see "No AI label" in [docs/voices.md](docs/voices.md)) on
@@ -246,7 +251,7 @@ just clean-uploaded <work dir>/<job>/upload.json   # after upload: delete videos
 
 Renders go to `~/.cache/nghiep-motion-studio/work/<job>/` (set
 `MOTION_STUDIO_WORK_DIR` to move it; `render -o <folder>` renders elsewhere).
-Only `upload.json`, `scenes.json`, the script, `factcheck.md` and `.srt` files
+Only `upload.json`, `*.staged.json`, `scenes.json`, the script, `factcheck.md` and `.srt` files
 survive a cleanup. Copying the master mp4 to Google Drive with rclone first is
 optional and off (`--copy-to gdrive:<folder>` or `MOTION_STUDIO_CLOUD_COPY`).
 
