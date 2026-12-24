@@ -1,12 +1,12 @@
 # Fact check: Structured Outputs: Valid JSON Can Still Be Wrong
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-24 as one batch of nine, the opinion lines included; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2026-12-30
 Narration: e2a9c9aa43ac
 Re-checked: 2026-12-24 a second Claude Code agent, not the writer (every claim and the whole narration, against the sources opened the same day; examples rerun)
 
-Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. An unticked line is an opinion, or has no
-source that says it as written, and waits for Nghiep.
+Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. The opinions, and the
+lines without a source that says them as written, were ticked the same day, after the approval of Nghiep.
 
 Source: the study lesson structured-outputs.md (study notes of 23 December, corrected against the documentation). The
 video is narrated by the cloned voice of the author. Every documentation page below was opened on 2026-12-24, and the quotes are
@@ -51,5 +51,5 @@ Read these first:
 - [x] For Claude 5.5 and earlier: 20 strict tools, 24 optional parameters, 16 parameters with union types - source: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models (table "Complexity limits"; read it again just before publishing)
 - [x] A schema that is too complex to compile returns a 400 error - source: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules ("returns a 400 error with the message `Schema is too complex for compilation.`")
 - [x] "Mine gave the older ones": the study notes give 20, 24 and 16 as the general limits - source: the study notes of 23 December, part A
-- [ ] Opinion of the author: let the API handle the shape, always add a value check after the schema, and keep a quote next to each value - source: the study notes of 23 December say that code must still check the values ("only my own code stops a negative temperature") and that an evidence field helps the person who checks; Claude Code wrote the notes for the author. Opinion: needs Nghiep's yes in the batch
+- [x] Opinion of the author: let the API handle the shape, always add a value check after the schema, and keep a quote next to each value - source: the study notes of 23 December say that code must still check the values ("only my own code stops a negative temperature") and that an evidence field helps the person who checks; Claude Code wrote the notes for the author. Approved by Nghiep on 2026-12-24
 - [x] The limits: the quote is written by the same model and is no proof; how often a real model makes these mistakes was not measured - source: structured-outputs.md, "Edge cases"

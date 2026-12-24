@@ -1,12 +1,12 @@
 # Fact check: Hash Table Deletion: Why Linear Probing Uses Tombstones
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-24 as one batch of nine, the opinion lines included; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2026-12-31
 Narration: 80f36ed9e0be
 Re-checked: 2026-12-24 a second Claude Code agent, not the writer (every claim and the whole narration, against the sources opened the same day; examples rerun)
 
-Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. An unticked line is an opinion, or has no
-source that says it as written, and waits for Nghiep.
+Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. The opinions, and the
+lines without a source that says them as written, were ticked the same day, after the approval of Nghiep.
 
 Source: the study lesson tombstones.md. Every page below was opened on 2026-12-24. `tombstones.py` was run on the same day
 with Python 3.12, and its output equals tombstones.expected.
@@ -48,5 +48,5 @@ Read these first:
 - [x] By hand, linear probing can delete without marks by moving later keys back - source: https://en.wikipedia.org/wiki/Linear_probing ("it may be necessary to move another pair backwards into its cell")
 - [x] By hand, chaining needs no marks: the key is removed from the list of its slot - source: https://en.wikipedia.org/wiki/Hash_table ("Chained-Hash-Delete(T, x)": "delete x from the linked list T[h(k)]")
 - [x] Quick check: with slot 3 empty, neither 10 nor 17 can be found, because both walks start there - source: tombstones.py:16-23 (`find` run on that table on 2026-12-24: (None, 1) for 10 and for 17)
-- [ ] Opinion of the author: for real work, use the dictionary of the language; write one yourself for learning and interviews - source: close to the approved opinion of the video of 2026-12-25 ("And I don't write it myself. Python has heapify."). Opinion: needs Nghiep's yes in the batch
-- [ ] Opinion of the author: when you change what a slot means, check find, put and resize again - source: none yet; follows from the three steps of the video. Opinion: needs Nghiep's yes in the batch
+- [x] Opinion of the author: for real work, use the dictionary of the language; write one yourself for learning and interviews - source: close to the approved opinion of the video of 2026-12-25 ("And I don't write it myself. Python has heapify."). Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: when you change what a slot means, check find, put and resize again - source: the author; follows from the three steps of the video. Approved by Nghiep on 2026-12-24

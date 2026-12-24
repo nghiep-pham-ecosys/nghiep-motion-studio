@@ -1,12 +1,12 @@
 # Fact check: Distillation Column Design in Python: Stages vs Reflux
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-24 as one batch of nine, the opinion lines included; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2026-12-29
 Narration: da8b8c42f8a8
 Re-checked: 2026-12-24 independent agent (every claim and the narration, against process-sim-lab at a29e0a2, the lecture notes and the example output)
 
 Draft of 2026-12-24. An independent agent compared the claims with their sources on 2026-12-24 and ticked the ones they support.
-Opinions and lines without a source stay open. `Reviewed-by:` waits for the approval of Nghiep.
+The opinions and the lines without a source were ticked on 2026-12-24, after the approval of Nghiep.
 
 Source: the study lesson distillation-stages.md, built from the merged work `psl-shortcut-column` (process-sim-lab pull
 request 33, merged 2026-11-25; no lab-to-prod post used it). The video is narrated by the cloned voice of the author.
@@ -59,5 +59,5 @@ Read these first:
 - [x] More vapour needs a wider column - source: https://en.wikipedia.org/wiki/Souders%E2%80%93Brown_equation (the highest vapour speed; "used for the same purpose in designing trayed fractionating columns")
 - [x] The limits: constant volatility, no component between the two keys, no prices - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/units/shortcut_column.md (Assumptions; "The keys must be adjacent")
 - [x] One lecture note takes 1.1 to 1.5 times the minimum reflux; here that is 34 to 24 stages - source: the NPTEL lecture above ("R = (1.1 – 1.5) Rmin") and column_demo.expected:4-6
-- [ ] NEW opinion, needs Nghiep's yes: show the curve, not one number, and write down why you picked the point - source: none yet; close to his approved view in the video of 2026-12-25 ("print both widths")
-- [ ] NEW opinion, needs Nghiep's yes: near an edge, check a fitted formula with a slower method - source: none yet; it follows from stage_count.expected:6-7
+- [x] Opinion of the author: show the curve, not one number, and write down why you picked the point - source: the author; close to his approved view in the video of 2026-12-25 ("print both widths"). Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: near an edge, check a fitted formula with a slower method - source: the author; it follows from stage_count.expected:6-7. Approved by Nghiep on 2026-12-24

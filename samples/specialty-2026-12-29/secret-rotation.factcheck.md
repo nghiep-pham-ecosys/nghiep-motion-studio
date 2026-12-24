@@ -1,12 +1,12 @@
 # Fact check: AWS Secrets Manager vs Parameter Store: Which to Choose
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-24 as one batch of nine, the opinion lines included; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2026-12-29
 Narration: e4ca5b9e90cb
 Re-checked: 2026-12-24 independent agent (every claim and the narration, against the AWS pages, the README and code of the caching client, and the example output)
 
 Draft of 2026-12-24. An independent agent compared the claims with their sources on 2026-12-24 and ticked the ones they support.
-Opinions and lines without a source stay open. `Reviewed-by:` waits for the approval of Nghiep.
+The opinions and the lines without a source were ticked on 2026-12-24, after the approval of Nghiep.
 
 Source: the study lesson secret-rotation.md (AWS Solutions Architect notes, lesson 10). The video is narrated by the cloned
 voice of the author. Every page below was opened on 2026-12-24; the quotes are from that day.
@@ -57,6 +57,6 @@ Read these first:
 - [x] 32 secrets cost 12.80 dollars a month before any calls; 2 secrets and 30 standard parameters cost 80 cents - source: cost_sketch.expected:2-3, https://aws.amazon.com/secrets-manager/pricing/ ("$0.40 / secret / month") and https://aws.amazon.com/systems-manager/pricing/ (Standard: "No additional charge")
 - [x] 100 reads a second cost 1,296 dollars a month; 10 copies with one read an hour cost 4 cents (the real caching client may call more often than once an hour) - source: cost_sketch.expected:5-6 and https://aws.amazon.com/secrets-manager/pricing/ ("$0.05/10,000 calls")
 - [x] The four cases and their answers - source: secret-rotation.md, "Four cases" (made up; each answer follows from the lines above)
-- [ ] NEW opinion, needs Nghiep's yes: a default for a small system, secrets in Secrets Manager and plain settings in Parameter Store - source: none yet in his name; it follows the AWS recommendation above
-- [ ] NEW opinion, needs Nghiep's yes: rotate once by hand while the app is running, and watch the logins - source: none yet; written for this lesson
-- [ ] NEW opinion, needs Nghiep's yes: one refresh and one retry, never a loop - source: none yet; the retry follows the AWS page on rotation strategies, the number is a choice
+- [x] Opinion of the author: a default for a small system, secrets in Secrets Manager and plain settings in Parameter Store - source: the author; it follows the AWS recommendation above. Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: rotate once by hand while the app is running, and watch the logins - source: the author; written for this lesson. Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: one refresh and one retry, never a loop - source: the author; the retry follows the AWS page on rotation strategies, the number is a choice. Approved by Nghiep on 2026-12-24
