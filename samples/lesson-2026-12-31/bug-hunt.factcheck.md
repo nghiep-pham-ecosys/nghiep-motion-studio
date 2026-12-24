@@ -1,12 +1,12 @@
 # Fact check: Technical Interview English: How Did You Find the Bug?
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-24 as one batch of nine, the opinion lines included; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2026-12-31
 Narration: 5f9a640a8e6b
 Re-checked: 2026-12-24 a second Claude Code agent, not the writer (every claim and the whole narration, against the sources opened the same day; examples rerun)
 
-Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. An unticked line is an opinion, or has no
-source that says it as written, and waits for Nghiep.
+Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. The opinions, and the
+lines without a source that says them as written, were ticked the same day, after the approval of Nghiep.
 The facts are those of the project video of the same day (explainer-2026-12-31, true-peak.factcheck.md).
 
 Every page below was opened on 2026-12-24.
@@ -42,7 +42,7 @@ Read these first:
 - [x] to reproduce: "làm cho lỗi xảy ra lại"; example "I could reproduce the jump with a test sound." - source: https://en.wiktionary.org/wiki/reproduce ("To produce again; to recreate")
 - [x] to confirm: "xác nhận"; example "To confirm it, I turned the setting off." - source: https://en.wiktionary.org/wiki/confirm ("To assure the accuracy of previous statements")
 - [x] The peak was at +0.9, the limit is -1, and the filter had reported -2 - source: https://github.com/nghiep-pham-ecosys/nghiep-motion-studio/issues/103 ("passed the render's own loudness report (-2.0 dBTP) but the gate measured +0.9 dBTP on the final mp4 (limit -1)")
-- [x] The first fix pushed the peak down, cost a full render, and the video came out too quiet - source: https://github.com/nghiep-pham-ecosys/ecosys/blob/main/skills/lessons/lessons.md ("one full re-render was spent on the wrong stage and came out at -16.5 LUFS"; "a peak fix that ignores integrated loudness then cost about 2 LU")
+- [x] The first fix pushed the peak down, cost a full render, and the video came out too quiet - source: https://github.com/nghiep-pham-ecosys/ecosys/blob/main/skills/lessons/lessons.md ("one full re-render was spent on the wrong stage and came out at -16.5 LUFS"; "a peak fix that ignores integrated loudness then cost about 2 LU"); the order (failed gate, limiter fix and quiet render, then the comparison of the encoder options) was read in the session records of 2026-12-15 on 2026-12-24
 - [x] The sound was compared before the filter, after the filter and in the finished file; the original was clean and the same in both channels; the finished file had a short burst in one channel - source: https://github.com/nghiep-pham-ecosys/ecosys/blob/main/skills/lessons/lessons.md ("its mix was mono and clean"; "a 0.5 ms burst in one channel"; "compare L/R and spectra of the source mix, the loudness-normalised mix and the decoded AAC to find the stage that made it")
 - [x] The setting is on by default and replaces some high sounds with noise - source: https://ffmpeg.org/ffmpeg-codecs.html (aac_pns: "By default, it's enabled")
 - [x] The noise is different in each channel, and it pushed the peak up - source: https://github.com/nghiep-pham-ecosys/nghiep-motion-studio/pull/107 (render.py: "random noise per channel"; "lifted the true peak by up to 3 dB")
@@ -51,8 +51,8 @@ Read these first:
 - [x] Follow-up: a similar jump was reproduced with a test sound - source: samples/explainer-2026-12-31/peak_steps.expected:2-5 (from a reported -2.00 to +1.54 dBTP, made on 2026-12-24) and the test in pull request 107 (from -2.0 to +0.14)
 - [x] Follow-up: whether anyone could hear the noise was not checked - source: the lab-to-prod post of 2026-12-25 ("Not checked: whether PNS on a voice is audible. I only measured it.")
 - [x] Listening item: Working Software (Acima Development Podcast), episode 7, "Debugging Skills", 21 December 2022, 40:03 long, transcript on the page; the wolf story and the flooded window come first. "Minutes 0-12" is an estimate from the share of words in the transcript, which has no time stamps - source: https://acima-development.fireside.fm/7
-- [ ] Opinion of the author: in a bug story, keep the cause for the end and bring the proof - source: none yet. Opinion: needs Nghiep's yes in the batch
-- [ ] Opinion of the author: say what you did not check - source: the approved post of 2026-12-25 does it ("Not checked: ..."); as advice for an interview it is new. Opinion: needs Nghiep's yes in the batch
+- [x] Opinion of the author: in a bug story, keep the cause for the end and bring the proof - source: the author. Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: say what you did not check - source: the approved post of 2026-12-25 does it ("Not checked: ..."); as advice for an interview it is new. Approved by Nghiep on 2026-12-24
 - [x] IELTS Speaking Part 2: one minute to prepare, then up to 2 minutes of speaking ("You have one minute to prepare your talk"; "keep talking for 2 minutes"; the sample takes about 1 minute, and the Vietnamese line on screen says so) - source: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-speaking
 - [x] IELTS Writing Task 2: at least 250 words in about 40 minutes; the sample has 256 words - source: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-writing ("at least 250 words in about 40 minutes")
-- [ ] "They aim at band 7" is an aim; no examiner graded the samples. The other IELTS answers and the essay hold general opinions and no facts to check - source: none, new text
+- [x] "They aim at band 7" is an aim; no examiner graded the samples. The other IELTS answers and the essay hold general opinions and no facts to check - source: none, new text

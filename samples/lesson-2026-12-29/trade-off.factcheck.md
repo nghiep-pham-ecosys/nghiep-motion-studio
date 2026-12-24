@@ -1,12 +1,12 @@
 # Fact check: Explain a Trade-Off in English: Two Options, One Choice
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-24 as one batch of nine, the opinion lines included; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2026-12-29
 Narration: e156ab3cdac2
 Re-checked: 2026-12-24 independent agent (every claim and the dialogue, against the pages and the example output)
 
 Draft of 2026-12-24. An independent agent compared the claims with their sources on 2026-12-24 and ticked the ones they support.
-Opinions and lines without a source stay open. `Reviewed-by:` waits for the approval of Nghiep.
+The opinions and the lines without a source were ticked on 2026-12-24, after the approval of Nghiep.
 The stage numbers are copied from the project video of the same day (explainer-2026-12-29). Every page below was opened on
 2026-12-24.
 
@@ -44,6 +44,6 @@ Read these first:
 - [x] Listening item: Ruth Chang, "How to make hard choices" (TEDSalon NY2014); from 0:00 to 6:33 she explains why neither option is best (the lesson says minutes 0–7) - source: https://www.ted.com/talks/ruth_chang_how_to_make_hard_choices/transcript (transcript times read on 2026-12-24: "What makes a choice hard" at 0:54, two jobs at 4:59, "So now we've got a puzzle" at 6:33; a Vietnamese version is in the page data)
 - [x] IELTS Speaking Part 2: one minute to prepare, then a talk of up to 2 minutes; the page says "keep talking for 2 minutes" (the sample takes about 1 minute, and the Vietnamese line on screen says so) - source: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-speaking
 - [x] IELTS Writing Task 2: at least 250 words in about 40 minutes; the sample has 258 words - source: https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-writing ("at least 250 words in about 40 minutes")
-- [ ] "They aim at band 7" is an aim; no examiner graded the samples. The other IELTS answers and the essay hold general opinions and no facts to check - source: none, new text
-- [ ] NEW opinion, needs Nghiep's yes: "it depends" is not an answer until you add two prices, one choice and what would change your mind - source: none yet; written for this lesson
-- [ ] NEW opinion, needs Nghiep's yes: when somebody asks for the cheapest, ask "to build, or to run?" and for how long - source: none yet; written for this lesson
+- [x] "They aim at band 7" is an aim; no examiner graded the samples. The other IELTS answers and the essay hold general opinions and no facts to check - source: none, new text
+- [x] Opinion of the author: "it depends" is not an answer until you add two prices, one choice and what would change your mind - source: the author; written for this lesson. Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: when somebody asks for the cheapest, ask "to build, or to run?" and for how long - source: the author; written for this lesson. Approved by Nghiep on 2026-12-24

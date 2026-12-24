@@ -1,12 +1,12 @@
 # Fact check: Claude Code Hooks: Check an Agent's Brief Before It Runs
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-24 as one batch of nine, the opinion lines included; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2026-12-30
 Narration: ec88cbed9873
 Re-checked: 2026-12-24 a second Claude Code agent, not the writer (every claim and the whole narration, against the sources opened the same day; examples rerun)
 
-Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. An unticked line is an opinion, or has no
-source that says it as written, and waits for Nghiep.
+Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. The opinions, and the
+lines without a source that says them as written, were ticked the same day, after the approval of Nghiep.
 
 Source: the study lesson brief-guard.md, built from the merged work `ecosys-lane-brief-guard` (ecosys pull request 157,
 merged 2026-12-19 06:21 UTC, 13:21 local time). The lab-to-prod post of 2026-12-30 ("Block what a file can prove") uses
@@ -57,6 +57,6 @@ Read these first:
 - [x] On an unexpected error the hook prints a note, exits with 0 and the agent starts; input that is not JSON blocks (in the secrets hook too, which reads its input with the same function); it was a choice, because it guards a working rule - source: open_excerpt.py:3-8 and _guardlib.py at 86d2451, lines 117-126 and 2235-2236 ("these hooks guard working rules, not secrets")
 - [x] The hook that guards secrets blocks on its own errors - source: .claude/hooks/secret-path-guard.py at 86d2451 (it calls `run_guard`; _guardlib.py: "Block on a reason or on a crash")
 - [x] A PreToolUse hook that times out does not block by default; onFailure "block" changes that - source: https://code.claude.com/docs/en/hooks ("a timed-out `command`, `http`, or `mcp_tool` hook doesn't block the tool call"; "set `onFailure: "block"`")
-- [ ] Opinion of the author: let a guard block only what a file can prove, warn on the rest, and replay old inputs - source: the approved post of 2026-12-30 ("let a guard block only what a file can prove, and replay old inputs to see what it catches")
-- [ ] Opinion of the author: read the reasons of a replay, not only the count; a replay shows what a rule will stop, not that the check works on a real mistake - source: none yet; it follows from the replay numbers. Opinion: needs Nghiep's yes in the batch
+- [x] Opinion of the author: let a guard block only what a file can prove, warn on the rest, and replay old inputs - source: the approved post of 2026-12-30 ("let a guard block only what a file can prove, and replay old inputs to see what it catches"). Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: read the reasons of a replay, not only the count; a replay shows what a rule will stop, not that the check works on a real mistake - source: the author; it follows from the replay numbers. Approved by Nghiep on 2026-12-24
 - [x] The limits: one workspace, 24 briefs, a correct Test line does not make a good brief - source: brief-guard.md, "Edge cases", and try_hook.expected:8

@@ -1,12 +1,12 @@
 # Fact check: FFmpeg Loudnorm True Peak: Why AAC Goes Over the Limit
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-24 as one batch of nine, the opinion lines included; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2026-12-31
 Narration: afd47c670d65
 Re-checked: 2026-12-24 a second Claude Code agent, not the writer (every claim and the whole narration, against the sources opened the same day; examples rerun)
 
-Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. An unticked line is an opinion, or has no
-source that says it as written, and waits for Nghiep.
+Draft of 2026-12-24. A ticked line was compared with its source on 2026-12-24. The opinions, and the
+lines without a source that says them as written, were ticked the same day, after the approval of Nghiep.
 
 Source: the study lesson true-peak.md, built from the merged work `nms-aac-pns-true-peak` (nghiep-motion-studio pull
 request 107, merged 2026-12-15). The lab-to-prod post of 2026-12-25 ("Measure the file you ship") used the same work.
@@ -67,6 +67,6 @@ Read these first:
 - [x] The manual calls the noise imperceptible - source: https://ffmpeg.org/ffmpeg-codecs.html (aac_pns)
 - [x] ffmpeg 6.1.1 was used for the toys - source: `ffmpeg -version` on 2026-12-24; the version of the render on 15 December is not recorded in the pull request
 - [x] The one-line check prints input_i and input_tp - source: check_file.sh:2 (run on 2026-12-24) and `measure_audio_cmd` in src/motion_studio/render.py, which uses the same filter
-- [ ] Opinion of the author: measure the file you ship, the way your gate does, and not the mix before the encoder - source: the lab-to-prod post of 2026-12-25 (content/2026-W52/2026-12-25-ai-eng-p12/post.md, status approved)
-- [ ] Opinion of the author: "The number from an earlier step is a forecast" and "If a step comes after your check, your check is too early", also for an image, a build or a report - source: none yet; it widens the approved opinion above. Opinion: needs Nghiep's yes in the batch
-- [ ] Opinion of the author: the loop stops after 2 passes on purpose, "I want a warning, not a loop that hides it" - source: the limit is in docs/spec.md, step 6; the reason is new. Opinion: needs Nghiep's yes in the batch
+- [x] Opinion of the author: measure the file you ship, the way your gate does, and not the mix before the encoder - source: the lab-to-prod post of 2026-12-25 (content/2026-W52/2026-12-25-ai-eng-p12/post.md, status approved). Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: "The number from an earlier step is a forecast" and "If a step comes after your check, your check is too early", also for an image, a build or a report - source: the author; it widens the approved opinion above. Approved by Nghiep on 2026-12-24
+- [x] Opinion of the author: the loop stops after 2 passes on purpose, "I want a warning, not a loop that hides it" - source: the limit is in docs/spec.md, step 6; the reason is new. Approved by Nghiep on 2026-12-24
