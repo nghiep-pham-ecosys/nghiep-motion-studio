@@ -1,4 +1,4 @@
-"""Check a JSON web token the way the Cognito docs list the steps. Written for this video; Python 3.12, stdlib only.
+"""Check a JSON web token in seven steps based on the Cognito docs. Written for this video; Python 3.12, stdlib only.
 
 Run:  python3 check_token.py   (offline: no AWS account, no network; every token is made up here)
 
