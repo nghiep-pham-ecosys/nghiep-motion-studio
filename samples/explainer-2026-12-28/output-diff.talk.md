@@ -1,6 +1,6 @@
 <!-- Talk file of the narrated explainer for output-diff.md (next to this file): ledger entries l2p-gitleaks-pr-title, l2p-render-short-patches, l2p-blog-xml-parser-patch. -->
 <!-- Build: MOTION_STUDIO_REF_WAV_EN=/path/to/own-voice.wav just explainer samples/explainer-2026-12-28/output-diff.md --talk samples/explainer-2026-12-28/output-diff.talk.md -->
-<!-- Thumbnail: "84 of 84 identical" / "CI never ran it" -->
+<!-- Thumbnail: "CI green" / "It never ran the patch" -->
 Title: Dependabot Alerts: Green CI Is Not Enough, Diff the Build
 Job: en-2026-12-28-output-diff-explainer
 Lang: en
@@ -11,16 +11,16 @@ Bullets:
 - What a green check ran, and what it skipped
 - Hash two builds in Python, and read the one line that changed
 - SSIM on video frames, and why the mean is not enough
-- An npm override that reached further than I meant
-- Three alerts I left open, and why
+- An npm override that also moved two other packages
+- Three css-what alerts left open on 17 December, and why
 SummaryVI: Hai bản vá thư viện đều qua CI, nhưng với một bản, CI không hề chạy phần code đã đổi. Tôi so sánh đầu ra trước và sau:
   84 trên 84 file giống hệt, 1.320 khung hình video có SSIM 0,99997. Video có code Python để so hai bản build, cách đọc SSIM,
-  một override của npm đi xa hơn dự định, và ba cảnh báo tôi cố ý để mở.
+  một override của npm chạm tới thêm hai gói khác, và lý do ba cảnh báo css-what được để mở hôm 17/12.
 Links:
 - The blog patch: https://github.com/nghiep-pham-ecosys/lab-to-prod/pull/94
 - The renderer patch: https://github.com/nghiep-pham-ecosys/lab-to-prod/pull/92
 - The CI gate: https://github.com/nghiep-pham-ecosys/lab-to-prod/pull/91
-- Why three alerts stay open: https://github.com/nghiep-pham-ecosys/lab-to-prod/issues/93
+- Why the three css-what alerts stay open: https://github.com/nghiep-pham-ecosys/lab-to-prod/issues/93
 Sources:
 - npm docs, overrides: https://docs.npmjs.com/cli/v10/configuring-npm/package-json
 - node-semver, caret ranges: https://github.com/npm/node-semver
@@ -35,13 +35,13 @@ Host: But on one of them, CI never ran the code that changed.
 Host: So the real check was a different one. I compared the output.
 Host: For the blog, 84 of 84 build files were identical.
 Host: For the video renderer, 1,320 frames, with an SSIM of 0.99997.
-[points What this video shows | What a green check really ran | Two builds, hashed and compared | Frames compared with SSIM | An override that went too far | Three alerts that stay open]
+[points What this video shows | What a green check really ran | Two builds, hashed and compared | Frames compared with SSIM | An override that reached further | Three css-what alerts left open]
 Host: I'll show you how both checks work, in small Python scripts.
-Host: And I'll show you two things that I only saw later.
-Host: One of them is a mistake of mine.
+Host: And I'll show you two things that the pull request text does not say.
+Host: One of them is an override that reached further than planned.
 
 ## What the gate checks
-[flow The gate of pull request 91 | validate + gitleaks -> ci-result: both must pass -> merge]
+[flow The gate of pull request 91 | validate + gitleaks -> ci-result: both must pass -> my merge tool]
 Host: First, the gate. I had merged it two minutes before the first patch.
 Host: A gitleaks job scans the whole history for secrets.
 Host: Checked locally, it found no leaks in 151 commits.
@@ -55,7 +55,8 @@ Host: On my own machine, 306 tests passed. Which one is missing?
 Host: The validate job installs Python packages. It runs the Python tests.
 Host: It runs a validator, and some Java samples from my posts.
 Host: It never installs the npm packages of the renderer.
-Host: And the one test that runs the renderer skips itself when they are missing.
+Host: And the one test that calls the render script skips itself without them.
+Host: Even when it runs, it only writes the subtitles. It never draws a frame.
 Host: So for this patch, green meant: nothing else broke.
 Host: It did not mean: the new renderer works.
 Host: That is not a bug in the gate. The gate was built for posts and secrets.
@@ -92,7 +93,7 @@ Host: A patch that changed nothing: 84 of 84 identical.
 Host: That is the answer that I got on the real blog.
 Host: Now a patch that writes an apostrophe in a different way, in the feed.
 Host: 83 of 84 identical. And you see the line.
-Host: Is that a problem? Most feed readers would not care.
+Host: Is that a problem? For a feed reader, maybe not.
 Host: But now it is a decision that I make, not a surprise for a reader.
 [output build_diff.expected 8-12 hl 9-9 | No patch at all, and half the files changed]
 Host: And here is the trap. No patch at all.
@@ -107,7 +108,7 @@ Host: The renderer patch was bigger.
 Host: Six alerts, one of them critical. Remotion moves from 4.0.543 to 4.0.550.
 Host: And an override forces a newer semver, because Remotion pins an old one.
 Host: A video is harder to compare than a web page.
-Host: Two renders of the same video are rarely the same bytes.
+Host: Two renders of the same video may not be the same bytes.
 Host: So I compared the pictures, frame by frame, with SSIM.
 [points SSIM in one card | Structural similarity of two pictures | Light, contrast and structure, in small windows | 1 means the same picture | source Wang et al. 2004]
 Host: SSIM compares light, contrast and structure, in small windows.
@@ -123,43 +124,44 @@ Host: Then it compares them with three other renders.
 [output frame_check.expected 1-6 hl 6-6 | frame_check.py: three made-up renders]
 Host: The same pixels: exactly 1.
 Host: A render that rounds the edges of the bar a bit differently: 0.99990.
-Host: That is the kind of change that a new library version makes.
+Host: A new library version could make a small change like that.
 Host: Now the bad one. For one second, the bar is 2 pixels lower.
 Host: The mean is still 0.99780. That looks fine.
 Host: But the lowest frame is 0.9031. And 30 frames are below 0.999.
 Host: One second of the video is wrong, and the mean hides it.
-Host: So I read the mean, then the lowest frame, and then I look at that frame.
-Host: In my real check, the lowest was 0.9998. That one second did not exist.
+Host: So read the mean, then the lowest frame, and then look at that frame.
+Host: In my real check, the lowest was 0.9998, so no frame stood out.
 
 ## The override reached further
 [output why_blocked.expected 10-17 hl 12-13 | why_blocked.py: who asks for semver, after the override]
 Host: Now the thing that I found while making this video.
 Host: The override says: semver, version 7.8.6 or newer, everywhere.
-Host: I wanted it for the Remotion packages. They ask for exactly 7.5.3.
+Host: It was meant for the Remotion packages. They ask for exactly 7.5.3.
 Host: But this script reads the lockfile, and checks every package that asks for semver.
 Host: Two Babel packages ask for version 6.
 Host: The override gave them version 7, a new major version.
-Host: That is not in my pull request text. I did not see it then.
-Host: Did anything break? The tests passed on my machine, and the frames matched.
-Host: That is exactly why the output check matters.
-Host: It caught nothing here. But it is the check that would have seen a break.
-[points What I would do next time | Read who asks for the package first | npm can scope an override to a version or a parent | Then compare the output again | source npm docs, overrides]
-Host: Next time, I would read the list before I write the override.
+Host: That is not in my pull request text. It was found five days later.
+Host: Did anything break? The new frames matched the old ones closely.
+Host: But a render only loads Babel. From the code, it does not seem to use it.
+Host: So I can't say that this part was tested.
+Host: An output check only covers the code that the output needs.
+[points A better order | Read who asks for the package first | npm can scope an override to a version or a parent | Then compare the output again | source npm docs, overrides]
+Host: So read the list first, and write the override after that.
 Host: npm can scope an override to one version or one parent package.
-Host: I have not tried that here. It is a note for the next patch.
+Host: That was not tried here. It is a note for the next patch.
 
-## Three alerts I left open
+## Three css-what alerts left open
 Short: The fix exists, and I can't install it | The fix is css-what 8.1.0, but svgo asks for ^7. One small range blocks a security update. | Bản sửa là css-what 8.1.0, nhưng svgo chỉ nhận ^7.
 [output why_blocked.expected 4-8 hl 5-6 | why_blocked.py: who asks for css-what in the blog]
-Host: The blog had three more alerts, for a package called css-what.
+Host: On 17 December, the blog also had three alerts for a package called css-what.
 Host: Their fix is version 8.1.0. And I could not install it.
 Host: Two packages ask for css-what with a caret, version 7.
 Host: A caret allows new minor versions. It does not allow a new major.
-Host: And svgo 4.1.0 is already the newest. Astro asks for it.
+Host: And svgo 4.1.0 was already the newest that day. Astro asks for it.
 [flow The chain | astro 7.4.11 -> svgo ^4.1.0 -> css-what ^7.0.0 -> the fix 8.1.0 is not allowed]
-Host: I could force it, with an override, like on the renderer.
+Host: An override could force it, like on the renderer.
 Host: But that would be a forced major version, on purpose this time.
-Host: So I wrote it down in the issue. They stay open until svgo moves.
+Host: So the issue says it: these three stay open until svgo moves.
 Host: An open alert with a reason is better than a closed alert with a guess.
 
 ## My rule, and where it stops
@@ -169,7 +171,7 @@ Host: Here is my rule. For a dependency patch, compare the output before and aft
 Host: Not only the tests.
 Host: Green says the tests pass, and no secret leaked.
 Host: The output diff says the readers will see the same thing.
-Host: And first, check what CI ran. Mine skipped the one test that mattered.
+Host: And first, check what CI ran. Mine never started the new renderer.
 [points Where the rule stops | Identical files need a reproducible build | Same output does not prove the fix works | A mean can hide a bad second | One repository, two patches]
 Host: The rule has limits.
 Host: It needs a build that gives the same bytes twice.

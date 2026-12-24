@@ -10,6 +10,6 @@ pip install -r tools/requirements.txt
 python -m pytest -q
 python tools/validate.py
 tools/run_samples.sh
-# tests/test_render.py at 134e4ef, lines 56-57: the one test that runs the renderer
+# tests/test_render.py at 134e4ef, lines 56-57: the one test that calls render.mjs (--srt-only)
 @pytest.mark.skipif(not (ROOT / "render/short/node_modules/yaml").exists() or not shutil.which("node"),
                     reason="render/short dependencies are not installed")
