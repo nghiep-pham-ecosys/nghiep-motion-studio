@@ -1,0 +1,6 @@
+2 passwords and 30 plain settings, storage per month
+  all 32 in Secrets Manager                        $12.80
+  2 in Secrets Manager, 30 standard parameters     $0.80
+one secret, calls per month
+  read on every request, 100 per second    259,200,000 calls  $1,296.00
+  10 app copies, each reads once per hour        7,200 calls  $0.04

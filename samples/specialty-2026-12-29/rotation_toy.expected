@@ -1,0 +1,32 @@
+1. cache of 60 min
+  min  0  ok as app
+  min 10  ok as app
+  min 20  -- the password is rotated --
+  min 21  LOGIN FAILED
+  min 45  LOGIN FAILED
+  min 61  ok as app
+  min 90  ok as app
+2. read once at the start (environment variable)
+  min  0  ok as app
+  min 10  ok as app
+  min 20  -- the password is rotated --
+  min 21  LOGIN FAILED
+  min 45  LOGIN FAILED
+  min 61  LOGIN FAILED
+  min 90  LOGIN FAILED
+3. cache of 60 min, refresh and retry once
+  min  0  ok as app
+  min 10  ok as app
+  min 20  -- the password is rotated --
+  min 21  ok as app, after 1 refresh
+  min 45  ok as app
+  min 61  ok as app
+  min 90  ok as app
+4. cache of 60 min, two alternating users
+  min  0  ok as app
+  min 10  ok as app
+  min 20  -- the password is rotated --
+  min 21  ok as app
+  min 45  ok as app
+  min 61  ok as app_clone
+  min 90  ok as app_clone

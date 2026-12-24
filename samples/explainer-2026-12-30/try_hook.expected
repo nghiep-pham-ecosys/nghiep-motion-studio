@@ -1,0 +1,19 @@
+seven made-up briefs              first   merged
+1  no Test line                   BLOCK   BLOCK
+2  just ci: no such recipe        BLOCK   BLOCK
+3  npm run lint: no such script   BLOCK   BLOCK
+4  a fix without a Checked line   BLOCK   BLOCK
+5  a command that no file names   BLOCK   warn
+6  a good brief                   pass    pass
+7  the goal says: make it better  pass    pass
+
+brief 2, merged version, exit code 2:
+lane-brief-guard: the Test command `env -C acme-lab just ci`
+names the just recipe `ci`, which acme-lab/justfile does not
+define (recipes: lint, test)
+
+brief 5, merged version, exit code 0:
+lane-brief-guard: the Test command `env -C acme-lab python3
+tools/smoke.py` (`python3 tools/smoke.py`) is not in
+acme-lab's README, CI workflows, justfile, Makefile or
+package.json; check that it is how the repo runs its tests

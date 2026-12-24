@@ -1,0 +1,18 @@
+fewest stages 13.26, smallest reflux 1.94
+R / R_min  reflux R  vapour  stages
+1.05           2.04    3.04    38.0
+1.1            2.13    3.13    34.1
+1.2            2.33    3.33    29.8
+1.5            2.91    3.91    23.6
+3              5.82    6.82    17.0
+
+17 stages in place of 38: 2.25 times the vapour
+17 stages in place of 30: 2.05 times the vapour
+38 stages in place of 30: 9 % less vapour
+
+ValueError: reflux R = 1.94000194 is too close to R_min = 1.94 for a finite stage count
+
+textbook case
+  fewest stages    4.3804   by hand 4.3804
+  smallest reflux  0.6661   printed 0.6663
+  benzene to top   0.9985   printed 0.9985

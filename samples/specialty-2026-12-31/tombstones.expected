@@ -1,0 +1,20 @@
+slot                    0   1   2   3   4   5   6
+put 3, 10, 17           _   _   _   3  10  17   _
+empty the slot of 10    _   _   _   3   _  17   _
+find 17: (None, 2)
+mark the slot of 10     _   _   _   3 DEL  17   _
+find 17: (5, 3)
+
+put 17, too early       _   _   _   3  17  17   _
+put 17, correct         _   _   _   3 DEL  17   _
+too early, delete 17    _   _   _   3 DEL  17   _
+find 17: (5, 3)
+put 24, correct         _   _   _   3  24  17   _
+
+1,009 slots, 1 living key: slots looked at for a key that is not there
+    0 deleted keys:     1   after a rebuild: 1
+  100 deleted keys:   101   after a rebuild: 1
+  500 deleted keys:   501   after a rebuild: 1
+ 1008 deleted keys:  1009   after a rebuild: 1
+
+quadratic probing, 7 slots, home slot 3: [3, 4, 0, 5, 5, 0, 4]
