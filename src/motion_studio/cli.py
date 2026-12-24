@@ -692,7 +692,7 @@ def _thumbnail_line(manifest: dict) -> str:
 
 
 def _cmd_finish_upload(args: argparse.Namespace) -> int:
-    from .publish import PublishError, finish
+    from .publish import CHECK_FAILED_EXIT, PublishError, finish
 
     try:
         done = finish(Path(args.staged), result_file=Path(args.result) if args.result else None, run_id=args.run,
@@ -703,11 +703,12 @@ def _cmd_finish_upload(args: argparse.Namespace) -> int:
     for entry in done.files:
         print(f"OK   {entry['path']} -> {entry['remote_id']} (private until {entry['publish_at']})")
     print(f"OK   upload record: {done.record}")
+    print("\n".join(done.check_lines))
     if done.cleaned:
         print(f"OK   {done.cleaned.job}: removed {len(done.cleaned.deleted)} file(s), {workdir.human(done.cleaned.freed)}")
     if done.note:
         print(f"NOTE {done.note}")
-    return 0
+    return CHECK_FAILED_EXIT if done.check_failed else 0
 
 
 def _cmd_video(args: argparse.Namespace) -> int:
@@ -1191,11 +1192,12 @@ def build_parser() -> argparse.ArgumentParser:
     su.set_defaults(func=_cmd_stage_upload)
 
     fu = sub.add_parser("finish-upload", help="after the youtube-upload workflow: write <job>/upload.json from its "
-                        "result and clean the job once every video is uploaded")
+                        "result and clean the job once every video is uploaded; exit 1: nothing recorded or the cleanup "
+                        "was refused, exit 3: recorded, but the live check on YouTube failed")
     fu.add_argument("staged", help="the <job>.<lang>.staged.json written by stage-upload")
     fu.add_argument("--result", help="a result.json already downloaded (default: the workflow run's artifact, via gh)")
     fu.add_argument("--run", help="the workflow run id, a tag run or a queue run (default: the newest live run "
-                    "with the result: a green tag run, or a queue run where the batch is complete)")
+                    "with the result: a green tag run, or a red tag run or a queue run where the batch is complete)")
     fu.add_argument("--no-clean", action="store_true", help="write the upload record only")
     fu.add_argument("--copy-to", metavar="REMOTE:PATH", help=f"copy the master mp4s with rclone before the cleanup "
                     f"(default: ${workdir.CLOUD_COPY_ENV}; off when unset)")
@@ -1224,7 +1226,8 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--finish-only", dest="mode", action="store_const", const="finish-only",
                       help="never dispatch: the scheduled run uploaded the batches")
     mode.add_argument("--dispatch", dest="mode", action="store_const", const="dispatch",
-                      help="dispatch every job not finished yet, then finish-upload it")
+                      help="dispatch every job not finished yet, then finish-upload it, also when gh cannot tell "
+                           "whether it is up; a batch with a complete upload is not dispatched again")
     ud.set_defaults(mode="auto")
     ud.add_argument("--lang", default="en", help="the staging record <job>.<lang>.staged.json to take (default: en)")
     ud.add_argument("--lab-to-prod", metavar="DIR", help="the lab-to-prod checkout the dispatch runs in (default: "

@@ -32,11 +32,12 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
     Pacific day. When ``gh run list`` fails, staging is refused (fail closed).
 
 ``finish`` (``motion-studio finish-upload``)
-    Reads ``result.json`` of the batch from the newest live workflow run that has it (a green tag run's artifact
-    ``youtube-upload-<tag>``, or ``<tag>/result.json`` in a queue run's ``youtube-upload-queue`` when complete, even
-    if another batch turned that run red), or from ``--run`` or a file; writes
-    ``<job>/upload.json`` in the format of "Work dir and disk" (merged with an earlier record of the job), then runs
-    ``clean --after-upload`` once every finished video of the job is uploaded.
+    Reads ``result.json`` of the batch from the newest live workflow run that has it (a tag run's artifact
+    ``youtube-upload-<tag>``, or ``<tag>/result.json`` in a queue run's ``youtube-upload-queue``; from a red run only
+    when it is complete, since a failed live check or another batch can turn a run red), or from ``--run`` or a file;
+    writes ``<job>/upload.json`` in the format of "Work dir and disk" (merged with an earlier record of the job), with
+    lab-to-prod's ``live_check`` block of the batch when the result has one, then runs ``clean --after-upload`` once
+    every finished video of the job is uploaded, whatever the live check says.
 
 Every ``gh`` call goes through :class:`Gh`, so tests use a fake. Nothing here calls YouTube, runs a workflow or
 publishes a release.
@@ -70,6 +71,8 @@ ARTIFACT = "youtube-upload"  # artifacts: "youtube-upload-<tag>" (result.json), 
 MAX_QUEUE_RUNS = 30  # queue runs to look into, newest first: one a day, artifacts are kept 30 days
 MANIFEST = "manifest.json"
 RESULT = "result.json"
+LIVE_CHECK = "live_check"  # lab-to-prod's block in result.json; in upload.json the same blocks by batch tag
+CHECK_FAILED_EXIT = 3  # finish-upload: the upload is recorded, but the live check failed on YouTube
 STATE_BRANCH = "publish-state"  # lab-to-prod keeps published.json (post Shorts uploaded by publish.yml) there
 DAILY_UPLOADS = 10  # uploads per Pacific day, as lab-to-prod's publish/youtube_dispatch.py (DAILY_UPLOADS)
 VERSION = 1
@@ -674,7 +677,7 @@ class DailyCount:
                 f"this batch = {self.total} of {self.limit}{low}; the count resets at {self.reset_text(tz, now)}")
 
 
-NO_ARTIFACTS = ("no valid artifacts", "no artifacts")  # what gh says for a run without artifacts
+NO_ARTIFACTS = ("no valid artifacts", "no artifact")  # what gh says for a run without (the named) artifacts
 
 
 def _results_since(gh: Gh, repo: str, since: _dt.date, notes: list[str]) -> list[dict[str, Any]]:
@@ -834,6 +837,11 @@ def read_staged(path: Path) -> dict[str, Any]:
     return data
 
 
+def _has_none(error: str) -> bool:
+    """True when gh says the run has no such artifact; False for any other failure (network, sign-in)."""
+    return any(text in error.lower() for text in NO_ARTIFACTS)
+
+
 def _download(gh: Gh, repo: str, run_id: str, artifact: str, into: Path) -> str | None:
     """Download one artifact of a run into ``into``; the error text when gh cannot (for example no such artifact)."""
     into.mkdir(parents=True, exist_ok=True)
@@ -847,11 +855,14 @@ def _download(gh: Gh, repo: str, run_id: str, artifact: str, into: Path) -> str 
 def fetch_result(gh: Gh, repo: str, tag: str, run_id: str | None = None) -> dict[str, Any]:
     """``result.json`` of ``tag`` from the newest live run of the workflow that has it.
 
-    A tag run (``youtube upload live <tag>``) counts when it ended green; its artifact ``youtube-upload-<tag>`` holds
-    ``result.json``. A queue run (``youtube upload live queue``) counts whatever its conclusion, because another
+    A tag run (``youtube upload live <tag>``) has ``result.json`` in its artifact ``youtube-upload-<tag>``. A green
+    one counts. One that did not end green counts only when its result is ``complete``: a failed live check turns a
+    run red although every item is up. Without an artifact, or incomplete, the search goes on. A queue run (``youtube upload live queue``) counts whatever its conclusion, because another
     batch can turn it red: its artifact ``youtube-upload-queue`` holds ``<tag>/result.json`` for every batch, and the
     one of ``tag`` is taken only when it is there and ``complete``. Runs are tried newest first, so a newer tag run
-    wins over an older queue run and the other way round. ``run_id`` names the run: its tag artifact, else the queue
+    wins over an older queue run and the other way round. When gh cannot download an artifact for another reason than
+    having none, this raises: the caller must not take "cannot tell" for "not uploaded" (:class:`NoUploadYet`) and
+    dispatch the batch again. ``run_id`` names the run: its tag artifact, else the queue
     artifact's ``<tag>/result.json``.
     """
     if not NAME_RE.fullmatch(tag):
@@ -876,17 +887,28 @@ def fetch_result(gh: Gh, repo: str, tag: str, run_id: str | None = None) -> dict
         for run in done:
             rid = str(run["databaseId"])
             if run["displayTitle"] == title:
-                if run.get("conclusion") != "success":
-                    notes.append(f"tag run {rid} ended {run.get('conclusion')}")
-                    continue
+                green, ended = run.get("conclusion") == "success", f"tag run {rid} ended {run.get('conclusion')}"
                 error = _download(gh, repo, rid, f"{ARTIFACT}-{tag}", Path(tmp) / rid)
-                if error is not None:
+                path = Path(tmp) / rid / RESULT
+                if green and error is not None:
                     raise PublishError(f"run {rid} uploaded {tag} but its artifact cannot be read: {error}")
-                return read_json(Path(tmp) / rid / RESULT)
+                if error is not None and not _has_none(error):
+                    raise PublishError(f"{ended} and its artifact cannot be downloaded: {error}")
+                if not green and (error is not None or not path.is_file()):
+                    notes.append(f"{ended} without a result")
+                    continue
+                result = read_json(path)
+                if green or result.get("complete") is True:
+                    return result
+                notes.append(f"{ended} and left {tag} incomplete")
+                continue
             if queue_tried >= MAX_QUEUE_RUNS:
                 continue
             queue_tried += 1
-            if _download(gh, repo, rid, f"{ARTIFACT}-{QUEUE}", Path(tmp) / rid) is not None:
+            error = _download(gh, repo, rid, f"{ARTIFACT}-{QUEUE}", Path(tmp) / rid)
+            if error is not None:
+                if not _has_none(error):
+                    raise PublishError(f"the artifact of queue run {rid} cannot be downloaded: {error}")
                 notes.append(f"queue run {rid} has no {ARTIFACT}-{QUEUE}")
                 continue
             path = Path(tmp) / rid / tag / RESULT
@@ -955,8 +977,11 @@ def uploaded_files(staged: dict[str, Any], result: dict[str, Any]) -> list[dict[
     return out
 
 
-def write_record(job: Path, files: list[dict[str, Any]]) -> Path:
-    """Write ``<job>/upload.json`` (version 1, status uploaded), keeping the entries of earlier uploads of the job."""
+def write_record(job: Path, files: list[dict[str, Any]], tag: str | None = None,
+                 live_check: dict[str, Any] | None = None) -> Path:
+    """Write ``<job>/upload.json`` (version 1, status uploaded), keeping the entries of earlier uploads of the job.
+    ``live_check`` goes under ``live_check.<tag>``, so the batches of one job stay apart; without one, what an earlier
+    run recorded for the batch stays."""
     record = job / workdir.UPLOAD_RECORD
     data: dict[str, Any] = {"version": workdir.UPLOAD_RECORD_VERSION, "status": "uploaded", "job": job.name, "files": []}
     if record.exists():
@@ -969,8 +994,51 @@ def write_record(job: Path, files: list[dict[str, Any]]) -> Path:
     for entry in files:
         by_path[entry["path"]] = entry
     data["files"] = sorted(by_path.values(), key=lambda e: e["path"])
+    if tag and live_check is not None:
+        old_checks = data.get(LIVE_CHECK)
+        data[LIVE_CHECK] = {**(old_checks if isinstance(old_checks, dict) else {}), tag: live_check}
     _write_json(record, data)
     return record
+
+
+def recorded_check(job: Path, tag: str) -> dict[str, Any] | None:
+    """The live check of batch ``tag`` in ``<job>/upload.json``; None when there is none."""
+    try:
+        checks = read_json(Path(job) / workdir.UPLOAD_RECORD).get(LIVE_CHECK)
+    except PublishError:
+        return None
+    block = checks.get(tag) if isinstance(checks, dict) else None
+    return block if isinstance(block, dict) else None
+
+
+def _texts(value: Any) -> list[str]:
+    return [" ".join(str(v).split()) for v in value] if isinstance(value, list) else []
+
+
+def check_lines(staged: dict[str, Any], block: dict[str, Any] | None) -> list[str]:
+    """What the live check of a batch says: one line for the batch, then one for each item with a problem or a
+    warning, or that is not checked to the end."""
+    tag = staged["tag"]
+    if block is None:
+        return [f"NOTE live check of {tag}: none in the result (not checked against YouTube)"]
+    status = str(block.get("status"))
+    items = {str(k): v for k, v in block["items"].items() if isinstance(v, dict)} \
+        if isinstance(block.get("items"), dict) else {}
+    mark = {"passed": "OK  ", "failed": "FAIL"}.get(status, "NOTE")
+    error = f": {' '.join(str(block['error']).split())}" if block.get("error") else ""
+    out = [f"{mark} live check of {tag}: {status}{error} ({len(items)} item(s), {block.get('checked_at') or 'no time'})"]
+    for key, item in sorted(items.items()):
+        problems, warnings = _texts(item.get("problems")), _texts(item.get("warnings"))
+        if item.get("status") != "passed" or problems or warnings:
+            out.append(f"     {key} ({item.get('video_id')}) {item.get('status')}: "
+                       + ("; ".join(problems + [f"warning: {w}" for w in warnings]) or "no details"))
+    if status == "failed":
+        repo = repo_name(staged.get("repo"))
+        out.append("     the videos are up: correct them on YouTube, do not stage the batch again; after the next "
+                   "youtube-upload run has checked it, run finish-upload again")
+        out.append(f"     the draft release keeps the files (video, SRT, thumbnail): gh release download {tag} "
+                   f"--repo {repo}")
+    return out
 
 
 @dataclass
@@ -980,6 +1048,12 @@ class Finished:
     cleaned: workdir.CleanResult | None = None
     waiting: list[str] = field(default_factory=list)  # finished videos of the job not uploaded yet
     note: str | None = None
+    check: dict[str, Any] | None = None  # the batch's live_check block in the record
+    check_lines: list[str] = field(default_factory=list)
+
+    @property
+    def check_failed(self) -> bool:
+        return self.check is not None and self.check.get("status") == "failed"
 
 
 def finish(staged_path: Path, gh: Gh | None = None, result_file: Path | None = None, run_id: str | None = None,
@@ -990,8 +1064,10 @@ def finish(staged_path: Path, gh: Gh | None = None, result_file: Path | None = N
     result = read_json(result_file) if result_file else fetch_result(gh, repo_name(staged.get("repo")), staged["tag"], run_id)
     files = uploaded_files(staged, result)
     job = staged_path.resolve().parent
-    record = write_record(job, files)
-    out = Finished(record, files)
+    block = result.get(LIVE_CHECK)
+    record = write_record(job, files, staged["tag"], block if isinstance(block, dict) else None)
+    out = Finished(record, files, check=recorded_check(job, staged["tag"]))
+    out.check_lines = check_lines(staged, out.check)
     if not clean:
         out.note = "cleanup skipped (--no-clean)"
         return out
@@ -1006,6 +1082,6 @@ def finish(staged_path: Path, gh: Gh | None = None, result_file: Path | None = N
         return out
     try:
         out.cleaned = workdir.clean_after_upload(record, root, copy_to=copy_to)
-    except workdir.WorkDirError as exc:
-        raise PublishError(str(exc)) from exc
+    except workdir.WorkDirError as exc:  # the upload and its check are recorded: do not lose what the check said
+        raise PublishError("\n".join([str(exc), *out.check_lines])) from exc
     return out

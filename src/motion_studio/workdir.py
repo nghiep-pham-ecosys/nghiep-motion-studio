@@ -43,7 +43,7 @@ JOB_MARKER = ".motion-studio-job"
 UPLOAD_RECORD = "upload.json"
 UPLOAD_RECORD_VERSION = 1
 KEEP_NAMES = frozenset({JOB_MARKER, UPLOAD_RECORD, "scenes.json", "factcheck.md"})
-KEEP_SUFFIXES = (".srt",)
+KEEP_SUFFIXES = (".srt", ".staged.json")  # the staging record: finish-upload can run again after a cleanup
 KEEP_SCRIPTS = frozenset({"script.md", "script.txt", "script.json"})  # the script, at the top of the job only
 SHORTS_DIR = "shorts"
 
@@ -189,7 +189,8 @@ def exclusive(job: Path) -> Iterator[bool]:
 
 
 def kept(rel: PurePosixPath) -> bool:
-    """True for the files a cleanup keeps: the record, scenes.json, the script, subtitles and the job marker."""
+    """True for the files a cleanup keeps: the upload and staging records, scenes.json, the script, subtitles
+    and the job marker."""
     name = rel.name
     return (name in KEEP_NAMES or name.endswith(KEEP_SUFFIXES) or (len(rel.parts) == 1 and name in KEEP_SCRIPTS))
 

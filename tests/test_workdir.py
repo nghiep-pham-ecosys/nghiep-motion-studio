@@ -106,13 +106,14 @@ class StripTest(TempWorkDir):
             "rag.en.mp4": 100, "rag.en.burned.mp4": 50, "rag.en.srt": 5, "rag.en.timeline.json": 5,
             "visuals/diagram-1.mp4": 30, "shorts/one.en.mp4": 20, "shorts/one.en.srt": 3, "scenes.json": 2,
             "script.md": 2, "script.mp4": 7, ".render-abc/scene-0000.mp4": 10, "upload.json": 2,
+            "rag.en.staged.json": 4,
         })
         freed, deleted = workdir.strip_job(job, self.root)
         self.assertEqual(freed, 100 + 50 + 5 + 30 + 20 + 7 + 10)
         self.assertIn("visuals/diagram-1.mp4", deleted)
         left = sorted(p.relative_to(job).as_posix() for p in job.rglob("*") if p.is_file())
-        self.assertEqual(left, [workdir.JOB_MARKER, "rag.en.srt", "scenes.json", "script.md", "shorts/one.en.srt",
-                                "upload.json"])
+        self.assertEqual(left, [workdir.JOB_MARKER, "rag.en.srt", "rag.en.staged.json", "scenes.json", "script.md",
+                                "shorts/one.en.srt", "upload.json"])
         self.assertFalse((job / "visuals").exists(), "empty folders are removed")
 
     def test_links_are_removed_not_followed(self):
