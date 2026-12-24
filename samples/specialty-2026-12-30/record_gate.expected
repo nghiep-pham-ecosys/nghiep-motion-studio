@@ -1,0 +1,14 @@
+{
+ "sample": "A-3",
+ "temperature_K": -77,
+ "area_m2_g": 1250,
+ "evidence": "measured at 77 K"
+}
+valid JSON: yes   shape errors: None
+
+cut off             REJECT  1 ending: max_tokens
+a missing field     REJECT  2 shape: fields differ: ['area_m2_g']
+-77 kelvin          REJECT  3 value: temperature_K = -77
+a made-up 298       REJECT  4 source: the quote is not in the text
+the correct record  ACCEPT  T = 77 K
+the drying step     ACCEPT  T = 393 K

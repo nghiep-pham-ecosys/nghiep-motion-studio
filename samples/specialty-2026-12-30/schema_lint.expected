@@ -1,0 +1,5 @@
+first try: 3 finding(s)
+  silent  record.sample: minLength is not enforced
+  400     record.temperature_K: exclusiveMinimum
+  silent  record.uptake: no keys, only {} comes back
+fixed: 0 finding(s)

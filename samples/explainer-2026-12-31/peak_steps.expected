@@ -1,0 +1,8 @@
+step                          true peak   left minus right
+loudnorm reports               -2.00
+the WAV, measured              -1.57      -91.0 dB
+AAC, noise substitution off    -0.43      -40.4 dB
+AAC, noise substitution on     +1.54      -4.6 dB
+
+pass 0: target -2.00   file -14.1 LUFS, -0.43 dBTP
+pass 1: target -3.07   file -14.1 LUFS, -1.85 dBTP
