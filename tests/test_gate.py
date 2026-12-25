@@ -83,7 +83,10 @@ def drift_report(median_s: float = 0.02, mean_abs_s: float = 0.05) -> DriftRepor
 
 def write_subtitles(video: Path, report: DriftReport | None = None) -> None:
     video.with_suffix(".srt").write_text("1\n00:00:00,100 --> 00:00:01,500\nAcme makes rockets.\n", encoding="utf-8")
-    video.with_suffix(".drift.json").write_text((report or drift_report()).json(), encoding="utf-8")
+    video.with_suffix(".lines.json").write_text(
+        json.dumps([{"scene": "a", "text": "Acme makes rockets.", "start_s": 0.0, "end_s": 1.5}]), encoding="utf-8")
+    data = json.loads((report or drift_report()).json()) | {"heard": ["Acme makes rockets."]}
+    video.with_suffix(".drift.json").write_text(json.dumps(data), encoding="utf-8")
 
 
 SCENES = {
@@ -488,8 +491,8 @@ class MediaTest(unittest.TestCase):
         report = run_gate(video, scenes, "en", SHORT)
         self.assertTrue(report.ok, report.summary())
         self.assertEqual([c.name for c in report.checks],
-                         ["duration", "loudness", "black-frames", "subtitle-drift", "static-stretch", "camera-moves",
-                          "still-repeats", "fact-check"])
+                         ["duration", "loudness", "black-frames", "subtitle-drift", "line-reads", "static-stretch",
+                          "camera-moves", "still-repeats", "fact-check"])
         self.assertTrue(json.loads(report.json())["ok"])
 
     def run_cli(self, *argv: str) -> tuple[int, str]:
@@ -514,7 +517,7 @@ class MediaTest(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertEqual({c["name"]: c["ok"] for c in report["checks"]},
                          {"duration": True, "loudness": False, "black-frames": False, "subtitle-drift": True,
-                          "static-stretch": True, "camera-moves": True, "still-repeats": True, "fact-check": True})
+                          "line-reads": True, "static-stretch": True, "camera-moves": True, "still-repeats": True, "fact-check": True})
 
     def test_cli_check_drift_measures_first(self):
         from motion_studio.subtitles import Word

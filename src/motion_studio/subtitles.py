@@ -775,6 +775,18 @@ def video_size(video: Path, ffprobe: str = "ffprobe") -> tuple[int, int]:
     return w, h
 
 
+def write_drift(video: Path, report: DriftReport, words: list[Word]) -> None:
+    """Write ``.drift.json``: the report and, when ``.lines.json`` exists, the words heard in each narration line
+    (``heard``, in the order of that file; the gate's ``line-reads`` check judges them)."""
+    from .reads import heard_by_line
+
+    data = json.loads(report.json())
+    lines = sidecar(video, ".lines.json")
+    if lines.is_file():
+        data["heard"] = heard_by_line(json.loads(lines.read_text(encoding="utf-8")), words)
+    sidecar(video, ".drift.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def write_srt(video: Path, lines: list[dict[str, Any]], width_px: int, height_px: int,
               use_audio: bool = True) -> tuple[Path, list[Cue]]:
     """Write ``<name>.srt`` next to ``video``; with ``use_audio`` the cues follow the speech in its audio track."""
