@@ -826,8 +826,8 @@ names end in `lesson`, `project` or `specialty`):
    there is no fallback voice.
 2. `voice-*`: each video up to its `voice` step; for a cloned narrator then
    `trim-tails JOB`, which cuts more than 2.5 s of silence at the end of a
-   cached line to 0.35 s, with a stray sound under 0.6 s after it. Dead air
-   with speech after it is only named, never cut.
+   cached line to 0.35 s. A line with any sound after dead air (a stray noise
+   or its last word) is not changed: the log names it with the times.
 3. `line-check-*`: `line-check JOB` hears every cached line with faster-whisper
    `base` on the CPU, hears the suspects again with `large-v3-turbo`, and lists
    the lines to listen to: other words than the script, read twice, or too long
@@ -842,14 +842,22 @@ or of the talk and its source, so an edited script runs again; after another
 change (a repaired line, a new image) use `--redo STEP`, which forgets the step
 and the later steps of the same video.
 
+Do not run `render-day` next to another build kit: the two share no lock.
+
 **Memory gate.** A step starts after two good readings in a row, one minute
 apart: WSL available at least 4608 MB, Windows free at least 2048 MB
-(`--start-wsl-mb`, `--start-win-mb`) and no other build or render. While it
-runs, memory is read after 20 s and then every minute. After two low readings
-in a row (Windows free under 700 MB or WSL available under 2048 MB;
-`--stop-win-mb`, `--stop-wsl-mb`) its process group and the clone worker on
-Windows are stopped and the run waits again. A reading that Windows does not
-answer never starts a step and does not count as a recovery. `--quiet
+(`--start-wsl-mb`, `--start-win-mb`; the first is refused under the guard's
+4000 MB floor) and no other build or render. While it runs, memory is read
+after 20 s and then every minute. The step is stopped after two low readings in
+a row (Windows free under 700 MB or WSL available under 2048 MB;
+`--stop-win-mb`, `--stop-wsl-mb`), after a low one that is followed by one
+Windows does not answer, or after 3 unanswered in a row. Its process group ends,
+and for a step that can use the clone also the clone workers on Windows that
+were not there before the step started; when that list could not be read, none is
+stopped (WARN). Then the run waits again. A step that the heavy-job guard
+refuses for lack of memory is paused the same way (the guard creates the file
+in `MOTION_STUDIO_MEMORY_MARK`). After 3 memory pauses of one step the run ends
+(GAVE UP, exit 7). An unanswered reading never starts a step. `--quiet
 13:40-16:45` (may be given again; over midnight too) starts nothing in that
 window and stops a running step within a minute. Finished voice lines stay
 cached, so a stopped voice step goes on where it was; a stopped render step
@@ -862,10 +870,10 @@ run ends (exit 3). The cloned narrator needs `MOTION_STUDIO_REF_WAV_EN` (or
 `~/.cache/nghiep-motion-studio/clone-en-win`).
 
 `<work dir>/render-day/DATE/` holds `status.txt` (START, CHECK, PEAK, DONE,
-PAUSED, WINKILL, FAILED, BLOCKED, DXG, ALL DONE), `memory.txt` (every reading),
+PAUSED, WINKILL, WARN, GAVE UP, FAILED, BLOCKED, DXG, ALL DONE), `memory.txt` (every reading),
 `log.txt` (the output of the steps), `line-check-*.txt` and `done/` (the marks).
 Exit codes: 0 done, 2 a step failed, 3 GPU opened, 4 bridge check failed, 5 bad
-input, 6 another `render-day` is running. `--dry-run` prints the plan and starts
+input, 6 another `render-day` is running, 7 short of memory. `--dry-run` prints the plan and starts
 nothing.
 
 ## Work dir and disk (issue 22)
@@ -1592,7 +1600,8 @@ CLI (`guard.py`), not in a runbook:
   the `Win32_Process` rows by `CommandLine` (`chatterbox_worker`), not by exe
   path: the venv's `python.exe` is a launcher of about 4 MB, and the python it
   starts holds the model (3.2 GB at peak). The working sets of all matches are
-  summed, and `stop_clone_workers` stops each by its `ProcessId`.
+  summed. `stop_clone_workers` stops by `ProcessId` each one that is not in the
+  list taken before the step, then asks again which are gone.
 - **Not under /tmp (issue 125).** A WSL restart after an out-of-memory stop
   emptied `/tmp` in the middle of a multi-hour render, with its venv and
   inputs. So a long job refuses (exit 3) any input, venv or output folder under

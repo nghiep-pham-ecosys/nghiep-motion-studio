@@ -42,7 +42,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable, Iterator, Mapping, Sequence
+from typing import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
 from .cpuonly import CPU_ENV
 
@@ -51,6 +51,7 @@ KINDS = (GPU, CPU)
 ALLOW_GPU_ENV = "MOTION_STUDIO_ALLOW_GPU"
 LOCK_DIR_ENV = "MOTION_STUDIO_LOCK_DIR"
 ALLOW_TMP_ENV = "MOTION_STUDIO_ALLOW_TMP_INPUTS"  # "1": long jobs may read and write under /tmp (tests only)
+MEMORY_MARK_ENV = "MOTION_STUDIO_MEMORY_MARK"  # a file to create when the memory floor refuses (render-day sets it)
 CLONE_VENV_ENV = "MOTION_STUDIO_CLONE_EN_VENV"  # a named clone venv may be a bridge to a GPU worker outside WSL
 MIN_AVAILABLE_MB = 4000  # MemAvailable before a heavy step (two heavy jobs fit in 10 GB only above this)
 MAX_SWAP_PAGES = 25  # pages swapped in + out over SWAP_SAMPLE_S (100 KiB/s): more means the machine is thrashing
@@ -66,6 +67,10 @@ _held_lock = threading.Lock()
 
 class GuardError(RuntimeError):
     """The guard refused a step: the message says why and what to do."""
+
+
+class MemoryRefusal(GuardError):
+    """Too little memory now; the same command may run later."""
 
 
 # --- not under /tmp ---------------------------------------------------------------------------------------------
@@ -279,7 +284,7 @@ def hold(kind: str, what: str, *, environ: Mapping[str, str] | None = None, wait
             fcntl.flock(fd, fcntl.LOCK_EX)
         problem = memory_problem(memory, swap)
         if problem:
-            raise GuardError(f"{what}: {problem}")
+            raise MemoryRefusal(f"{what}: {problem}")
         info = {"pid": os.getpid(), "what": what, "since": _dt.datetime.now().isoformat(timespec="seconds")}
         os.ftruncate(fd, 0)
         os.pwrite(fd, json.dumps(info).encode("utf-8"), 0)
@@ -504,6 +509,7 @@ def gpu_holder(rdev: int | None = None, proc: Path = Path("/proc")) -> int | Non
 
 WORKER_MARK = "chatterbox_worker"  # in the command line of every clone worker, whatever python runs it
 POWERSHELL_TIMEOUT_S = 40
+WORKER_END_S = 3
 _WINDOWS_QUERY = (
     "$o = Get-CimInstance Win32_OperatingSystem; "
     "$r = @(Get-CimInstance Win32_Process -Filter 'Name LIKE ''python%''' | "
@@ -552,15 +558,37 @@ def working_set_mb(rows: Iterable[Mapping]) -> int:
     return sum(int(r.get("WorkingSetSize") or 0) for r in rows) // (1024 * 1024)
 
 
-def stop_clone_workers(run: Callable[[str], str | None] = powershell) -> list[int] | None:
-    """Stop every clone worker on Windows by its ProcessId; the ids, or None when Windows cannot be read."""
+def clone_worker_ids(run: Callable[[str], str | None] = powershell) -> frozenset[int] | None:
+    """The ProcessIds of every clone worker on Windows, or None when Windows does not answer twice."""
     state = windows_state(run) or windows_state(run)  # a second try: Windows is slow when its memory is short
-    if state is None:
+    return None if state is None else frozenset(int(r["ProcessId"]) for r in clone_workers(state.rows))
+
+
+@dataclass(frozen=True)
+class StoppedWorkers:
+    gone: tuple[int, ...] = ()
+    left: tuple[int, ...] = ()  # still there, or Windows did not answer after the stop
+
+
+def stop_clone_workers(before: Collection[int], run: Callable[[str], str | None] = powershell,
+                       sleep: Callable[[float], None] = time.sleep) -> StoppedWorkers | None:
+    """Stop by ProcessId every clone worker that is not in ``before`` (those belong to somebody else), then look which
+    of them are gone. None when Windows cannot be read, so nothing was stopped."""
+    ids = clone_worker_ids(run)
+    if ids is None:
         return None
-    pids = [int(r["ProcessId"]) for r in clone_workers(state.rows)]
-    if pids:
-        run(f"Stop-Process -Id {','.join(map(str, pids))} -Force -ErrorAction SilentlyContinue")
-    return pids
+    ours = ids - set(before)
+    if not ours:
+        return StoppedWorkers()
+    run(f"Stop-Process -Id {','.join(map(str, sorted(ours)))} -Force -ErrorAction SilentlyContinue")
+    left = ours
+    for pause in (0, WORKER_END_S):  # a process with much memory takes a moment to end
+        sleep(pause)
+        now = clone_worker_ids(run)
+        left = ours if now is None else ours & now
+        if not left:
+            break
+    return StoppedWorkers(tuple(sorted(ours - left)), tuple(sorted(left)))
 
 
 TERM_EXIT = 128 + signal.SIGTERM
@@ -589,6 +617,12 @@ def terminate_cleanly() -> Iterator[None]:
 
 
 def refusal(exc: GuardError, err: Callable[[str], None] | None = None) -> int:
+    """Say why a command was refused; its exit code. A memory refusal also creates ``$MOTION_STUDIO_MEMORY_MARK``: the
+    exit code does not survive the pipeline, which ends with 1 whatever step failed."""
+    mark = os.environ.get(MEMORY_MARK_ENV, "")
+    if mark and isinstance(exc, MemoryRefusal):
+        with contextlib.suppress(OSError):
+            Path(mark).touch()
     (err or (lambda text: print(text, file=sys.stderr)))(f"FAIL {exc}")
     return GUARD_EXIT
 

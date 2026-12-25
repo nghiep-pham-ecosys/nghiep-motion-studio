@@ -6,9 +6,10 @@ the line checks, then for each video the render, the subtitles, the gate and the
 and a rerun skips it. ``--phase voice`` stops after the line checks, so that lines can be repaired before
 ``--phase render``.
 
-The memory gate: a step starts after two good readings in a row, one minute apart, and is stopped after two low ones
-(its process group and the clone worker it started on Windows); then the gate waits again. Finished voice lines stay in
-their cache, so a stopped voice step goes on where it was.
+The memory gate: a step starts after two good readings in a row, one minute apart, and is stopped when memory stays low
+or Windows stops answering (:func:`must_stop`): its process group, and the clone workers that appeared on Windows since
+its start. Then the gate waits again, at most MAX_MEMORY_PAUSES times per step. Finished voice lines stay in their
+cache, so a stopped voice step goes on where it was.
 
 The decisions (readings, quiet window, step list) are plain functions; everything that touches the machine is in
 :class:`Machine`, which the tests replace.
@@ -46,19 +47,23 @@ THREADS = 6
 THREAD_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS")
 KINDS = {"lesson": "lesson", "project": "explainer", "specialty": "specialty"}  # step suffix -> sample folder
 PHASES = ("all", "voice", "render")
-PAUSED, GPU = "paused", "gpu"  # how a step can end besides its exit code
+QUIET, MEMORY, GPU = "quiet", "memory", "gpu"  # how a step can end besides its exit code
+MAX_MEMORY_PAUSES = 3  # of one step in one run; then a person must free memory
+MAX_UNANSWERED = 3  # readings in a row without an answer from Windows
 CHECK_S = 60  # between two readings
 FIRST_CHECK_S = 20  # the first look at a running step: does it touch the GPU?
 STOP_WAIT_S = 5  # from SIGTERM to SIGKILL
 
-OK, FAILED, GPU_OPENED, BLOCKED, BAD_INPUT, BUSY = 0, 2, 3, 4, 5, 6
+OK, FAILED, GPU_OPENED, BLOCKED, BAD_INPUT, BUSY, SHORT_OF_MEMORY = 0, 2, 3, 4, 5, 6, 7
 EXIT_CODES = {
     OK: "every step of the phase is done",
     FAILED: "a step failed",
     GPU_OPENED: "a process in WSL holds the GPU device open",
     BLOCKED: "the clone voice bridge does not work; there is no fallback voice",
-    BAD_INPUT: "a bad date, no samples, a missing voice setting, or --phase render before the voices are done",
+    BAD_INPUT: "a bad date, no samples, a missing voice setting, a start limit under the guard's floor, or --phase "
+               "render before the voices are done",
     BUSY: "another render-day is running",
+    SHORT_OF_MEMORY: "one step was paused MAX_MEMORY_PAUSES times for memory",
 }
 
 
@@ -85,12 +90,12 @@ class Reading:
     win: int | None  # MB free on Windows
     worker: int = 0  # MB of the clone workers on Windows
     busy: str = ""  # another build
-    quiet: bool = False
+    quiet: _dt.time | None = None  # the end of the quiet window it is in
 
 
 def good(r: Reading, limits: Limits) -> bool:
     """Whether a step may start at this reading; memory that cannot be read is not good."""
-    return (not r.quiet and not r.busy and r.wsl is not None and r.wsl >= limits.start_wsl
+    return (r.quiet is None and not r.busy and r.wsl is not None and r.wsl >= limits.start_wsl
             and r.win is not None and r.win >= limits.start_win)
 
 
@@ -106,10 +111,11 @@ def low(r: Reading, limits: Limits) -> bool | None:
 
 
 def must_stop(readings: Sequence[Reading], limits: Limits) -> bool:
-    """Two low readings in a row. An unknown one between them does not count as a recovery: Windows answers late
-    exactly when its memory is short."""
-    known = [state for r in readings if (state := low(r, limits)) is not None]
-    return known[-2:] == [True, True]
+    """A low reading followed by a low or an unanswered one, or MAX_UNANSWERED unanswered ones in a row: Windows stops
+    answering exactly when its memory is short."""
+    states = [low(r, limits) for r in readings]
+    return (len(states) >= 2 and states[-2] is True and states[-1] is not False
+            or states[-MAX_UNANSWERED:] == [None] * MAX_UNANSWERED)
 
 
 # --- quiet windows --------------------------------------------------------------------------------------------------
@@ -193,6 +199,7 @@ class Step:
     phase: str  # "voice" or "render"
     commands: tuple[tuple[str, ...], ...]  # run in order, the first failure ends the step
     key: str = ""  # the state of the script; a mark with another key is out of date
+    clone: bool = False  # it may start the clone worker on Windows
 
     @property
     def shell(self) -> str:
@@ -266,17 +273,17 @@ def plan_steps(videos: Sequence[Video], out: Path, python: str, tts_python: str)
     keys = {v.kind: script_key(v) for v in videos}
     steps = []
     if any(v.clone for v in videos):
-        steps.append(Step("bridge-check", "voice", (cli("bridge-check", str(out / "bridge-check.wav")),)))
+        steps.append(Step("bridge-check", "voice", (cli("bridge-check", str(out / "bridge-check.wav")),), clone=True))
     for v in videos:
         trim = (cli("trim-tails", v.job),) if v.clone else ()
-        steps.append(Step(f"voice-{v.kind}", "voice", (build(v, "--until", "voice"), *trim), keys[v.kind]))
+        steps.append(Step(f"voice-{v.kind}", "voice", (build(v, "--until", "voice"), *trim), keys[v.kind], v.clone))
     for v in videos:
         check = cli("line-check", v.job, "--lang", v.lang, "--out", str(line_report(out, v)), interpreter=tts_python)
         steps.append(Step(f"line-check-{v.kind}", "voice", (check,), keys[v.kind]))
     for v in videos:
         render = ((build(v, "--jobs", "2"),) if v.kind == "lesson" else
                   (build(v, "--until", "subtitles", "--visual-jobs", "2"), build(v, "--from", "gate")))
-        steps.append(Step(f"render-{v.kind}", "render", render, keys[v.kind]))
+        steps.append(Step(f"render-{v.kind}", "render", render, keys[v.kind], v.clone))  # voices again, from the cache
     return steps
 
 
@@ -367,8 +374,11 @@ class Machine:
     def gpu_holder(self) -> int | None:
         return guard.gpu_holder()
 
-    def stop_workers(self) -> list[int] | None:
-        return guard.stop_clone_workers()
+    def worker_ids(self) -> frozenset[int] | None:
+        return guard.clone_worker_ids()
+
+    def stop_workers(self, before: frozenset[int]) -> guard.StoppedWorkers | None:
+        return guard.stop_clone_workers(before)
 
     def start(self, step: Step, env: Mapping[str, str], log: Path) -> Running:
         return Running(["nice", "-n", "19", *guard.hide_gpu_argv(["sh", "-c", step.shell])], env, log)
@@ -431,8 +441,9 @@ class DayRun:
 
     def read(self, what: str, waiting: bool) -> Reading:
         """One reading. In a quiet window nothing is asked of Windows."""
-        if quiet_until(self.machine.now(), self.quiet):
-            return Reading(None, None, quiet=True)
+        end = quiet_until(self.machine.now(), self.quiet)
+        if end is not None:
+            return Reading(None, None, quiet=end)
         wsl, win, worker = self.machine.memory()
         r = Reading(wsl, win, worker, self.machine.other_build() if waiting else "")
         self._append("memory.txt", f"{self.machine.now():%d/%m %H:%M:%S} {what} wsl={_mb(wsl)} win={_mb(win)} "
@@ -443,24 +454,37 @@ class DayRun:
         readings: list[Reading] = []
         while True:
             readings = [*readings[-1:], self.read(f"wait {step.name}", waiting=True)]
-            if readings[-1].quiet and not (len(readings) > 1 and readings[0].quiet):
-                self.say(f"WAIT {step.name}: quiet window until {quiet_until(self.machine.now(), self.quiet):%H:%M}")
+            end = readings[-1].quiet
+            if end is not None and (len(readings) == 1 or readings[0].quiet is None):
+                self.say(f"WAIT {step.name}: quiet window until {end:%H:%M}")
             if may_start(readings, self.limits):
                 return
             self.machine.sleep(CHECK_S)
 
-    def _stop(self, running: Running) -> None:
+    def _stop(self, step: Step, running: Running, before: frozenset[int] | None) -> None:
+        """Stop the step, then the clone workers on Windows that were not there ``before`` it started."""
         running.stop()
-        pids = self.machine.stop_workers()
-        if pids is None:
+        if not step.clone:
+            return
+        if before is None:
+            self.say("WARN Windows did not answer before the step: its clone worker is unknown, none is stopped")
+            return
+        stopped = self.machine.stop_workers(before)
+        if stopped is None:
             self.say("WARN Windows does not answer: a clone worker may still run there")
-        elif pids:
-            self.say(f"WINKILL {' '.join(map(str, pids))}")
+            return
+        if stopped.gone:
+            self.say(f"WINKILL {' '.join(map(str, stopped.gone))}")
+        if stopped.left:
+            self.say(f"WARN clone worker {' '.join(map(str, stopped.left))} may still run on Windows")
 
     def run_step(self, step: Step) -> int | str:
-        """Run and watch one step: its exit code, or PAUSED or GPU when it was stopped."""
+        """Run and watch one step: its exit code, or QUIET, MEMORY or GPU when it was stopped or refused."""
         self._append("log.txt", f"=== {step.name} {self.machine.now():%d/%m %H:%M:%S}")
-        running = self.machine.start(step, self.env, self.log)
+        refused = self.folder / "memory-refused"
+        refused.unlink(missing_ok=True)
+        before = self.machine.worker_ids() if step.clone else None
+        running = self.machine.start(step, {**self.env, guard.MEMORY_MARK_ENV: str(refused)}, self.log)
         readings: list[Reading] = []
         finished = False
         try:
@@ -469,11 +493,14 @@ class DayRun:
                 if code is not None:
                     finished = True
                     self.say(f"PEAK {step.name} {peaks(readings)}")
+                    if code != 0 and refused.exists():
+                        self.say(f"PAUSED {step.name}: the heavy-job guard refused to start for lack of memory")
+                        return MEMORY
                     return code
                 r = self.read(f"run {step.name}", waiting=False)
-                if r.quiet:
+                if r.quiet is not None:
                     self.say(f"PAUSED {step.name}: quiet window")
-                    return PAUSED
+                    return QUIET
                 holder = self.machine.gpu_holder()
                 if holder is not None:
                     self.say(f"DXG {step.name}: pid {holder} holds {guard.DXG}; stopped, gate off")
@@ -482,22 +509,27 @@ class DayRun:
                     self.say(f"CHECK {step.name}: nothing in WSL holds {guard.DXG} after {FIRST_CHECK_S} s")
                 readings.append(r)
                 if must_stop(readings, self.limits):
-                    self.say(f"PAUSED {step.name} wsl={_mb(r.wsl)} win={_mb(r.win)}; back to waiting")
-                    return PAUSED
+                    self.say(f"PAUSED {step.name}: memory wsl={_mb(r.wsl)} win={_mb(r.win)}")
+                    return MEMORY
         finally:
             if not finished:  # also when this command itself is stopped: never leave a step without its watch
-                self._stop(running)
+                self._stop(step, running, before)
 
     def run(self, steps: Sequence[Step], marks: Marks) -> int:
         for step in steps:
             if marks.done(step):
                 self.out(f"SKIP {step.name}: done before")
                 continue
-            code: int | str = PAUSED
-            while code == PAUSED:
+            code: int | str = QUIET
+            pauses = 0
+            while code in (QUIET, MEMORY):
                 self.wait_ready(step)
                 self.say(f"START {step.name}")
                 code = self.run_step(step)
+                pauses += code == MEMORY
+                if pauses == MAX_MEMORY_PAUSES:
+                    self.say(f"GAVE UP {step.name}: paused {pauses} times for memory; free some and run this again")
+                    return SHORT_OF_MEMORY
             if code == GPU:
                 return GPU_OPENED
             if code != 0:
@@ -587,6 +619,9 @@ def run_day(day: str, root: Path, *, phase: str = "all", limits: Limits = Limits
     if unvoiced:
         problem = problem or f"--phase render before {', '.join(unvoiced)}; run --phase voice first"
     chosen = in_phase(steps, phase)
+    if limits.start_wsl < guard.MIN_AVAILABLE_MB:
+        problem = (f"--start-wsl-mb {limits.start_wsl} is under the {guard.MIN_AVAILABLE_MB} MB the heavy-job guard needs: "
+                   "every step would be refused")
     if dry_run:
         for v in videos:
             out(f"PLAN {v.kind}: job {v.job}" + (" (cloned narrator)" if v.clone else ""))

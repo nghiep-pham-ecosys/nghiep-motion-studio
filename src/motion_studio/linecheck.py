@@ -3,7 +3,8 @@
 A clone voice sometimes leaves seconds of silence after a line, says a word wrong or reads a line twice. The quality
 gate finds the worst of these only after the render, so ``render-day`` looks between the voices and the render:
 
-- ``trim-tails`` cuts silence at the end of a cached line. Speech is never touched.
+- ``trim-tails`` cuts silence at the end of a cached line. A line with any sound after dead air is only reported:
+  that sound can be its last word.
 - ``line-check`` hears every line with a small speech model, hears the suspects again with a large one, and writes
   the lines a person should listen to. It changes nothing.
 
@@ -27,7 +28,6 @@ from .tts.base import read_wav, write_wav
 QUIET = 60  # 16-bit samples below this are silence
 DEAD_AIR_S = 2.5  # a longer silence is a fault, not a pause
 KEEP_TAIL_S = 0.35
-STRAY_S = 0.6  # a sound shorter than this after dead air at the end is noise, not speech
 
 FAST_MODEL, SURE_MODEL = "base", "large-v3-turbo"
 THREADS = 6
@@ -41,16 +41,14 @@ def cut_tail(samples: Sequence[int], rate: int) -> tuple[array.array | None, str
     loud = [i for i, x in enumerate(samples) if abs(x) >= QUIET]
     if not loud:
         return None, "all silent"
-    end, note = loud[-1] + 1, "tail"
+    end = loud[-1] + 1
     for x, y in zip(loud, loud[1:]):
         if (y - x) / rate > DEAD_AIR_S:
-            if (loud[-1] - y) / rate >= STRAY_S:
-                return None, f"dead air inside, not cut ({x / rate:.2f}-{y / rate:.2f} s)"
-            end, note = x + 1, "stray sound after dead air"
-            break
+            return None, (f"dead air at {x / rate:.2f}-{y / rate:.2f} s, then sound until {end / rate:.2f} s; "
+                          "not cut, listen to it")
     if (len(samples) - end) / rate <= DEAD_AIR_S:
         return None, ""
-    return array.array("h", samples[:end]) + array.array("h", bytes(2 * int(KEEP_TAIL_S * rate))), note
+    return array.array("h", samples[:end]) + array.array("h", bytes(2 * int(KEEP_TAIL_S * rate))), "tail"
 
 
 def trim_job(job: Path, out: Callable[[str], None] = print) -> int:

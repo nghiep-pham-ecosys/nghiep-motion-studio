@@ -51,7 +51,7 @@ class Gate(unittest.TestCase):
         self.assertTrue(renderday.may_start([bad, ok, ok], LIMITS))
 
     def test_what_is_not_a_good_reading(self):
-        for r in (reading(wsl=4607), reading(win=None), reading(wsl=None), reading(busy="7 ffmpeg"), reading(quiet=True)):
+        for r in (reading(wsl=4607), reading(win=None), reading(wsl=None), reading(busy="7 ffmpeg"), reading(quiet=dt.time(0))):
             self.assertFalse(renderday.may_start([r, r], LIMITS), r)
 
     def test_stop_needs_two_low_readings_in_a_row(self):
@@ -61,11 +61,14 @@ class Gate(unittest.TestCase):
         self.assertFalse(renderday.must_stop([low_win, low_win, fine], LIMITS))
         self.assertTrue(renderday.must_stop([fine, low_win, low_wsl], LIMITS))
 
-    def test_unknown_windows_reading_is_no_recovery(self):
-        low, unknown = reading(win=699), reading(win=None)
+    def test_unanswered_readings(self):
+        fine, low, unknown = reading(), reading(win=699), reading(win=None)
+        self.assertTrue(renderday.must_stop([low, unknown], LIMITS))
+        self.assertTrue(renderday.must_stop([fine, unknown, unknown, unknown], LIMITS))
         self.assertFalse(renderday.must_stop([unknown, unknown], LIMITS))
-        self.assertFalse(renderday.must_stop([low, unknown], LIMITS))
-        self.assertTrue(renderday.must_stop([low, unknown, low], LIMITS))
+        self.assertFalse(renderday.must_stop([unknown, low], LIMITS))
+        self.assertFalse(renderday.must_stop([low, fine, unknown], LIMITS))
+        self.assertFalse(renderday.must_stop([unknown, unknown, fine, unknown], LIMITS))
         self.assertTrue(renderday.must_stop([reading(1000, None)] * 2, LIMITS))
 
     def test_limits_are_settings(self):
@@ -123,15 +126,20 @@ OTHERS = [row(200, 900, "python.exe train.py"), row(201, 50, None),
 
 
 class FakePowerShell:
-    def __init__(self, rows, free_mb=3000, fails=0):
-        self.rows, self.free_mb, self.fails, self.stopped = list(rows), free_mb, fails, []
+    """``fails``: the queries (counted from 1) that get no answer; ``stubborn``: ids a stop does not end."""
+
+    def __init__(self, rows, free_mb=3000, fails=(), stubborn=()):
+        self.rows, self.free_mb, self.fails, self.stubborn = list(rows), free_mb, fails, stubborn
+        self.stopped, self.queries = [], 0
 
     def __call__(self, script):
         if m := re.match(r"Stop-Process -Id ([\d,]+) -Force", script):
-            self.stopped += [int(x) for x in m[1].split(",")]
+            ids = [int(x) for x in m[1].split(",")]
+            self.stopped += ids
+            self.rows = [r for r in self.rows if r["ProcessId"] not in ids or r["ProcessId"] in self.stubborn]
             return ""
-        if self.fails:
-            self.fails -= 1
+        self.queries += 1
+        if self.queries in self.fails:
             return None
         return json.dumps({"free_kb": self.free_mb * 1024, "rows": self.rows})
 
@@ -142,20 +150,41 @@ class CloneWorker(unittest.TestCase):
         self.assertEqual([r["ProcessId"] for r in found], [101, 100])  # the worker first
         self.assertEqual(guard.working_set_mb(found), 3204)  # the sum, not the 4 MB of the launcher
 
-    def test_every_match_is_stopped_and_nothing_else(self):
+    def stop(self, shell, before=()):
+        return guard.stop_clone_workers(before, shell, sleep=lambda _: None)
+
+    def test_every_new_match_is_stopped_and_nothing_else(self):
         second = row(301, 1500, WORKER, name="python3.12.exe")
         shell = FakePowerShell([LAUNCHER_ROW, WORKER_ROW, second, *OTHERS])
-        self.assertEqual(sorted(guard.stop_clone_workers(shell)), [100, 101, 301])
-        self.assertEqual(sorted(shell.stopped), [100, 101, 301])
+        self.assertEqual(self.stop(shell), guard.StoppedWorkers(gone=(100, 101, 301)))
+        self.assertEqual(shell.stopped, [100, 101, 301])
 
-    def test_no_worker(self):
-        shell = FakePowerShell(OTHERS)
-        self.assertEqual(guard.stop_clone_workers(shell), [])
-        self.assertEqual(shell.stopped, [])
+    def test_a_worker_of_another_session_is_left_alone(self):
+        theirs = [row(400, 4, WORKER), row(401, 3000, WORKER, parent=400)]
+        shell = FakePowerShell([*theirs, *OTHERS])
+        before = guard.clone_worker_ids(shell)
+        self.assertEqual(before, {400, 401})
+        shell.rows += [LAUNCHER_ROW, WORKER_ROW]
+        self.assertEqual(self.stop(shell, before).gone, (100, 101))
+        self.assertEqual(shell.stopped, [100, 101])
+
+    def test_no_new_worker(self):
+        for rows, before in ((OTHERS, ()), ([WORKER_ROW], {101})):
+            shell = FakePowerShell(rows)
+            self.assertEqual(self.stop(shell, before), guard.StoppedWorkers())
+            self.assertEqual(shell.stopped, [])
+
+    def test_a_worker_that_does_not_end_is_named(self):
+        shell = FakePowerShell([LAUNCHER_ROW, WORKER_ROW], stubborn=(101,))
+        self.assertEqual(self.stop(shell), guard.StoppedWorkers(gone=(100,), left=(101,)))
+        silent = FakePowerShell([WORKER_ROW], fails=range(2, 9))  # no answer after the stop: nothing is known to be gone
+        self.assertEqual(self.stop(silent), guard.StoppedWorkers(left=(101,)))
 
     def test_windows_does_not_answer(self):
-        self.assertIsNone(guard.stop_clone_workers(FakePowerShell([WORKER_ROW], fails=2)))
-        self.assertEqual(guard.stop_clone_workers(FakePowerShell([WORKER_ROW], fails=1)), [101])  # one more try
+        shell = FakePowerShell([WORKER_ROW], fails=(1, 2))
+        self.assertIsNone(self.stop(shell))
+        self.assertEqual(shell.stopped, [])
+        self.assertEqual(self.stop(FakePowerShell([WORKER_ROW], fails=(1,))).gone, (101,))  # one more try
         for answer in (None, "", "no json", "[]", '{"free_kb": null, "rows": []}'):
             self.assertIsNone(guard.windows_state(lambda _: answer), answer)
 
@@ -221,13 +250,18 @@ class FakeRunning:
         self.stopped = True
 
 
+REFUSED = "refused"
+
+
 class FakeMachine:
-    """``memory`` is one reading per call, the last one repeats; ``runs`` maps a step to its (exit code, seconds) runs."""
+    """``memory`` is one reading per call, the last one repeats; ``runs`` maps a step to its (exit code, seconds) runs.
+    The code REFUSED is a run that the guard's memory floor ends, as the pipeline shows it: exit 1 and the mark."""
 
     def __init__(self, memory=(FINE,), runs=None, start="2026-12-25 09:00", holder=None, builds=()):
         self.readings, self.runs = list(memory), {k: list(v) for k, v in (runs or {}).items()}
         self.clock, self.holder, self.builds = dt.datetime.fromisoformat(start), holder, list(builds)
-        self.started, self.workers_stopped = [], 0
+        self.started, self.workers_stopped = [], []
+        self.before, self.stop_result = frozenset({7}), guard.StoppedWorkers(gone=(100, 101))
 
     def now(self):
         return self.clock
@@ -244,12 +278,19 @@ class FakeMachine:
     def gpu_holder(self):
         return self.holder
 
-    def stop_workers(self):
-        self.workers_stopped += 1
-        return [100, 101]
+    def worker_ids(self):
+        return self.before
+
+    def stop_workers(self, before):
+        self.workers_stopped.append(before)
+        return self.stop_result
 
     def start(self, step, env, log):
         code, seconds = self.runs[step.name].pop(0) if self.runs.get(step.name) else (0, 10)
+        if code == REFUSED:
+            code = 1
+            with mock.patch.dict(os.environ, {guard.MEMORY_MARK_ENV: env[guard.MEMORY_MARK_ENV]}):
+                guard.refusal(guard.MemoryRefusal("only 3000 MB"), lambda _: None)
         running = FakeRunning(self, code, seconds)
         self.started.append((step.name, self.clock.strftime("%H:%M:%S"), running))
         return running
@@ -262,8 +303,8 @@ class Run(unittest.TestCase):
         self.folder = Path(tmp.name)
         self.marks = Marks(self.folder / "done")
 
-    def go(self, machine, names=("voice-lesson",), quiet=()):
-        steps = [Step(n, "voice", (("true",),), "k1") for n in names]
+    def go(self, machine, names=("voice-lesson",), quiet=(), clone=True):
+        steps = [Step(n, "voice", (("true",),), "k1", clone) for n in names]
         run = DayRun(self.folder, {}, LIMITS, [renderday.parse_quiet(q) for q in quiet], machine, out=lambda _: None)
         return run.run(steps, self.marks)
 
@@ -286,15 +327,58 @@ class Run(unittest.TestCase):
         m = FakeMachine([FINE, FINE, FINE, LOW_WIN, LOW_WSL, FINE], runs={"voice-lesson": [(0, 9999), (0, 10)]})
         self.assertEqual(self.go(m), renderday.OK)
         self.assertEqual([r.stopped for _, _, r in m.started], [True, False])
-        self.assertEqual(m.workers_stopped, 1)
+        self.assertEqual(m.workers_stopped, [{7}])  # what was there before the step
         words = [s.split()[0] for s in self.status()]
         self.assertEqual(words, ["START", "CHECK", "PAUSED", "WINKILL", "START", "PEAK", "DONE", "ALL"])
 
     def test_one_low_reading_does_not_stop_it(self):
         m = FakeMachine([FINE, FINE, LOW_WIN, FINE, LOW_WIN, FINE], runs={"voice-lesson": [(0, 300)]})
         self.go(m)
-        self.assertEqual((len(m.started), m.workers_stopped), (1, 0))
+        self.assertEqual((len(m.started), m.workers_stopped), (1, []))
         self.assertIn("PEAK voice-lesson min_wsl_avail=6000MB min_win_free=600MB max_win_worker_ws=3000MB", self.status())
+
+    def stopped_once(self, **more):
+        m = FakeMachine([FINE, FINE, LOW_WIN, LOW_WIN, FINE], runs={"voice-lesson": [(0, 9999), (0, 10)]})
+        for name, value in more.pop("machine", {}).items():
+            setattr(m, name, value)
+        self.assertEqual(self.go(m, **more), renderday.OK)
+        self.assertTrue(m.started[0][2].stopped)
+        return m, [s for s in self.status() if s.startswith(("WARN", "WINKILL"))]
+
+    def test_a_step_without_the_clone_touches_no_worker(self):
+        m, said = self.stopped_once(clone=False, machine={"worker_ids": self.fail})
+        self.assertEqual((m.workers_stopped, said), ([], []))
+
+    def test_an_unknown_list_before_the_step_stops_no_worker(self):
+        m, said = self.stopped_once(machine={"before": None})
+        self.assertEqual(m.workers_stopped, [])
+        self.assertRegex(said[0], "^WARN Windows did not answer before the step")
+
+    def test_only_workers_that_are_gone_are_reported_as_killed(self):
+        _, said = self.stopped_once(machine={"stop_result": guard.StoppedWorkers(gone=(100,), left=(101,))})
+        self.assertEqual(said, ["WINKILL 100", "WARN clone worker 101 may still run on Windows"])
+
+    def test_a_memory_refusal_waits_and_tries_again(self):
+        for name in ("bridge-check", "voice-lesson"):  # and never says that the bridge is broken
+            m = FakeMachine(runs={name: [(REFUSED, 5), (0, 10)]})
+            self.assertEqual(self.go(m, (name,)), renderday.OK)
+            self.assertEqual(len(m.started), 2)
+            self.assertIn(f"PAUSED {name}: the heavy-job guard refused to start for lack of memory", self.status())
+
+    def test_an_old_refusal_does_not_hide_a_failure(self):
+        m = FakeMachine(runs={"voice-lesson": [(REFUSED, 5), (1, 10)]})
+        self.assertEqual(self.go(m), renderday.FAILED)
+
+    def test_three_memory_pauses_end_the_run(self):
+        m = FakeMachine(runs={"voice-lesson": [(REFUSED, 5)] * 9})
+        self.assertEqual(self.go(m, ("voice-lesson", "voice-project")), renderday.SHORT_OF_MEMORY)
+        self.assertEqual(len(m.started), 3)
+        self.assertRegex(self.status()[-1], "^GAVE UP voice-lesson: paused 3 times for memory")
+
+    def test_pauses_count_per_step(self):
+        names = ("voice-lesson", "voice-project")
+        m = FakeMachine(runs={n: [(REFUSED, 5), (REFUSED, 5), (0, 5)] for n in names})
+        self.assertEqual(self.go(m, names), renderday.OK)
 
     def test_quiet_window_blocks_a_start(self):
         m = FakeMachine(start="2026-12-25 13:50")
@@ -407,6 +491,9 @@ class Steps(unittest.TestCase):
         self.assertNotIn("trim-tails", self.by["voice-lesson"].shell + self.by["voice-specialty"].shell)
         preset = [v for v in self.videos if not v.clone]
         self.assertNotIn("bridge-check", [s.name for s in renderday.plan_steps(preset, Path("/out"), "py", "tts-py")])
+
+    def test_steps_that_can_start_the_clone_worker(self):
+        self.assertEqual([s.name for s in self.steps if s.clone], ["bridge-check", "voice-project", "render-project"])
 
     def test_commands_fit_the_cli(self):
         parser = cli.build_parser()
@@ -523,6 +610,12 @@ class Samples(unittest.TestCase):
         self.assertEqual(code, renderday.BAD_INPUT)
         self.assertIn("MOTION_STUDIO_REF_WAV_EN", err)
 
+    def test_a_start_limit_under_the_floor_is_refused(self):
+        machine = FakeMachine()
+        code, _, err = self.day(limits=Limits(start_wsl=guard.MIN_AVAILABLE_MB - 1), machine=machine)
+        self.assertEqual((code, machine.started), (renderday.BAD_INPUT, []))
+        self.assertIn("--start-wsl-mb 3999", err)
+
     def test_one_render_day_at_a_time(self):
         with renderday.one_at_a_time(self.work / "render-day" / "lock") as free:
             self.assertTrue(free)
@@ -544,6 +637,16 @@ class Cli(unittest.TestCase):
         self.assertEqual(got["limits"], Limits(stop_win=900))
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.run_cli("--quiet", "noon")
+
+    def test_the_guard_marks_only_a_memory_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stderr(io.StringIO()):
+            mark = Path(tmp) / "mark"
+            with mock.patch.dict(os.environ, {guard.LOCK_DIR_ENV: tmp, guard.MEMORY_MARK_ENV: str(mark)}):
+                guard.refusal(guard.GuardError("no GPU"))
+                self.assertFalse(mark.exists())
+                with mock.patch.object(guard, "memory_problem", return_value="only 1 MB"):
+                    self.assertEqual(cli.main(["bridge-check", str(Path(tmp) / "a.wav")]), guard.GUARD_EXIT)
+                self.assertTrue(mark.exists())
 
     def test_a_failed_bridge_check_is_one_line(self):
         with redirect_stderr(io.StringIO()) as err, mock.patch.dict(os.environ, {"MOTION_STUDIO_REF_WAV_EN": ""}), \
@@ -574,14 +677,21 @@ class Tails(unittest.TestCase):
         self.assertEqual(self.cut(2, -2.4), (None, ""))
         self.assertEqual(self.cut(2, -1, 1, -0.5), (None, ""))
 
-    def test_stray_sound_goes_with_the_silence_before_it(self):
-        self.assertEqual(self.cut(2, -20, 0.5), (2.35, "stray sound after dead air"))
-
-    def test_speech_is_never_cut(self):
-        seconds, note = self.cut(2, -3, 1, -3)
+    def test_a_sound_after_dead_air_is_never_cut(self):
+        seconds, note = self.cut(2, -2.6, 0.5)  # a real last word, or noise: a person decides
         self.assertIsNone(seconds)
-        self.assertIn("not cut", note)
+        self.assertRegex(note, r"dead air at 2\.00-4\.60 s, then sound until 5\.10 s; not cut")
+        self.assertIsNone(self.cut(2, -3, 1, -3)[0])
         self.assertEqual(self.cut(-4), (None, "all silent"))
+
+    def test_a_reported_line_keeps_its_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "audio" / "tts" / "lines" / "a-000-k.en.wav"
+            linecheck.write_wav(path, sound(2, -2.6, 0.5), RATE)
+            before, said = path.read_bytes(), []
+            self.assertEqual(linecheck.trim_job(Path(tmp), said.append), 0)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertTrue(said[0].startswith("WARN a-000-k.en.wav: dead air at"))
 
     def test_job(self):
         with tempfile.TemporaryDirectory() as tmp:

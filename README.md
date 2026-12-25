@@ -107,7 +107,7 @@ just render-day 2026-12-31 --phase render    # after the line repairs: render, s
 
 It takes the `lesson-`, `explainer-` and `specialty-` samples of the date and runs one step at a time behind a memory
 gate: a step starts after two good readings a minute apart and is stopped after two low ones. A rerun skips finished
-steps. `--quiet 13:40-16:45` keeps a window free. Details: "One day's videos" in [docs/spec.md](docs/spec.md).
+steps. `--quiet 13:40-16:45` keeps a window free. Do not run it next to another build kit: they share no lock. Details: "One day's videos" in [docs/spec.md](docs/spec.md).
 
 ## Quick start
 
