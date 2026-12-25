@@ -214,6 +214,10 @@ MOTION_STUDIO_REF_WAV=/path/to/clip.wav just narrate path/to/scenes.json vi clon
 MOTION_STUDIO_REF_WAV_EN=/path/to/english-clip.wav just narrate path/to/scenes.json en clone-en clone
 ```
 
+**Style for the clone voice.** Write `okay`, not lowercase `ok`: the clone voice reads `ok` as a word. When the gate's
+`line-reads` check names a line (read twice, or far too long), reword that line and run again from the voice step.
+Only a changed line is voiced again, and the same text gives the same audio.
+
 ### Several voices in one video
 
 scenes.json can name voices and choose them per scene (example: `samples/voice-mix/scenes.json`):

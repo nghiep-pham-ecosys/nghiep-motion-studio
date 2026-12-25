@@ -437,7 +437,7 @@ def _cmd_subtitles(args: argparse.Namespace) -> int:
 
     stay_on_cpu(args.device)
     from .subtitles import (DEFAULT_MODEL, SubtitleError, burn, drift, drift_setup, sidecar, video_size,
-                            whisper_recogniser, write_srt)
+                            whisper_recogniser, write_drift, write_srt)
 
     video = Path(args.video)
     lang = args.lang or _lang_of(video)
@@ -482,8 +482,9 @@ def _cmd_subtitles(args: argparse.Namespace) -> int:
                 report = drift(cues, words, lang, args.model or DEFAULT_MODEL)
             else:
                 recognise = whisper_recogniser(setup.model, args.device, window_s=setup.window_s)
-                report = drift(cues, recognise(video, lang), lang, setup.model, setup.window_s)
-            sidecar(video, ".drift.json").write_text(report.json(), encoding="utf-8")
+                words = recognise(video, lang)
+                report = drift(cues, words, lang, setup.model, setup.window_s)
+            write_drift(video, report, words)
             print(f"{'OK  ' if report.ok else 'FAIL'} {report.summary()}")
             if not report.ok:
                 return 1
@@ -1085,8 +1086,9 @@ def build_parser() -> argparse.ArgumentParser:
     st.set_defaults(func=_cmd_subtitles)
 
     gt = sub.add_parser("gate", help="quality gate for a rendered video: duration, loudness, black frames, "
-                        "subtitle drift, variety, fact check; exit 1 when any check fails (writes .gate.json)")
-    gt.add_argument("video", help="a rendered <name>.<lang>.mp4 (its .timeline.json, .srt and .drift.json are read)")
+                        "subtitle drift, line reads, variety, fact check; exit 1 when any check fails (writes .gate.json)")
+    gt.add_argument("video", help="a rendered <name>.<lang>.mp4 (its .timeline.json, .lines.json, .srt and "
+                    ".drift.json are read)")
     gt.add_argument("--scenes", required=True, help="the scenes.json it was rendered from (factcheck.md sits next to it)")
     gt.add_argument("--lang", help="language (default: from the file name)")
     gt.add_argument("--draft-factcheck", action="store_true",

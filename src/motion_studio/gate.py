@@ -13,6 +13,9 @@ One check per rule, each pass or fail, written to ``<name>.<lang>.gate.json``
   ``motion-studio subtitles --check-drift`` (or by ``gate --check-drift``) is
   newer than the video and the SRT and passes the drift limits, re-evaluated
   here with this module's limits, never the file's own;
+- ``line-reads`` (issue 138): no narration line is read twice (the words the
+  drift check heard) or lasts far longer than its text needs (``reads.py``);
+  the failing line ids are listed, so only those are voiced again;
 - ``fact-check``: ``factcheck.md`` next to ``scenes.json`` names a reviewer
   and a date, matches the current narration (by hash) and lists enough
   checked claims, each with a source, and none unchecked;
@@ -420,12 +423,47 @@ def check_drift(video: Path) -> Check:
 def run_drift(video: Path, lang: str, recognise: Callable[[Path, str], list], model: str,
               window_s: float = 0.0) -> None:
     """Measure drift with faster-whisper and write ``.drift.json`` (cues from the SRT next to the video)."""
-    from .subtitles import drift, parse_srt
+    from .subtitles import drift, parse_srt, write_drift
 
     srt = sidecar(video, ".srt")
     cues = parse_srt(srt.read_text(encoding="utf-8"))
-    report = drift(cues, recognise(video, lang), lang, model, window_s)
-    sidecar(video, ".drift.json").write_text(report.json(), encoding="utf-8")
+    words = recognise(video, lang)
+    write_drift(video, drift(cues, words, lang, model, window_s), words)
+
+
+# --- line reads (issue 138) ---------------------------------------------------------------------------------------------
+
+
+def check_reads(video: Path) -> Check:
+    """No narration line read twice or far over its expected length (``.lines.json`` and the drift check's words)."""
+    from .reads import MAX_LENGTH_RATIO, bad_reads
+
+    lines_path, report = sidecar(video, ".lines.json"), sidecar(video, ".drift.json")
+    if not lines_path.is_file():
+        return Check("line-reads", False, f"no {lines_path.name}: render a narrated scenes.json, or run "
+                     "`motion-studio subtitles --scenes <scenes.json> --align`")
+    lines = json.loads(lines_path.read_text(encoding="utf-8"))
+    again = f"run `motion-studio subtitles {video} --check-drift` (just drift) or `gate --check-drift`"
+    heard = json.loads(report.read_text(encoding="utf-8")).get("heard") if report.is_file() else None
+    stale = report.is_file() and report.stat().st_mtime < max(video.stat().st_mtime, lines_path.stat().st_mtime)
+    missing = ""
+    if heard is None:
+        missing = f"no heard words per line in {report.name}; {again}"
+    elif stale or len(heard) != len(lines):
+        missing = f"{report.name} does not belong to this video's lines; {again}"
+    # The length rule needs no recogniser, so it still names its lines when the words are missing.
+    bad = bad_reads(lines, [""] * len(lines) if missing else heard)
+    details = {"lines": len(lines), "max_length_ratio": MAX_LENGTH_RATIO, "bad": bad}
+    problems = [missing] if missing else []
+    if bad:
+        named = "; ".join(f"{b['id']} at {b['start_s']:.1f} s ({' and '.join(b['reasons'])}: {b['audio_s']:.1f} s, "
+                          f"expected {b['expected_s']:.1f} s) {b['text']!r}" for b in bad)
+        problems.append(f"{len(bad)} line(s) to voice again: {named}. Reword only these lines (the clone voice gives "
+                        "the same audio for the same text), then run from the voice step")
+    if problems:
+        return Check("line-reads", False, "; ".join(problems), details)
+    return Check("line-reads", True, f"{len(lines)} line(s), none read twice or over {MAX_LENGTH_RATIO:g}x its "
+                 "expected length", details)
 
 
 # --- fact check ----------------------------------------------------------------------------------------------------------
@@ -778,6 +816,7 @@ def run_gate(video: Path, scenes_file: Path, lang: str, limits: Limits | None = 
         _guard("loudness", lambda: check_loudness(video, limits, ffmpeg)),
         _guard("black-frames", lambda: check_black(video, limits, ffmpeg)),
         _guard("subtitle-drift", lambda: check_drift(video)),
+        _guard("line-reads", lambda: check_reads(video)),
         _guard("static-stretch", lambda: check_static(doc(), scene_durations(doc(), sidecar(video, ".timeline.json")),
                                                       limits)),
         _guard("camera-moves", lambda: check_moves(doc(), limits)),
