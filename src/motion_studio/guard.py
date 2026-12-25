@@ -40,8 +40,9 @@ import sys
 import tempfile
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterator, Mapping
+from typing import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
 from .cpuonly import CPU_ENV
 
@@ -50,6 +51,7 @@ KINDS = (GPU, CPU)
 ALLOW_GPU_ENV = "MOTION_STUDIO_ALLOW_GPU"
 LOCK_DIR_ENV = "MOTION_STUDIO_LOCK_DIR"
 ALLOW_TMP_ENV = "MOTION_STUDIO_ALLOW_TMP_INPUTS"  # "1": long jobs may read and write under /tmp (tests only)
+MEMORY_MARK_ENV = "MOTION_STUDIO_MEMORY_MARK"  # a file to create when the memory floor refuses (render-day sets it)
 CLONE_VENV_ENV = "MOTION_STUDIO_CLONE_EN_VENV"  # a named clone venv may be a bridge to a GPU worker outside WSL
 MIN_AVAILABLE_MB = 4000  # MemAvailable before a heavy step (two heavy jobs fit in 10 GB only above this)
 MAX_SWAP_PAGES = 25  # pages swapped in + out over SWAP_SAMPLE_S (100 KiB/s): more means the machine is thrashing
@@ -65,6 +67,10 @@ _held_lock = threading.Lock()
 
 class GuardError(RuntimeError):
     """The guard refused a step: the message says why and what to do."""
+
+
+class MemoryRefusal(GuardError):
+    """Too little memory now; the same command may run later."""
 
 
 # --- not under /tmp ---------------------------------------------------------------------------------------------
@@ -278,7 +284,7 @@ def hold(kind: str, what: str, *, environ: Mapping[str, str] | None = None, wait
             fcntl.flock(fd, fcntl.LOCK_EX)
         problem = memory_problem(memory, swap)
         if problem:
-            raise GuardError(f"{what}: {problem}")
+            raise MemoryRefusal(f"{what}: {problem}")
         info = {"pid": os.getpid(), "what": what, "since": _dt.datetime.now().isoformat(timespec="seconds")}
         os.ftruncate(fd, 0)
         os.pwrite(fd, json.dumps(info).encode("utf-8"), 0)
@@ -469,6 +475,122 @@ def cpu_selfcheck(python: Path | str, environ: Mapping[str, str] | None = None, 
     return None
 
 
+# --- hide the GPU device from a whole step ----------------------------------------------------------------------
+
+
+STAND_IN_DEVICE = "/dev/full"  # never /dev/null: see hide_gpu_argv
+_HIDE_GPU = (f'mount --bind {STAND_IN_DEVICE} {DXG} || {{ echo "nogpu: cannot hide {DXG}" >&2; exit 97; }}; '
+             'exec "$@"')
+
+
+def hide_gpu_argv(argv: Sequence[str], present: bool | None = None) -> list[str]:
+    """``argv`` run in its own mount namespace (``unshare -U -r -m``, no root needed) where ``/dev/dxg`` is
+    ``/dev/full``, so no library in the step can reach the GPU. Unchanged where there is no GPU device.
+
+    ``/dev/full`` and not ``/dev/null``: the checks above compare the device number of every open fd with the one of
+    ``/dev/dxg``. A process whose stdin is ``/dev/null`` would look like a GPU user; nobody holds ``/dev/full``."""
+    present = dxg_rdev() is not None if present is None else present
+    if not present:
+        return list(argv)
+    return ["unshare", "-U", "-r", "-m", "sh", "-c", _HIDE_GPU, "nogpu", *argv]
+
+
+def gpu_holder(rdev: int | None = None, proc: Path = Path("/proc")) -> int | None:
+    """The first process this user can see that holds the real GPU device open, or None."""
+    rdev = dxg_rdev() if rdev is None else rdev
+    if rdev is None:
+        return None
+    pids = sorted(int(entry) for entry in os.listdir(proc) if entry.isdigit())
+    return next((pid for pid in pids if open_device(pid, rdev, proc)), None)
+
+
+# --- the clone worker on Windows --------------------------------------------------------------------------------
+
+
+WORKER_MARK = "chatterbox_worker"  # in the command line of every clone worker, whatever python runs it
+POWERSHELL_TIMEOUT_S = 40
+WORKER_END_S = 3
+_WINDOWS_QUERY = (
+    "$o = Get-CimInstance Win32_OperatingSystem; "
+    "$r = @(Get-CimInstance Win32_Process -Filter 'Name LIKE ''python%''' | "
+    "Select-Object Name,ProcessId,ParentProcessId,WorkingSetSize,CommandLine); "
+    "ConvertTo-Json -Compress -Depth 3 -InputObject @{free_kb=$o.FreePhysicalMemory; rows=$r}")
+
+
+@dataclass(frozen=True)
+class WindowsState:
+    free_mb: int
+    rows: tuple[dict, ...]  # one Win32_Process row per python process
+
+
+def powershell(script: str) -> str | None:
+    """The output of a PowerShell line on the Windows side, or None when it cannot run or fails."""
+    try:
+        proc = subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=POWERSHELL_TIMEOUT_S, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return proc.stdout.decode("utf-8", errors="replace") if proc.returncode == 0 else None
+
+
+def windows_state(run: Callable[[str], str | None] = powershell) -> WindowsState | None:
+    """Free memory of Windows and its python processes, or None when it cannot be read."""
+    try:
+        data = json.loads(run(_WINDOWS_QUERY) or "")
+        return WindowsState(int(data["free_kb"]) // 1024, tuple(r for r in data["rows"] or () if isinstance(r, dict)))
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def clone_workers(rows: Iterable[Mapping]) -> list[dict]:
+    """The rows that belong to a clone worker, the largest first.
+
+    They are found by command line, never by the exe path: a venv's ``python.exe`` on Windows is a launcher of a few
+    MB that starts the real python, which lives elsewhere and holds the model. Both carry the same command line, so
+    both are returned and the worker, not its launcher, is the first."""
+    found = [dict(r) for r in rows if str(r.get("Name") or "").lower().startswith("python")
+             and WORKER_MARK in str(r.get("CommandLine") or "")]
+    return sorted(found, key=lambda r: -int(r.get("WorkingSetSize") or 0))
+
+
+def working_set_mb(rows: Iterable[Mapping]) -> int:
+    """The summed working set of ``rows`` in MB."""
+    return sum(int(r.get("WorkingSetSize") or 0) for r in rows) // (1024 * 1024)
+
+
+def clone_worker_ids(run: Callable[[str], str | None] = powershell) -> frozenset[int] | None:
+    """The ProcessIds of every clone worker on Windows, or None when Windows does not answer twice."""
+    state = windows_state(run) or windows_state(run)  # a second try: Windows is slow when its memory is short
+    return None if state is None else frozenset(int(r["ProcessId"]) for r in clone_workers(state.rows))
+
+
+@dataclass(frozen=True)
+class StoppedWorkers:
+    gone: tuple[int, ...] = ()
+    left: tuple[int, ...] = ()  # still there, or Windows did not answer after the stop
+
+
+def stop_clone_workers(before: Collection[int], run: Callable[[str], str | None] = powershell,
+                       sleep: Callable[[float], None] = time.sleep) -> StoppedWorkers | None:
+    """Stop by ProcessId every clone worker that is not in ``before`` (those belong to somebody else), then look which
+    of them are gone. None when Windows cannot be read, so nothing was stopped."""
+    ids = clone_worker_ids(run)
+    if ids is None:
+        return None
+    ours = ids - set(before)
+    if not ours:
+        return StoppedWorkers()
+    run(f"Stop-Process -Id {','.join(map(str, sorted(ours)))} -Force -ErrorAction SilentlyContinue")
+    left = ours
+    for pause in (0, WORKER_END_S):  # a process with much memory takes a moment to end
+        sleep(pause)
+        now = clone_worker_ids(run)
+        left = ours if now is None else ours & now
+        if not left:
+            break
+    return StoppedWorkers(tuple(sorted(ours - left)), tuple(sorted(left)))
+
+
 TERM_EXIT = 128 + signal.SIGTERM
 
 
@@ -495,6 +617,12 @@ def terminate_cleanly() -> Iterator[None]:
 
 
 def refusal(exc: GuardError, err: Callable[[str], None] | None = None) -> int:
+    """Say why a command was refused; its exit code. A memory refusal also creates ``$MOTION_STUDIO_MEMORY_MARK``: the
+    exit code does not survive the pipeline, which ends with 1 whatever step failed."""
+    mark = os.environ.get(MEMORY_MARK_ENV, "")
+    if mark and isinstance(exc, MemoryRefusal):
+        with contextlib.suppress(OSError):
+            Path(mark).touch()
     (err or (lambda text: print(text, file=sys.stderr)))(f"FAIL {exc}")
     return GUARD_EXIT
 

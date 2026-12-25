@@ -1,4 +1,4 @@
-"""Command line: ``motion-studio video|lesson|explainer|images-library|validate|render|narrate|subtitles|gate|shorts|thumbnail|stage-upload|upload-day|...``."""
+"""Command line: ``motion-studio video|lesson|explainer|images-library|validate|render|narrate|subtitles|gate|shorts|thumbnail|stage-upload|render-day|upload-day|...``."""
 
 from __future__ import annotations
 
@@ -891,6 +891,73 @@ def _cmd_upload_day(args: argparse.Namespace) -> int:
                    lab=Path(args.lab_to_prod).expanduser() if args.lab_to_prod else None)
 
 
+def _quiet(text: str) -> tuple[_dt.time, _dt.time]:
+    from .renderday import parse_quiet
+
+    try:
+        return parse_quiet(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _cmd_render_day(args: argparse.Namespace) -> int:
+    from .renderday import BAD_INPUT, Limits, run_day
+
+    try:
+        root = workdir.work_dir()
+    except WorkDirError as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return BAD_INPUT
+    limits = Limits(args.start_wsl_mb, args.start_win_mb, args.stop_wsl_mb, args.stop_win_mb)
+    return run_day(args.date, root, phase=args.phase, limits=limits, quiet=args.quiet, redo=args.redo,
+                   dry_run=args.dry_run, ref_wav=args.ref_wav_en,
+                   tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
+                   samples=Path(args.samples).expanduser().resolve() if args.samples else None)
+
+
+def _cmd_bridge_check(args: argparse.Namespace) -> int:
+    from .renderday import bridge_check
+    from .tts.base import TTSError
+
+    try:
+        print(f"OK   clone voice bridge: {bridge_check(Path(args.out), args.ref_wav_en or os.environ.get(REF_EN_ENV, ''))}")
+    except (TTSError, OSError) as exc:
+        print(f"FAIL clone voice bridge: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cmd_trim_tails(args: argparse.Namespace) -> int:
+    from .linecheck import trim_job
+    from .status import find_job
+    from .tts.base import TTSError
+
+    try:
+        cut = trim_job(find_job(args.job, workdir.work_dir()))
+    except (TTSError, WorkDirError, OSError, EOFError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+    print(f"OK   {args.job}: {cut} dead tail(s) cut")
+    return 0
+
+
+def _cmd_line_check(args: argparse.Namespace) -> int:
+    from .linecheck import check_job
+    from .status import find_job
+    from .subtitles import SubtitleError
+    from .tts.base import TTSError
+
+    try:
+        text = check_job(find_job(args.job, workdir.work_dir()), args.lang)
+        if args.out:
+            Path(args.out).write_text(text, encoding="utf-8")
+    except (SubtitleError, TTSError, WorkDirError, ImportError, OSError, EOFError, ValueError, KeyError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+    print(text, end="")
+    return 0
+
+
 def _cmd_disk(_: argparse.Namespace) -> int:
     try:
         report = workdir.disk_report(workdir.work_dir(), workdir.cap_bytes())
@@ -1238,6 +1305,46 @@ def build_parser() -> argparse.ArgumentParser:
     ud.add_argument("--dry-run", action="store_true", help="print the plan; run and ask nothing")
     ud.set_defaults(func=_cmd_upload_day)
 
+    rd = sub.add_parser("render-day", help="make the videos of one date: check the clone voice bridge, voice the "
+                        "lesson, explainer and specialty samples, check the lines, then render, gate and cut Shorts; "
+                        "one step at a time behind a memory gate, rerun-safe (docs/spec.md, \"One day's videos\")")
+    rd.add_argument("date", help="YYYY-MM-DD: the samples folders lesson-DATE, explainer-DATE and specialty-DATE")
+    rd.add_argument("--phase", choices=("all", "voice", "render"), default="all",
+                    help="voice: up to the line checks, so lines can be repaired; render: the rest (default: all)")
+    rd.add_argument("--quiet", action="append", type=_quiet, default=[], metavar="HH:MM-HH:MM",
+                    help="every day in this window start no step and stop a running one; may be given again")
+    rd.add_argument("--redo", action="append", default=[], metavar="STEP",
+                    help="forget that STEP and the later steps of the same video are done, e.g. line-check-project")
+    rd.add_argument("--start-wsl-mb", type=_positive, default=4608, metavar="MB",
+                    help="start a step only with this much memory available in WSL (default: 4608)")
+    rd.add_argument("--start-win-mb", type=_positive, default=2048, metavar="MB",
+                    help="start a step only with this much memory free on Windows (default: 2048)")
+    rd.add_argument("--stop-wsl-mb", type=_positive, default=2048, metavar="MB",
+                    help="stop a step after two readings below this in WSL (default: 2048)")
+    rd.add_argument("--stop-win-mb", type=_positive, default=700, metavar="MB",
+                    help="stop a step after two readings below this on Windows (default: 700)")
+    rd.add_argument("--ref-wav-en", metavar="WAV", help=f"reference clip of the cloned narrator (default: ${REF_EN_ENV})")
+    rd.add_argument("--tts-python", help="python of the TTS venv (default: as for `lesson`)")
+    rd.add_argument("--samples", metavar="DIR", help="the samples folder (default: this checkout's)")
+    rd.add_argument("--dry-run", action="store_true", help="print the plan; start and ask nothing")
+    rd.set_defaults(func=_cmd_render_day)
+
+    bc = sub.add_parser("bridge-check", help="speak one short line with the clone voice to see that its worker works")
+    bc.add_argument("out", help="the WAV to write")
+    bc.add_argument("--ref-wav-en", metavar="WAV", help=f"reference clip (default: ${REF_EN_ENV})")
+    bc.set_defaults(func=_cmd_bridge_check)
+
+    tt = sub.add_parser("trim-tails", help="cut dead air at the end of a job's cached voice lines")
+    tt.add_argument("job", help="a job name in the work dir, or a job folder")
+    tt.set_defaults(func=_cmd_trim_tails)
+
+    lc = sub.add_parser("line-check", help="hear a voiced job's lines with speech recognition (in the TTS venv, on "
+                        "the CPU) and list those to listen to: other words, read twice, too long")
+    lc.add_argument("job", help="a job name in the work dir, or a job folder")
+    lc.add_argument("--lang", default="en")
+    lc.add_argument("--out", metavar="FILE", help="also write the report here")
+    lc.set_defaults(func=_cmd_line_check)
+
     d = sub.add_parser("disk", help="print the work dir size and the free space on the Windows drive of the WSL disk")
     d.set_defaults(func=_cmd_disk)
 
@@ -1279,6 +1386,10 @@ def _lock_for(args: argparse.Namespace) -> tuple[str, str] | None:
         return guard.step_kind(device), f"narrate {args.file} [{args.lang}]"
     if cmd == "voices" and not args.mock:
         return guard.step_kind(device), "voices"
+    if cmd == "bridge-check":
+        return guard.step_kind("cpu"), "bridge-check"
+    if cmd == "line-check":
+        return guard.CPU, f"line-check {args.job}"
     if cmd == "visuals":
         return guard.CPU, f"visuals {args.file}"
     if cmd == "render":
@@ -1341,7 +1452,7 @@ def _long_job_paths(args: argparse.Namespace) -> tuple[str, dict[str, object]] |
 def _watched(args: argparse.Namespace) -> str | None:
     """Commands that load a model: on the CPU, the device watchdog runs for their whole run."""
     cmd = args.command
-    if cmd == "narrate" or (cmd == "voices" and not args.mock) or (cmd == "gate" and args.check_drift) \
+    if cmd in ("narrate", "line-check") or (cmd == "voices" and not args.mock) or (cmd == "gate" and args.check_drift) \
             or (cmd == "subtitles" and (args.check_drift or args.align)):
         return cmd
     return None
