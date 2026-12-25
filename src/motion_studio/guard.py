@@ -40,8 +40,9 @@ import sys
 import tempfile
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterator, Mapping
+from typing import Callable, Iterable, Iterator, Mapping, Sequence
 
 from .cpuonly import CPU_ENV
 
@@ -467,6 +468,99 @@ def cpu_selfcheck(python: Path | str, environ: Mapping[str, str] | None = None, 
         return (f"the CPU probe in {python} opened {DXG} with {' '.join(f'{k}={v!r}' for k, v in CPU_ENV.items())}; "
                 "a CPU run would touch the GPU, so it does not start")
     return None
+
+
+# --- hide the GPU device from a whole step ----------------------------------------------------------------------
+
+
+STAND_IN_DEVICE = "/dev/full"  # never /dev/null: see hide_gpu_argv
+_HIDE_GPU = (f'mount --bind {STAND_IN_DEVICE} {DXG} || {{ echo "nogpu: cannot hide {DXG}" >&2; exit 97; }}; '
+             'exec "$@"')
+
+
+def hide_gpu_argv(argv: Sequence[str], present: bool | None = None) -> list[str]:
+    """``argv`` run in its own mount namespace (``unshare -U -r -m``, no root needed) where ``/dev/dxg`` is
+    ``/dev/full``, so no library in the step can reach the GPU. Unchanged where there is no GPU device.
+
+    ``/dev/full`` and not ``/dev/null``: the checks above compare the device number of every open fd with the one of
+    ``/dev/dxg``. A process whose stdin is ``/dev/null`` would look like a GPU user; nobody holds ``/dev/full``."""
+    present = dxg_rdev() is not None if present is None else present
+    if not present:
+        return list(argv)
+    return ["unshare", "-U", "-r", "-m", "sh", "-c", _HIDE_GPU, "nogpu", *argv]
+
+
+def gpu_holder(rdev: int | None = None, proc: Path = Path("/proc")) -> int | None:
+    """The first process this user can see that holds the real GPU device open, or None."""
+    rdev = dxg_rdev() if rdev is None else rdev
+    if rdev is None:
+        return None
+    pids = sorted(int(entry) for entry in os.listdir(proc) if entry.isdigit())
+    return next((pid for pid in pids if open_device(pid, rdev, proc)), None)
+
+
+# --- the clone worker on Windows --------------------------------------------------------------------------------
+
+
+WORKER_MARK = "chatterbox_worker"  # in the command line of every clone worker, whatever python runs it
+POWERSHELL_TIMEOUT_S = 40
+_WINDOWS_QUERY = (
+    "$o = Get-CimInstance Win32_OperatingSystem; "
+    "$r = @(Get-CimInstance Win32_Process -Filter 'Name LIKE ''python%''' | "
+    "Select-Object Name,ProcessId,ParentProcessId,WorkingSetSize,CommandLine); "
+    "ConvertTo-Json -Compress -Depth 3 -InputObject @{free_kb=$o.FreePhysicalMemory; rows=$r}")
+
+
+@dataclass(frozen=True)
+class WindowsState:
+    free_mb: int
+    rows: tuple[dict, ...]  # one Win32_Process row per python process
+
+
+def powershell(script: str) -> str | None:
+    """The output of a PowerShell line on the Windows side, or None when it cannot run or fails."""
+    try:
+        proc = subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=POWERSHELL_TIMEOUT_S, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return proc.stdout.decode("utf-8", errors="replace") if proc.returncode == 0 else None
+
+
+def windows_state(run: Callable[[str], str | None] = powershell) -> WindowsState | None:
+    """Free memory of Windows and its python processes, or None when it cannot be read."""
+    try:
+        data = json.loads(run(_WINDOWS_QUERY) or "")
+        return WindowsState(int(data["free_kb"]) // 1024, tuple(r for r in data["rows"] or () if isinstance(r, dict)))
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def clone_workers(rows: Iterable[Mapping]) -> list[dict]:
+    """The rows that belong to a clone worker, the largest first.
+
+    They are found by command line, never by the exe path: a venv's ``python.exe`` on Windows is a launcher of a few
+    MB that starts the real python, which lives elsewhere and holds the model. Both carry the same command line, so
+    both are returned and the worker, not its launcher, is the first."""
+    found = [dict(r) for r in rows if str(r.get("Name") or "").lower().startswith("python")
+             and WORKER_MARK in str(r.get("CommandLine") or "")]
+    return sorted(found, key=lambda r: -int(r.get("WorkingSetSize") or 0))
+
+
+def working_set_mb(rows: Iterable[Mapping]) -> int:
+    """The summed working set of ``rows`` in MB."""
+    return sum(int(r.get("WorkingSetSize") or 0) for r in rows) // (1024 * 1024)
+
+
+def stop_clone_workers(run: Callable[[str], str | None] = powershell) -> list[int] | None:
+    """Stop every clone worker on Windows by its ProcessId; the ids, or None when Windows cannot be read."""
+    state = windows_state(run) or windows_state(run)  # a second try: Windows is slow when its memory is short
+    if state is None:
+        return None
+    pids = [int(r["ProcessId"]) for r in clone_workers(state.rows)]
+    if pids:
+        run(f"Stop-Process -Id {','.join(map(str, pids))} -Force -ErrorAction SilentlyContinue")
+    return pids
 
 
 TERM_EXIT = 128 + signal.SIGTERM

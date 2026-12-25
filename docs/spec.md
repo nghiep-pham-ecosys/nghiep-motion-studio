@@ -810,6 +810,64 @@ live in `samples/characters/hosts/` as clean copies, 1024 px on the long side, e
     - "basketball jersey" brings jersey numbers and garbled words.
     - Child characters need "midriff, navel" in their negative (`kid_negative`).
 
+## One day's videos (issue 130)
+
+`motion-studio render-day DATE` (`just render-day DATE`) makes the videos of
+one date in one gated, rerun-safe run. It replaces the scripts that were copied
+and edited for each day. The samples are the folders `lesson-DATE` (one
+`*.lesson.md`, built with `--look illustrated`), `explainer-DATE` and
+`specialty-DATE` (one `*.talk.md` each, with its source file or post folder);
+a kind without a folder is left out. The job names come from the same code as
+`lesson` and `explainer`. The steps run one at a time, in this order (step
+names end in `lesson`, `project` or `specialty`):
+
+1. `bridge-check` (only when a talk has the cloned English narrator): one short
+   line through the clone voice worker. When it fails, the run ends (exit 4);
+   there is no fallback voice.
+2. `voice-*`: each video up to its `voice` step; for a cloned narrator then
+   `trim-tails JOB`, which cuts more than 2.5 s of silence at the end of a
+   cached line to 0.35 s, with a stray sound under 0.6 s after it. Dead air
+   with speech after it is only named, never cut.
+3. `line-check-*`: `line-check JOB` hears every cached line with faster-whisper
+   `base` on the CPU, hears the suspects again with `large-v3-turbo`, and lists
+   the lines to listen to: other words than the script, read twice, or too long
+   (the limits of `reads.py`). It is a report, not a gate: it changes and
+   refuses nothing.
+4. `render-*`: the rest of each video, up to the gate and the Shorts.
+
+`--phase voice` runs 1-3, so the listed lines can be repaired; `--phase render`
+runs 4 and refuses (exit 5) while a voice step is not done. A finished step
+leaves a mark, and a rerun skips it. The mark holds a hash of the lesson file,
+or of the talk and its source, so an edited script runs again; after another
+change (a repaired line, a new image) use `--redo STEP`, which forgets the step
+and the later steps of the same video.
+
+**Memory gate.** A step starts after two good readings in a row, one minute
+apart: WSL available at least 4608 MB, Windows free at least 2048 MB
+(`--start-wsl-mb`, `--start-win-mb`) and no other build or render. While it
+runs, memory is read after 20 s and then every minute. After two low readings
+in a row (Windows free under 700 MB or WSL available under 2048 MB;
+`--stop-win-mb`, `--stop-wsl-mb`) its process group and the clone worker on
+Windows are stopped and the run waits again. A reading that Windows does not
+answer never starts a step and does not count as a recovery. `--quiet
+13:40-16:45` (may be given again; over midnight too) starts nothing in that
+window and stops a running step within a minute. Finished voice lines stay
+cached, so a stopped voice step goes on where it was; a stopped render step
+starts again. When the command itself is stopped, it stops its step first.
+
+Every step runs under `nice 19` with the GPU device hidden ("Heavy-job guard"),
+6 threads and libx264. If a process in WSL still holds the real `/dev/dxg`, the
+run ends (exit 3). The cloned narrator needs `MOTION_STUDIO_REF_WAV_EN` (or
+`--ref-wav-en`) and the bridge in `MOTION_STUDIO_CLONE_EN_VENV` (default
+`~/.cache/nghiep-motion-studio/clone-en-win`).
+
+`<work dir>/render-day/DATE/` holds `status.txt` (START, CHECK, PEAK, DONE,
+PAUSED, WINKILL, FAILED, BLOCKED, DXG, ALL DONE), `memory.txt` (every reading),
+`log.txt` (the output of the steps), `line-check-*.txt` and `done/` (the marks).
+Exit codes: 0 done, 2 a step failed, 3 GPU opened, 4 bridge check failed, 5 bad
+input, 6 another `render-day` is running. `--dry-run` prints the plan and starts
+nothing.
+
 ## Work dir and disk (issue 22)
 
 The laptop has about 30 GB free on each Windows drive, and the WSL disk lives
@@ -1525,6 +1583,16 @@ CLI (`guard.py`), not in a runbook:
   with the CPU settings (it imports torch, asks `device_count()` and
   `is_available()`, imports `thinc.api`) and does not start the step when the
   probe opened the device. Where there is no `/dev/dxg` (not WSL) neither runs.
+- **GPU device hidden (issue 128).** `guard.hide_gpu_argv` wraps a command in
+  `unshare -U -r -m` and binds `/dev/full` over `/dev/dxg` there, so no library
+  can reach the GPU; `render-day` runs every step this way. Never `/dev/null`:
+  the CPU check above compares device numbers, and a process whose stdin is
+  `/dev/null` would look like a GPU user.
+- **Clone worker on Windows (issue 129).** `guard.clone_workers` finds it among
+  the `Win32_Process` rows by `CommandLine` (`chatterbox_worker`), not by exe
+  path: the venv's `python.exe` is a launcher of about 4 MB, and the python it
+  starts holds the model (3.2 GB at peak). The working sets of all matches are
+  summed, and `stop_clone_workers` stops each by its `ProcessId`.
 - **Not under /tmp (issue 125).** A WSL restart after an out-of-memory stop
   emptied `/tmp` in the middle of a multi-hour render, with its venv and
   inputs. So a long job refuses (exit 3) any input, venv or output folder under

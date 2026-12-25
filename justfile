@@ -198,6 +198,13 @@ finish-upload staged *args:
 upload-day date *args:
     python3 -m motion_studio upload-day "$@"
 
+# Make one day's videos (lesson, explainer, specialty) behind the memory gate, one step at a time, rerun-safe: voices and
+# line checks first, then (after line repairs) render, gate and Shorts, e.g. just render-day 2026-12-31 --phase voice
+# (--phase render, --quiet 13:40-16:45, --redo STEP, --dry-run; needs MOTION_STUDIO_REF_WAV_EN for the cloned narrator)
+[positional-arguments]
+render-day date *args:
+    python3 -m motion_studio render-day --tts-python "{{tts_python}}" "$@"
+
 # Jobs whose videos are on YouTube but whose renders are still on disk, and staged batches not finished yet
 pending-cleanup:
     python3 -m motion_studio pending-cleanup
