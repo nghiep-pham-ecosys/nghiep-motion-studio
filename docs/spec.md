@@ -836,19 +836,21 @@ names end in `lesson`, `project` or `specialty`):
 2. `voice-*`: each video up to its `voice` step; for a cloned narrator then
    `trim-tails JOB`, which cuts more than 2.5 s of silence at the end of a
    cached line to 0.35 s. A line with any sound after dead air (a stray noise
-   or its last word) is not changed: the log names it with the times.
+   or its last word) is not changed: the log and the line report name it with
+   the times.
 3. `line-check-*`: `line-check JOB` hears every cached line with faster-whisper
    `base` on the CPU, hears the suspects again with `large-v3-turbo`, and lists
-   the lines to listen to: other words than the script, read twice, or too long
-   (the limits of `reads.py`). It is a report, not a gate: it changes and
+   the lines to listen to: other words than the script, read twice, too long
+   (the limits of `reads.py`), all silent, or with sound after dead air. It is a report, not a gate: it changes and
    refuses nothing.
 4. `render-*`: the rest of each video, up to the gate and the Shorts.
 
-`--phase voice` runs 1-3, so the listed lines can be repaired; `--phase render`
+`--phase voice` runs 1-3, so the listed lines can be repaired ("Line repairs"
+below); `--phase render`
 runs 4 and refuses (exit 5) while a voice step is not done. A finished step
 leaves a mark, and a rerun skips it. The mark holds a hash of the lesson file,
 or of the talk and its source, so an edited script runs again; after another
-change (a repaired line, a new image) use `--redo STEP`, which forgets the step
+change (a new image) use `--redo STEP`, which forgets the step
 and the later steps of the same video.
 
 Do not run `render-day` next to another build kit: the two share no lock.
@@ -862,8 +864,8 @@ a row (Windows free under 700 MB or WSL available under 2048 MB;
 `--stop-win-mb`, `--stop-wsl-mb`), after a low one that is followed by one
 Windows does not answer, or after 3 unanswered in a row. Its process group ends,
 and for a step that can use the clone also the clone workers on Windows that
-were not there before the step started; when that list could not be read, none is
-stopped (WARN). Then the run waits again. A step that the heavy-job guard
+carry the tag of this run ("Heavy-job guard"); when Windows does not answer, none
+is stopped (WARN). Then the run waits again. A step that the heavy-job guard
 refuses for lack of memory is paused the same way (the guard creates the file
 in `MOTION_STUDIO_MEMORY_MARK`). After 3 memory pauses of one step the run ends
 (GAVE UP, exit 7). An unanswered reading never starts a step. `--quiet
@@ -884,6 +886,54 @@ PAUSED, WINKILL, WARN, GAVE UP, FAILED, BLOCKED, DXG, ALL DONE), `memory.txt` (e
 Exit codes: 0 done, 2 a step failed, 3 GPU opened, 4 bridge check failed, 5 bad
 input, 6 another `render-day` is running, 7 short of memory. `--dry-run` prints the plan and starts
 nothing.
+
+### Line repairs (issue 159)
+
+`motion-studio repair-lines DATE` (`just repair-lines DATE`) runs between
+`--phase voice` and `--phase render`. It makes new takes of the lines that the
+line checks mark `LISTEN` (or of `--lines KIND:SCENE/N ...`). Only a line of the
+English clone (`clone-en`) can be repaired: the preset voices read a line the
+same every time. Three actions:
+
+1. **Make and score** (no option). It copies each original, then runs two steps
+   behind the memory gate of `render-day`, with the same limits and `--quiet`:
+   `repair-takes` speaks the line with seeds 1235, 1236, ... (the voice step
+   always uses 1234; same voice and temperature) and `repair-score` hears every
+   take and the original with `large-v3-turbo` and `base`. No video line changes.
+2. **`--install`** puts each chosen take under the file name of the cached line
+   and forgets the finished render of that video, so `--phase render` joins the
+   lines again. `--pick LINE=SEED` installs a take that a person chose by ear;
+   later runs keep that choice.
+3. **`--undo`** puts the originals back (all, or `--lines`). A later `--install`
+   leaves an undone line alone unless it is named.
+
+A line gets 5 takes, and 15 when none is good; a line of up to 7 words gets 15
+at once; `--takes N` sets the number. The voice gets the script text, or the text
+given with `--say LINE=TEXT` or `--say-file FILE` (one `LINE = TEXT` per line),
+for example with numbers and acronyms spelled out. The text is kept for the next
+run; an empty one goes back to the script. The script itself does not change.
+
+A take is **clean** when `large-v3-turbo` hears exactly the script (numbers
+compared as words) and the audio has none of these: words heard twice; sound more
+than 0.5 s before or after the heard words; more than 0.6 s of lead or 1 s of
+tail (a longer tail of a take is cut to 0.35 s first); dead air; a pace outside
+1.4-5 words/s (from 1 word/s under 4 words). The best clean take is chosen by
+what `base` hears, then by the lowest and the mean word probability. It replaces
+the original only when the original is not clean, or when `base` hears the script
+in the take and not in the original. Else the line is reported as `KEEP` and left
+alone. The models check words, not how a line sounds: a person listens before
+`--install`.
+
+The files are in `<work dir>/render-day/DATE/repairs/`: `original/`, `takes/`,
+`repairs.txt` (the choice and every reading with its file), `state.json`,
+`verdicts.json` and the `status.txt`, `memory.txt` and `log.txt` of the gate. A
+rerun makes and scores only what is missing. A cached line is replaced by a
+rename, so a stop leaves the old or the new file, never a part. A failed take is
+passed over; three in a row end the step, and no line changes. The command shares
+the lock of `render-day`. Do not run `narrate --force` after an install: it makes
+every line again with seed 1234. Exit codes: those of `render-day`; 5 also for an
+unknown line or one without a take to install. `--dry-run` works with all three
+and changes nothing.
 
 ## Work dir and disk (issue 22)
 
@@ -1609,8 +1659,13 @@ CLI (`guard.py`), not in a runbook:
   the `Win32_Process` rows by `CommandLine` (`chatterbox_worker`), not by exe
   path: the venv's `python.exe` is a launcher of about 4 MB, and the python it
   starts holds the model (3.2 GB at peak). The working sets of all matches are
-  summed. `stop_clone_workers` stops by `ProcessId` each one that is not in the
-  list taken before the step, then asks again which are gone.
+  summed. Each `render-day` or `repair-lines` run makes its own tag
+  (`MOTION_STUDIO_WORKER_TAG`), and the adapter puts it in the worker's command
+  line behind the backend name (`--backend module:Class#run-<16 hex digits>`):
+  the bridge to Windows forwards that option, so the bridge needs no change.
+  `stop_clone_workers` stops by `ProcessId` only the workers with the whole tag
+  of its run, then asks again which are gone. A worker without a tag, or with
+  another one, is never stopped.
 - **Not under /tmp (issue 125).** A WSL restart after an out-of-memory stop
   emptied `/tmp` in the middle of a multi-hour render, with its venv and
   inputs. So a long job refuses (exit 3) any input, venv or output folder under

@@ -45,6 +45,10 @@ MIN_REF_SECONDS = 5.5
 REF_ADVICE = "use a clean clip of about 10 s"
 VENV_ENV = "MOTION_STUDIO_CLONE_EN_VENV"
 MODELS_ENV = "MOTION_STUDIO_MODELS_DIR"
+# A run that may have to stop its own worker (render-day, repair-lines) names it here. The tag goes behind the backend
+# name in the worker's command line, "module:Class#tag": a bridge to a worker on Windows forwards the options it knows,
+# and --backend is one of them. _load_backend ignores it.
+TAG_ENV = "MOTION_STUDIO_WORKER_TAG"
 DEFAULT_HOME = Path.home() / ".cache" / "nghiep-motion-studio"
 DEFAULT_BACKEND = "motion_studio.tts.chatterbox_backend:ChatterboxBackend"
 
@@ -143,6 +147,9 @@ class ChatterboxTTS(TTSAdapter):
         src_root = Path(__file__).resolve().parents[2]  # the folder that holds the motion_studio package
         extra = [x for x in os.environ.get("PYTHONPATH", "").split(os.pathsep) if x]
         env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(src_root), *extra])}
+        tag = os.environ.get(TAG_ENV, "")
+        if tag:
+            backend = f"{backend}#{tag}"
         cmd = [
             str(python), "-m", "motion_studio.tts.chatterbox_worker", "--backend", backend,
             "--device", self.device, "--models-dir", str(self.models_dir), "--ref-wav", str(self.ref_wav),
@@ -251,7 +258,7 @@ class ChatterboxTTS(TTSAdapter):
 
 
 def _load_backend(target: str) -> Any:
-    module_name, _, cls_name = target.partition(":")
+    module_name, _, cls_name = target.partition("#")[0].partition(":")  # behind "#": the run's tag
     try:
         module = importlib.import_module(module_name)
     except ImportError as exc:

@@ -103,12 +103,14 @@ preset Kokoro voices) explain the problem, the method, the code that runs, the m
 ```sh
 just render-day 2026-12-31 --dry-run         # the plan: jobs, limits, steps; starts nothing
 just render-day 2026-12-31 --phase voice     # voices, then a list of the lines to listen to
+just repair-lines 2026-12-31                 # new takes for the listed lines of the cloned narrator, scored; then listen
+just repair-lines 2026-12-31 --install       # put the chosen takes in place (--undo puts the originals back)
 just render-day 2026-12-31 --phase render    # after the line repairs: render, subtitles, gate, Shorts
 ```
 
 It takes the `lesson-`, `explainer-` and `specialty-` samples of the date and runs one step at a time behind a memory
 gate: a step starts after two good readings a minute apart and is stopped after two low ones. A rerun skips finished
-steps. `--quiet 13:40-16:45` keeps a window free. Do not run it next to another build kit: they share no lock. Details: "One day's videos" in [docs/spec.md](docs/spec.md).
+steps. `--quiet 13:40-16:45` keeps a window free. Do not run it next to another build kit: they share no lock. Details: "One day's videos" and "Line repairs" in [docs/spec.md](docs/spec.md).
 
 ## Quick start
 

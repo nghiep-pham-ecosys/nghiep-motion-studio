@@ -7,8 +7,8 @@ and a rerun skips it. ``--phase voice`` stops after the line checks, so that lin
 ``--phase render``.
 
 The memory gate: a step starts after two good readings in a row, one minute apart, and is stopped when memory stays low
-or Windows stops answering (:func:`must_stop`): its process group, and the clone workers that appeared on Windows since
-its start. Then the gate waits again, at most MAX_MEMORY_PAUSES times per step. Finished voice lines stay in their
+or Windows stops answering (:func:`must_stop`): its process group, and the clone workers on Windows that carry the tag
+of this run in their command line. Then the gate waits again, at most MAX_MEMORY_PAUSES times per step. Finished voice lines stay in their
 cache, so a stopped voice step goes on where it was.
 
 The decisions (readings, quiet window, step list) are plain functions; everything that touches the machine is in
@@ -36,7 +36,7 @@ from . import explainer, guard, lesson
 from .cpuonly import CPU_ENV
 from .encoder import ENCODER_ENV
 from .pipeline import default_tts_python
-from .tts.chatterbox_tts import DEFAULT_HOME, VENV_ENV
+from .tts.chatterbox_tts import DEFAULT_HOME, TAG_ENV, VENV_ENV
 from .uploadday import UploadDayError, check_date
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -374,20 +374,18 @@ class Machine:
     def gpu_holder(self) -> int | None:
         return guard.gpu_holder()
 
-    def worker_ids(self) -> frozenset[int] | None:
-        return guard.clone_worker_ids()
-
-    def stop_workers(self, before: frozenset[int]) -> guard.StoppedWorkers | None:
-        return guard.stop_clone_workers(before)
+    def stop_workers(self, tag: str) -> guard.StoppedWorkers | None:
+        return guard.stop_clone_workers(tag)
 
     def start(self, step: Step, env: Mapping[str, str], log: Path) -> Running:
         return Running(["nice", "-n", "19", *guard.hide_gpu_argv(["sh", "-c", step.shell])], env, log)
 
 
-def step_env(environ: Mapping[str, str], ref_wav: str, clone_venv: str) -> dict[str, str]:
-    """The environment of a step: the CPU only, few threads, the clone voice through the bridge."""
+def step_env(environ: Mapping[str, str], ref_wav: str, clone_venv: str, tag: str) -> dict[str, str]:
+    """The environment of a step: the CPU only, few threads, the clone voice through the bridge, and the run's tag for
+    its clone workers."""
     src = str(ROOT / "src")
-    env = {**environ, **CPU_ENV, **{name: str(THREADS) for name in THREAD_VARS}, ENCODER_ENV: "libx264",
+    env = {**environ, **CPU_ENV, **{name: str(THREADS) for name in THREAD_VARS}, ENCODER_ENV: "libx264", TAG_ENV: tag,
            "PYTHONPATH": os.pathsep.join(p for p in (src, environ.get("PYTHONPATH", "")) if p)}
     env.pop(guard.ALLOW_GPU_ENV, None)
     if ref_wav:
@@ -461,15 +459,12 @@ class DayRun:
                 return
             self.machine.sleep(CHECK_S)
 
-    def _stop(self, step: Step, running: Running, before: frozenset[int] | None) -> None:
-        """Stop the step, then the clone workers on Windows that were not there ``before`` it started."""
+    def _stop(self, step: Step, running: Running) -> None:
+        """Stop the step, then the clone workers on Windows that carry this run's tag."""
         running.stop()
         if not step.clone:
             return
-        if before is None:
-            self.say("WARN Windows did not answer before the step: its clone worker is unknown, none is stopped")
-            return
-        stopped = self.machine.stop_workers(before)
+        stopped = self.machine.stop_workers(self.env[TAG_ENV])
         if stopped is None:
             self.say("WARN Windows does not answer: a clone worker may still run there")
             return
@@ -483,7 +478,6 @@ class DayRun:
         self._append("log.txt", f"=== {step.name} {self.machine.now():%d/%m %H:%M:%S}")
         refused = self.folder / "memory-refused"
         refused.unlink(missing_ok=True)
-        before = self.machine.worker_ids() if step.clone else None
         running = self.machine.start(step, {**self.env, guard.MEMORY_MARK_ENV: str(refused)}, self.log)
         readings: list[Reading] = []
         finished = False
@@ -513,7 +507,7 @@ class DayRun:
                     return MEMORY
         finally:
             if not finished:  # also when this command itself is stopped: never leave a step without its watch
-                self._stop(step, running, before)
+                self._stop(step, running)
 
     def run(self, steps: Sequence[Step], marks: Marks) -> int:
         for step in steps:
@@ -583,6 +577,12 @@ def _hangup_stops() -> Iterator[None]:
         signal.signal(signal.SIGHUP, old)
 
 
+def clone_setting(environ: Mapping[str, str], ref_wav: str | None) -> tuple[str, Path]:
+    """The reference clip ("" when none is set) and the venv or bridge of the cloned narrator."""
+    clip = ref_wav or environ.get(REF_EN_ENV, "")
+    return str(Path(clip).expanduser()) if clip else "", Path(environ.get(VENV_ENV) or BRIDGE).expanduser()
+
+
 def clone_problem(ref_wav: str, clone_venv: Path) -> str:
     """Why the cloned narrator cannot speak, or ""."""
     if not ref_wav:
@@ -603,8 +603,7 @@ def run_day(day: str, root: Path, *, phase: str = "all", limits: Limits = Limits
     environ = os.environ if environ is None else environ
     folder = Path(root) / "render-day" / day
     marks = Marks(folder / "done")
-    ref_wav = str(Path(ref_wav or environ.get(REF_EN_ENV, "")).expanduser()) if ref_wav or environ.get(REF_EN_ENV) else ""
-    clone_venv = Path(environ.get(VENV_ENV) or BRIDGE).expanduser()
+    ref_wav, clone_venv = clone_setting(environ, ref_wav)
     try:
         videos = find_videos(day, samples or ROOT / "samples")
         steps = plan_steps(videos, folder, sys.executable, str(tts_python or default_tts_python(environ)))
@@ -650,12 +649,14 @@ def run_day(day: str, root: Path, *, phase: str = "all", limits: Limits = Limits
         folder.mkdir(parents=True, exist_ok=True)
         for name in dropped:
             marks.drop(name)
-        run = DayRun(folder, step_env(environ, ref_wav, str(clone_venv) if clone else ""), limits, quiet,
-                     machine or Machine(), out)
+        run = DayRun(folder, step_env(environ, ref_wav, str(clone_venv) if clone else "", guard.new_worker_tag()),
+                     limits, quiet, machine or Machine(), out)
         run.say(f"GATE ON {day} {phase} (pid {os.getpid()}, need wsl>={limits.start_wsl} win>={limits.start_win})")
         with _hangup_stops():
             code = run.run(chosen, marks)
         if code == OK and phase != "render":
             for v in videos:
                 out(f"NOTE lines to listen to before the render: {line_report(folder, v)}")
+            if clone:
+                out(f"NOTE new takes for the listed lines of the cloned narrator: just repair-lines {day}")
         return code

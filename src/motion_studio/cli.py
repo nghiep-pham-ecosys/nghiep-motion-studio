@@ -82,6 +82,21 @@ def _positive(text: str) -> int:
     return value
 
 
+def _add_gate_options(rd: argparse.ArgumentParser) -> None:
+    """The memory gate, the quiet window and the cloned voice, for render-day and repair-lines."""
+    rd.add_argument("--quiet", action="append", type=_quiet, default=[], metavar="HH:MM-HH:MM",
+                    help="every day in this window start no step and stop a running one; may be given again")
+    rd.add_argument("--start-wsl-mb", type=_positive, default=4608, metavar="MB",
+                    help="start a step only with this much memory available in WSL (default: 4608)")
+    rd.add_argument("--start-win-mb", type=_positive, default=2048, metavar="MB",
+                    help="start a step only with this much memory free on Windows (default: 2048)")
+    rd.add_argument("--stop-wsl-mb", type=_positive, default=2048, metavar="MB",
+                    help="stop a step after two readings below this in WSL (default: 2048)")
+    rd.add_argument("--stop-win-mb", type=_positive, default=700, metavar="MB",
+                    help="stop a step after two readings below this on Windows (default: 700)")
+    rd.add_argument("--ref-wav-en", metavar="WAV", help=f"reference clip of the cloned narrator (default: ${REF_EN_ENV})")
+
+
 def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
     """The options every pipeline command (video, lesson, explainer) shares besides --jobs and --encoder."""
     parser.add_argument("--visual-jobs", type=_positive,
@@ -900,6 +915,24 @@ def _quiet(text: str) -> tuple[_dt.time, _dt.time]:
         raise argparse.ArgumentTypeError(str(exc)) from None
 
 
+def _assignment(text: str) -> tuple[str, str]:
+    from .repairs import assignment
+
+    try:
+        return assignment(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _takes(text: str) -> int:
+    from .repairs import MAX_TAKES
+
+    value = _positive(text)
+    if value > MAX_TAKES:
+        raise argparse.ArgumentTypeError(f"must be {MAX_TAKES} or less")
+    return value
+
+
 def _cmd_render_day(args: argparse.Namespace) -> int:
     from .renderday import BAD_INPUT, Limits, run_day
 
@@ -913,6 +946,52 @@ def _cmd_render_day(args: argparse.Namespace) -> int:
                    dry_run=args.dry_run, ref_wav=args.ref_wav_en,
                    tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
                    samples=Path(args.samples).expanduser().resolve() if args.samples else None)
+
+
+def _cmd_repair_lines(args: argparse.Namespace) -> int:
+    from .renderday import BAD_INPUT, Limits
+    from .repairs import read_say_file, run_repair
+
+    try:
+        root = workdir.work_dir()
+        say = [*(read_say_file(Path(args.say_file).expanduser()) if args.say_file else ()), *args.say]
+    except (WorkDirError, OSError, ValueError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return BAD_INPUT
+    if (args.pick and args.action != "install") or ((say or args.takes) and args.action != "make"):
+        print("FAIL --pick goes with --install; --say, --say-file and --takes only with making takes", file=sys.stderr)
+        return BAD_INPUT
+    limits = Limits(args.start_wsl_mb, args.start_win_mb, args.stop_wsl_mb, args.stop_win_mb)
+    return run_repair(args.date, root, action=args.action, names=args.lines, say=say, picks=args.pick, takes=args.takes,
+                      limits=limits, quiet=args.quiet, dry_run=args.dry_run, ref_wav=args.ref_wav_en,
+                      tts_python=Path(args.tts_python).expanduser() if args.tts_python else None,
+                      samples=Path(args.samples).expanduser().resolve() if args.samples else None)
+
+
+def _cmd_make_takes(args: argparse.Namespace) -> int:
+    from .repairs import make_takes, read_json
+    from .tts.base import TTSError
+    from .tts.chatterbox_tts import ChatterboxTTS
+
+    try:  # device: the bridge picks it on its own side
+        return make_takes(read_json(Path(args.plan)), lambda: ChatterboxTTS(os.environ.get(REF_EN_ENV), device="cpu"))
+    except (TTSError, OSError, EOFError, ValueError, KeyError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+
+
+def _cmd_score_takes(args: argparse.Namespace) -> int:
+    from .linecheck import FAST_MODEL, SURE_MODEL
+    from .repairs import hearer, read_json, score_takes
+    from .subtitles import SubtitleError
+    from .tts.base import TTSError
+
+    try:
+        score_takes(read_json(Path(args.plan)), Path(args.store), lambda: hearer(SURE_MODEL), lambda: hearer(FAST_MODEL))
+    except (SubtitleError, TTSError, ImportError, OSError, EOFError, ValueError, KeyError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _cmd_bridge_check(args: argparse.Namespace) -> int:
@@ -1311,23 +1390,46 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("date", help="YYYY-MM-DD: the samples folders lesson-DATE, explainer-DATE and specialty-DATE")
     rd.add_argument("--phase", choices=("all", "voice", "render"), default="all",
                     help="voice: up to the line checks, so lines can be repaired; render: the rest (default: all)")
-    rd.add_argument("--quiet", action="append", type=_quiet, default=[], metavar="HH:MM-HH:MM",
-                    help="every day in this window start no step and stop a running one; may be given again")
     rd.add_argument("--redo", action="append", default=[], metavar="STEP",
                     help="forget that STEP and the later steps of the same video are done, e.g. line-check-project")
-    rd.add_argument("--start-wsl-mb", type=_positive, default=4608, metavar="MB",
-                    help="start a step only with this much memory available in WSL (default: 4608)")
-    rd.add_argument("--start-win-mb", type=_positive, default=2048, metavar="MB",
-                    help="start a step only with this much memory free on Windows (default: 2048)")
-    rd.add_argument("--stop-wsl-mb", type=_positive, default=2048, metavar="MB",
-                    help="stop a step after two readings below this in WSL (default: 2048)")
-    rd.add_argument("--stop-win-mb", type=_positive, default=700, metavar="MB",
-                    help="stop a step after two readings below this on Windows (default: 700)")
-    rd.add_argument("--ref-wav-en", metavar="WAV", help=f"reference clip of the cloned narrator (default: ${REF_EN_ENV})")
+    _add_gate_options(rd)
     rd.add_argument("--tts-python", help="python of the TTS venv (default: as for `lesson`)")
     rd.add_argument("--samples", metavar="DIR", help="the samples folder (default: this checkout's)")
     rd.add_argument("--dry-run", action="store_true", help="print the plan; start and ask nothing")
     rd.set_defaults(func=_cmd_render_day)
+
+    rl = sub.add_parser("repair-lines", help="new takes for the lines of the cloned narrator that the line checks of "
+                        "render-day list: make and score them behind the memory gate (no video line changes), then "
+                        "--install, or --undo (docs/spec.md, \"Line repairs\")")
+    rl.add_argument("date", help="YYYY-MM-DD, after `render-day DATE --phase voice`")
+    action = rl.add_mutually_exclusive_group()
+    action.add_argument("--install", dest="action", action="store_const", const="install",
+                        help="put the chosen takes in place of the cached lines")
+    action.add_argument("--undo", dest="action", action="store_const", const="undo", help="put the originals back")
+    rl.set_defaults(action="make")
+    rl.add_argument("--lines", nargs="+", action="extend", default=[], metavar="LINE",
+                    help="only these lines, KIND:SCENE/N, e.g. project:intro/0 (default: the listed ones)")
+    rl.add_argument("--pick", action="append", type=_assignment, default=[], metavar="LINE=SEED",
+                    help="with --install: this take, chosen by ear; may be given again")
+    rl.add_argument("--say", action="append", type=_assignment, default=[], metavar="LINE=TEXT",
+                    help="give the voice this text for the line, e.g. numbers as words; kept for the next run")
+    rl.add_argument("--say-file", metavar="FILE", help="the same for many lines: one LINE = TEXT per line")
+    rl.add_argument("--takes", type=_takes, metavar="N", help="takes per line (default: 15 for up to 7 words, else 5 and "
+                    "15 when none of them is good)")
+    _add_gate_options(rl)
+    rl.add_argument("--tts-python", help="python of the TTS venv (default: as for `lesson`)")
+    rl.add_argument("--samples", metavar="DIR", help="the samples folder (default: this checkout's)")
+    rl.add_argument("--dry-run", action="store_true", help="print the plan; change and start nothing")
+    rl.set_defaults(func=_cmd_repair_lines)
+
+    mt = sub.add_parser("make-takes", help="a step of repair-lines: make the takes of its plan file")
+    mt.add_argument("plan")
+    mt.set_defaults(func=_cmd_make_takes)
+
+    sc = sub.add_parser("score-takes", help="a step of repair-lines: hear and judge the takes (in the TTS venv)")
+    sc.add_argument("plan")
+    sc.add_argument("store", help="the verdicts file")
+    sc.set_defaults(func=_cmd_score_takes)
 
     bc = sub.add_parser("bridge-check", help="speak one short line with the clone voice to see that its worker works")
     bc.add_argument("out", help="the WAV to write")
@@ -1390,6 +1492,10 @@ def _lock_for(args: argparse.Namespace) -> tuple[str, str] | None:
         return guard.step_kind("cpu"), "bridge-check"
     if cmd == "line-check":
         return guard.CPU, f"line-check {args.job}"
+    if cmd == "make-takes":
+        return guard.step_kind("cpu"), "make-takes"
+    if cmd == "score-takes":
+        return guard.CPU, "score-takes"
     if cmd == "visuals":
         return guard.CPU, f"visuals {args.file}"
     if cmd == "render":
@@ -1452,7 +1558,7 @@ def _long_job_paths(args: argparse.Namespace) -> tuple[str, dict[str, object]] |
 def _watched(args: argparse.Namespace) -> str | None:
     """Commands that load a model: on the CPU, the device watchdog runs for their whole run."""
     cmd = args.command
-    if cmd in ("narrate", "line-check") or (cmd == "voices" and not args.mock) or (cmd == "gate" and args.check_drift) \
+    if cmd in ("narrate", "line-check", "score-takes") or (cmd == "voices" and not args.mock) or (cmd == "gate" and args.check_drift) \
             or (cmd == "subtitles" and (args.check_drift or args.align)):
         return cmd
     return None

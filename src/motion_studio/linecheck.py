@@ -6,7 +6,7 @@ gate finds the worst of these only after the render, so ``render-day`` looks bet
 - ``trim-tails`` cuts silence at the end of a cached line. A line with any sound after dead air is only reported:
   that sound can be its last word.
 - ``line-check`` hears every line with a small speech model, hears the suspects again with a large one, and writes
-  the lines a person should listen to. It changes nothing.
+  the lines a person should listen to, those with dead air among them. It changes nothing.
 
 Both read the line files that ``narrate`` keeps in its cache, so a trimmed line reaches the video when the render run
 joins the lines again.
@@ -36,8 +36,9 @@ THREADS = 6
 # --- dead tails -----------------------------------------------------------------------------------------------------
 
 
-def cut_tail(samples: Sequence[int], rate: int) -> tuple[array.array | None, str]:
-    """``samples`` without the dead air at the end (None: nothing to cut), and what was found."""
+def cut_tail(samples: Sequence[int], rate: int, longest: float = DEAD_AIR_S) -> tuple[array.array | None, str]:
+    """``samples`` without a silence of more than ``longest`` seconds at the end (None: nothing to cut), and what was
+    found."""
     loud = [i for i, x in enumerate(samples) if abs(x) >= QUIET]
     if not loud:
         return None, "all silent"
@@ -46,7 +47,7 @@ def cut_tail(samples: Sequence[int], rate: int) -> tuple[array.array | None, str
         if (y - x) / rate > DEAD_AIR_S:
             return None, (f"dead air at {x / rate:.2f}-{y / rate:.2f} s, then sound until {end / rate:.2f} s; "
                           "not cut, listen to it")
-    if (len(samples) - end) / rate <= DEAD_AIR_S:
+    if (len(samples) - end) / rate <= longest:
         return None, ""
     return array.array("h", samples[:end]) + array.array("h", bytes(2 * int(KEEP_TAIL_S * rate))), "tail"
 
@@ -76,6 +77,8 @@ class Line:
     path: Path
     seconds: float
     engine: str = "?"
+    voice: str = ""
+    dead_air: str = ""  # what trim-tails found and did not cut
 
 
 @dataclass(frozen=True)
@@ -116,6 +119,8 @@ def reasons(line: Line, heard: str) -> tuple[str, ...]:
         out.append("words differ")
     if too_long(line):
         out.append("too long")
+    if line.dead_air:
+        out.append(line.dead_air)
     return tuple(out)
 
 
@@ -136,24 +141,30 @@ def job_lines(job: Path, lang: str) -> list[Line]:
         for line in scene["lines"]:
             path = Path(job) / line["file"]
             samples, rate = read_wav(path)
+            shorter, note = cut_tail(samples, rate)
             out.append(Line(f"{scene['id']}/{line['index']}", line["text"], path, len(samples) / rate,
-                            scene.get("engine") or "?"))
+                            scene.get("engine") or "?", scene.get("voice") or "", "" if shorter is not None else note))
     return out
 
 
-def whisper(model: str, lang: str, beam: int) -> Listen:
-    """A local faster-whisper model on the CPU (run in the TTS venv)."""
+def recogniser(model: str, lang: str, beam: int, **options: bool) -> Callable[[Path], list]:
+    """The segments a local faster-whisper model hears on the CPU (run in the TTS venv)."""
     from faster_whisper import WhisperModel
 
     from .subtitles import decode_16k
 
     asr = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=THREADS)
 
-    def listen(path: Path) -> str:
-        segments, _ = asr.transcribe(decode_16k(path), language=lang, beam_size=beam, condition_on_previous_text=False)
-        return " ".join(s.text.strip() for s in segments)
+    def segments(path: Path) -> list:
+        return list(asr.transcribe(decode_16k(path), language=lang, beam_size=beam, condition_on_previous_text=False,
+                                   **options)[0])
 
-    return listen
+    return segments
+
+
+def whisper(model: str, lang: str, beam: int) -> Listen:
+    segments = recogniser(model, lang, beam)
+    return lambda path: " ".join(s.text.strip() for s in segments(path))
 
 
 def report(job: str, count: int, findings: Sequence[Finding]) -> str:

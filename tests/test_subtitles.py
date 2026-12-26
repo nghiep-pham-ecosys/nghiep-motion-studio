@@ -20,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from guardskip import below_floor  # noqa: E402
+
 from motion_studio import cli  # noqa: E402
 from motion_studio.render import ffmpeg_available  # noqa: E402
 from motion_studio.subtitles import (  # noqa: E402
@@ -263,6 +265,7 @@ class BurnCommandTest(unittest.TestCase):
 
 
 @unittest.skipUnless(ffmpeg_available(), "ffmpeg not installed")
+@below_floor
 class CliSubtitlesTest(unittest.TestCase):
     """Narrate the sample with the mock engine, render, and check the SRT against the narration timing."""
 

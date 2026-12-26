@@ -205,6 +205,13 @@ upload-day date *args:
 render-day date *args:
     python3 -m motion_studio render-day --tts-python "{{tts_python}}" "$@"
 
+# New takes for the lines that the line checks of render-day list (cloned narrator): make and score them behind the memory
+# gate, listen, then --install (--undo puts the originals back), e.g. just repair-lines 2026-12-31 --dry-run
+# (--lines project:intro/0, --say-file FILE for spelled numbers, --pick project:intro/0=1238)
+[positional-arguments]
+repair-lines date *args:
+    python3 -m motion_studio repair-lines --tts-python "{{tts_python}}" "$@"
+
 # Jobs whose videos are on YouTube but whose renders are still on disk, and staged batches not finished yet
 pending-cleanup:
     python3 -m motion_studio pending-cleanup

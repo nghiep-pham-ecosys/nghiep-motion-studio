@@ -33,6 +33,8 @@ import datetime as _dt
 import fcntl
 import json
 import os
+import re
+import secrets
 import signal
 import stat
 import subprocess
@@ -42,7 +44,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from typing import Callable, Iterable, Iterator, Mapping, Sequence
 
 from .cpuonly import CPU_ENV
 
@@ -558,10 +560,21 @@ def working_set_mb(rows: Iterable[Mapping]) -> int:
     return sum(int(r.get("WorkingSetSize") or 0) for r in rows) // (1024 * 1024)
 
 
-def clone_worker_ids(run: Callable[[str], str | None] = powershell) -> frozenset[int] | None:
-    """The ProcessIds of every clone worker on Windows, or None when Windows does not answer twice."""
+def new_worker_tag() -> str:
+    """A name for the clone workers of one run. The run puts it in their command line (``TAG_ENV`` of
+    ``tts/chatterbox_tts.py``), so that it can stop them and never a worker of another run."""
+    return f"run-{secrets.token_hex(8)}"
+
+
+def tagged_worker_ids(tag: str, run: Callable[[str], str | None] = powershell) -> frozenset[int] | None:
+    """The ProcessIds of the clone workers on Windows that carry ``tag``, or None when Windows does not answer twice."""
+    if not tag:
+        raise ValueError("an empty tag would match nothing or everything")
     state = windows_state(run) or windows_state(run)  # a second try: Windows is slow when its memory is short
-    return None if state is None else frozenset(int(r["ProcessId"]) for r in clone_workers(state.rows))
+    if state is None:
+        return None
+    mark = re.compile(rf"#{re.escape(tag)}(?![\w-])")  # the whole tag, never the start of a longer one
+    return frozenset(int(r["ProcessId"]) for r in clone_workers(state.rows) if mark.search(r["CommandLine"]))
 
 
 @dataclass(frozen=True)
@@ -570,21 +583,20 @@ class StoppedWorkers:
     left: tuple[int, ...] = ()  # still there, or Windows did not answer after the stop
 
 
-def stop_clone_workers(before: Collection[int], run: Callable[[str], str | None] = powershell,
+def stop_clone_workers(tag: str, run: Callable[[str], str | None] = powershell,
                        sleep: Callable[[float], None] = time.sleep) -> StoppedWorkers | None:
-    """Stop by ProcessId every clone worker that is not in ``before`` (those belong to somebody else), then look which
-    of them are gone. None when Windows cannot be read, so nothing was stopped."""
-    ids = clone_worker_ids(run)
-    if ids is None:
+    """Stop by ProcessId every clone worker that carries ``tag``, then look which of them are gone. A worker without
+    the tag belongs to somebody else. None when Windows cannot be read, so nothing was stopped."""
+    ours = tagged_worker_ids(tag, run)
+    if ours is None:
         return None
-    ours = ids - set(before)
     if not ours:
         return StoppedWorkers()
     run(f"Stop-Process -Id {','.join(map(str, sorted(ours)))} -Force -ErrorAction SilentlyContinue")
     left = ours
     for pause in (0, WORKER_END_S):  # a process with much memory takes a moment to end
         sleep(pause)
-        now = clone_worker_ids(run)
+        now = tagged_worker_ids(tag, run)
         left = ours if now is None else ours & now
         if not left:
             break

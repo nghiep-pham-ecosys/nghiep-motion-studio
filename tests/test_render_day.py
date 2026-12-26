@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from motion_studio import cli, guard, linecheck, renderday, workdir  # noqa: E402
 from motion_studio.linecheck import Line  # noqa: E402
+from motion_studio.tts.chatterbox_tts import TAG_ENV  # noqa: E402
 from motion_studio.renderday import DayRun, Limits, Marks, Reading, Step, Video  # noqa: E402
 
 LIMITS = Limits()
@@ -118,7 +119,9 @@ def row(pid, mb, command, name="python.exe", parent=1):
     return {"Name": name, "ProcessId": pid, "ParentProcessId": parent, "WorkingSetSize": mb * MB, "CommandLine": command}
 
 
-WORKER = r'"C:\venv\Scripts\python.exe" -c "from motion_studio.tts.chatterbox_worker import main" --device cuda'
+TAG = "run-0123456789abcdef"
+UNTAGGED = r'"C:\venv\Scripts\python.exe" -c "from motion_studio.tts.chatterbox_worker import main" --device cuda'
+WORKER = f"{UNTAGGED} --backend some.module:Backend#{TAG} --ref-wav a.wav"
 LAUNCHER_ROW = row(100, 4, WORKER)
 WORKER_ROW = row(101, 3200, WORKER, parent=100)
 OTHERS = [row(200, 900, "python.exe train.py"), row(201, 50, None),
@@ -150,29 +153,40 @@ class CloneWorker(unittest.TestCase):
         self.assertEqual([r["ProcessId"] for r in found], [101, 100])  # the worker first
         self.assertEqual(guard.working_set_mb(found), 3204)  # the sum, not the 4 MB of the launcher
 
-    def stop(self, shell, before=()):
-        return guard.stop_clone_workers(before, shell, sleep=lambda _: None)
+    def stop(self, shell, tag=TAG):
+        return guard.stop_clone_workers(tag, shell, sleep=lambda _: None)
 
-    def test_every_new_match_is_stopped_and_nothing_else(self):
+    def test_every_worker_with_the_tag_is_stopped_and_nothing_else(self):
         second = row(301, 1500, WORKER, name="python3.12.exe")
         shell = FakePowerShell([LAUNCHER_ROW, WORKER_ROW, second, *OTHERS])
         self.assertEqual(self.stop(shell), guard.StoppedWorkers(gone=(100, 101, 301)))
         self.assertEqual(shell.stopped, [100, 101, 301])
 
-    def test_a_worker_of_another_session_is_left_alone(self):
-        theirs = [row(400, 4, WORKER), row(401, 3000, WORKER, parent=400)]
-        shell = FakePowerShell([*theirs, *OTHERS])
-        before = guard.clone_worker_ids(shell)
-        self.assertEqual(before, {400, 401})
-        shell.rows += [LAUNCHER_ROW, WORKER_ROW]
-        self.assertEqual(self.stop(shell, before).gone, (100, 101))
+    def test_a_worker_of_another_run_is_left_alone(self):
+        """Also one that starts after our step did: only the tag counts, not the time."""
+        theirs = [row(400, 4, UNTAGGED), row(401, 3000, UNTAGGED, parent=400), row(402, 9, WORKER.replace(TAG, "run-ffff")),
+                  row(403, 9, WORKER.replace(TAG, TAG + "0")), row(404, 9, WORKER.replace(TAG, TAG + "-b")),
+                  row(405, 9, f"{UNTAGGED} {TAG}")]
+        shell = FakePowerShell([*theirs, *OTHERS, LAUNCHER_ROW, WORKER_ROW])
+        self.assertEqual(self.stop(shell).gone, (100, 101))
         self.assertEqual(shell.stopped, [100, 101])
+        self.assertEqual(self.stop(shell), guard.StoppedWorkers())
 
-    def test_no_new_worker(self):
-        for rows, before in ((OTHERS, ()), ([WORKER_ROW], {101})):
+    def test_no_worker_with_the_tag(self):
+        for rows in (OTHERS, [row(101, 9, UNTAGGED)]):
             shell = FakePowerShell(rows)
-            self.assertEqual(self.stop(shell, before), guard.StoppedWorkers())
+            self.assertEqual(self.stop(shell), guard.StoppedWorkers())
             self.assertEqual(shell.stopped, [])
+
+    def test_an_empty_tag_stops_nothing(self):
+        shell = FakePowerShell([WORKER_ROW, row(9, 9, UNTAGGED + "#")])
+        with self.assertRaises(ValueError):
+            self.stop(shell, "")
+        self.assertEqual(shell.stopped, [])
+
+    def test_each_run_has_its_own_tag(self):
+        self.assertNotEqual(guard.new_worker_tag(), guard.new_worker_tag())
+        self.assertRegex(guard.new_worker_tag(), r"^run-[0-9a-f]{16}$")
 
     def test_a_worker_that_does_not_end_is_named(self):
         shell = FakePowerShell([LAUNCHER_ROW, WORKER_ROW], stubborn=(101,))
@@ -261,7 +275,7 @@ class FakeMachine:
         self.readings, self.runs = list(memory), {k: list(v) for k, v in (runs or {}).items()}
         self.clock, self.holder, self.builds = dt.datetime.fromisoformat(start), holder, list(builds)
         self.started, self.workers_stopped = [], []
-        self.before, self.stop_result = frozenset({7}), guard.StoppedWorkers(gone=(100, 101))
+        self.stop_result = guard.StoppedWorkers(gone=(100, 101))
 
     def now(self):
         return self.clock
@@ -278,11 +292,8 @@ class FakeMachine:
     def gpu_holder(self):
         return self.holder
 
-    def worker_ids(self):
-        return self.before
-
-    def stop_workers(self, before):
-        self.workers_stopped.append(before)
+    def stop_workers(self, tag):
+        self.workers_stopped.append(tag)
         return self.stop_result
 
     def start(self, step, env, log):
@@ -305,7 +316,7 @@ class Run(unittest.TestCase):
 
     def go(self, machine, names=("voice-lesson",), quiet=(), clone=True):
         steps = [Step(n, "voice", (("true",),), "k1", clone) for n in names]
-        run = DayRun(self.folder, {}, LIMITS, [renderday.parse_quiet(q) for q in quiet], machine, out=lambda _: None)
+        run = DayRun(self.folder, {TAG_ENV: TAG}, LIMITS, [renderday.parse_quiet(q) for q in quiet], machine, out=lambda _: None)
         return run.run(steps, self.marks)
 
     def status(self):
@@ -327,7 +338,7 @@ class Run(unittest.TestCase):
         m = FakeMachine([FINE, FINE, FINE, LOW_WIN, LOW_WSL, FINE], runs={"voice-lesson": [(0, 9999), (0, 10)]})
         self.assertEqual(self.go(m), renderday.OK)
         self.assertEqual([r.stopped for _, _, r in m.started], [True, False])
-        self.assertEqual(m.workers_stopped, [{7}])  # what was there before the step
+        self.assertEqual(m.workers_stopped, [TAG])
         words = [s.split()[0] for s in self.status()]
         self.assertEqual(words, ["START", "CHECK", "PAUSED", "WINKILL", "START", "PEAK", "DONE", "ALL"])
 
@@ -346,13 +357,12 @@ class Run(unittest.TestCase):
         return m, [s for s in self.status() if s.startswith(("WARN", "WINKILL"))]
 
     def test_a_step_without_the_clone_touches_no_worker(self):
-        m, said = self.stopped_once(clone=False, machine={"worker_ids": self.fail})
+        m, said = self.stopped_once(clone=False)
         self.assertEqual((m.workers_stopped, said), ([], []))
 
-    def test_an_unknown_list_before_the_step_stops_no_worker(self):
-        m, said = self.stopped_once(machine={"before": None})
-        self.assertEqual(m.workers_stopped, [])
-        self.assertRegex(said[0], "^WARN Windows did not answer before the step")
+    def test_a_silent_windows_is_reported(self):
+        _, said = self.stopped_once(machine={"stop_result": None})
+        self.assertRegex(said[0], "^WARN Windows does not answer")
 
     def test_only_workers_that_are_gone_are_reported_as_killed(self):
         _, said = self.stopped_once(machine={"stop_result": guard.StoppedWorkers(gone=(100,), left=(101,))})
@@ -517,7 +527,8 @@ class Steps(unittest.TestCase):
         self.assertNotEqual(before, renderday.script_key(self.videos[0]))
 
     def test_the_environment_of_a_step(self):
-        env = renderday.step_env({guard.ALLOW_GPU_ENV: "1", "PATH": "/bin"}, "/ref.wav", "/bridge")
+        env = renderday.step_env({guard.ALLOW_GPU_ENV: "1", "PATH": "/bin"}, "/ref.wav", "/bridge", TAG)
+        self.assertEqual(env[TAG_ENV], TAG)
         self.assertNotIn(guard.ALLOW_GPU_ENV, env)
         self.assertEqual((env["CUDA_VISIBLE_DEVICES"], env["OMP_NUM_THREADS"], env["MOTION_STUDIO_ENCODER"]), ("", "6", "libx264"))
         self.assertEqual((env["MOTION_STUDIO_REF_WAV_EN"], env[guard.CLONE_VENV_ENV]), ("/ref.wav", "/bridge"))
@@ -735,6 +746,10 @@ class LineCheck(unittest.TestCase):
             (Path(tmp) / "audio/tts/timing.en.json").write_text(json.dumps({"scenes": [
                 {"id": "s1", "engine": "clone-en", "lines": [{"index": 0, "text": "Hi.", "file": rel}]}]}))
             self.assertEqual(linecheck.job_lines(Path(tmp), "en"), [Line("s1/0", "Hi.", Path(tmp) / rel, 2.0, "clone-en")])
+            linecheck.write_wav(Path(tmp) / rel, sound(1, -3, 0.5), RATE)
+            line = linecheck.job_lines(Path(tmp), "en")[0]
+            found = linecheck.check_lines([line], lambda p: "Hi", lambda: lambda p: "Hi")  # the words are right
+            self.assertRegex(linecheck.report("job", 1, found), r"LISTEN s1/0 .*dead air at 1\.00-4\.00 s, then sound")
 
 
 if __name__ == "__main__":
