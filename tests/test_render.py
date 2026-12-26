@@ -664,11 +664,13 @@ class CliOptionsTest(unittest.TestCase):
             self.assertEqual(code, 2, argv)
             self.assertNotIn("Traceback", err)
 
+    @below_floor
     def test_bad_font_prints_fail(self):
         code, err = self.run_cli("render", str(SAMPLE), "--font", "Bad:Font")
         self.assertEqual(code, 2)
         self.assertIn("FAIL font name", err)
 
+    @below_floor
     def test_unknown_language(self):
         code, err = self.run_cli("render", str(SAMPLE), "--lang", "fr")
         self.assertEqual(code, 2)
