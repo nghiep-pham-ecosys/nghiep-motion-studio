@@ -205,10 +205,32 @@ class TalkTests(unittest.TestCase):
             "## A\nLan: TODO say something.\n": "TODO",
             "## A\nBob: Hi.\n": "start with",
             "## A\n## B\nLan: Hi.\n": "empty: A",
+            "## A\nLan: Why?\n[pause 8]\n": "talk line 3: .*end of a spoken line",
         }
         for text, message in cases.items():
             with self.subTest(text=text), self.assertRaisesRegex(E.ExplainerError, message):
                 E.parse_talk(text)
+
+    def test_a_pause_is_read_after_the_wrapped_lines_are_joined(self) -> None:
+        for text, words, seconds in (("Lan: Why? [pause 8]", "Why?", 8.0), ("Lan: Why? [Pause 2.5 ]", "Why?", 2.5),
+                                     ("Lan: Why does\n  it wait? [pause 30]", "Why does it wait?", 30.0),
+                                     ("Lan: We pause here.", "We pause here.", 0.0)):
+            with self.subTest(text=text):
+                line = E.parse_talk(f"## A\n{text}\n").sections[0].lines[0]
+                self.assertEqual((line.text, line.pause), (words, seconds))
+
+    def test_a_pause_that_does_not_parse_is_refused_and_never_spoken(self) -> None:
+        for mark in ("[pause 0]", "[pause 0.0]", "[pause 30.5]", "[pause 999999]"):
+            with self.subTest(mark=mark), self.assertRaisesRegex(E.ExplainerError, "talk line 2: .*at most 30 seconds"):
+                E.parse_talk(f"## A\nLan: Why? {mark}\n")
+        for body in ("Why? [pause -1]", "Why? [pause abc]", "Why? [pause]", "Why? [pause 8s]", "Why? [pause: 8]",
+                     "Why? [pause 2,5]", "Why? [pause nan]", "Why? [pause 8", "Why? [ PAUSE x ]", "Why? [pause 8].",
+                     "Why? [pause 8] Because.", "Why? [pause 8]\n  Because.", "Why? [pause 3] [pause 4]",
+                     "Why?\n  and [pause: 8]"):
+            with self.subTest(body=body), self.assertRaisesRegex(E.ExplainerError, "talk line 2: cannot read the pause"):
+                E.parse_talk(f"## A\nLan: {body}\n")
+        with self.assertRaisesRegex(E.ExplainerError, "follows spoken words"):
+            E.parse_talk("## A\nLan: [pause 8]\n")
 
 
 class NumberTests(Fixture):
@@ -284,12 +306,15 @@ class BuilderTests(Fixture):
             (base / scene["visual"]["image"]).write_bytes(b"")
         from_dict(self.doc, base)
 
-    def test_long_sentences_and_pauses_on_cards_are_refused(self) -> None:
+    def test_long_sentences_are_refused(self) -> None:
         long = "Lan: " + "This sentence goes on and on, " * 4 + "and ends.\n"
         with self.assertRaisesRegex(E.ExplainerError, "too long for one subtitle cue"):
             self.build("## A\n" + long)
-        with self.assertRaisesRegex(E.ExplainerError, "needs the still look"):
-            self.build("## A\n[points Facts | rank 12]\nLan: Answer now. [pause 5]\n")
+
+    def test_a_pause_on_a_card_is_a_plain_hold_after_the_last_sentence(self) -> None:
+        scenes = self.build("## A\n[points Facts | rank 12]\nLan: Think. Answer now. [pause 5]\nMinh: Yes.\n").doc["scenes"]
+        self.assertEqual([s["visual"].get("pause") for s in scenes], [None, {"add_s": 5.0}, None])
+        self.assertEqual([s["narration"]["en"] for s in scenes], ["Think.", "Answer now.", "Yes."])
 
     def test_code_panels_check_their_range_and_file(self) -> None:
         for bad, message in (("toy.py 1-40", "show at most"), ("toy.py 5-4", "backwards"), ("toy.py 8-12", "has 9 lines"),
@@ -743,6 +768,11 @@ class CardLayoutTests(unittest.TestCase):
         self.assertEqual(validate(doc), [])
         doc["scenes"][0]["visual"]["panel"]["type"] = "table"
         self.assertTrue(validate(doc))
+        doc["scenes"][0]["visual"]["panel"]["type"] = "chart"
+        for pause, ok in (({"add_s": 30}, True), ({"add_s": 0}, False), ({"add_s": 31}, False), ({}, False),
+                          ({"add_s": 5, "cue": "Your turn"}, False)):  # a card draws no cue
+            doc["scenes"][0]["visual"]["pause"] = pause
+            self.assertEqual(validate(doc) == [], ok, pause)
         self.assertIn("card", GENERATED_KINDS)
         self.assertIsInstance(ADAPTERS["card"], C.CardAdapter)
 

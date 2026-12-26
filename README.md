@@ -78,7 +78,8 @@ preset Kokoro voices) explain the problem, the method, the code that runs, the m
   file next to the source, at most 16), `[image FILE]`, `[chart TITLE | max N | label = value (text) | note ...]`,
   `[points TITLE | item | ...]` and `[flow TITLE | a -> b, c -> d]` become full-frame cards (the `card` visual: the
   panel, the speaker's still as an inset, the caption); `[card TITLE | line ...]` and `[still]` keep the
-  illustrated look. `Lan: question? [pause 8]` adds an answer pause with a cue.
+  illustrated look. `Lan: question? [pause 8]` adds 8 s of silence after the line (over 0, at most 30): with a cue
+  and a countdown bar on the illustrated look, as a plain hold on a card, also in a narrated (`Host:`) talk.
 - Every number in the voice or on a card must occur in the source (the post, its scripts and `.expected` files, its
   work entries, or the lesson file); the build stops on one that does not. Code and output cards are copied from
   the files. The draft `factcheck.md` lists each number with the file and line it came from, unchecked, so the gate

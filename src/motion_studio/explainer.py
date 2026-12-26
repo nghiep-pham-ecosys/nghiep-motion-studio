@@ -38,6 +38,10 @@ fit one subtitle cue. A ``[...]`` directive sets what the following lines show u
 ``flow TITLE | a -> b, c -> d`` (full-frame ``card`` scenes); ``card TITLE | line ...`` (a small card beside the
 speech bubble) and ``still`` (the bubble alone) keep the ``illustrated`` look. Any panel takes ``| source TEXT``.
 
+``[pause N]`` at the end of a spoken line holds the picture for N seconds of silence after it (over 0, at most
+``MAX_PAUSE_S``). It is never spoken and is not part of the line's audio. The still look shows the cue and the
+countdown bar; a panel stays as it is.
+
 A *narrated* talk is read by the owner's cloned voice instead: the header ``Narrator: NAME | STILL`` (a picture next
 to the source for the inset, or ``@ID``: the pose set of character ID in ``samples/characters/hosts/poses/``, so the
 inset changes pose with each line's intent) and ``Lang: en`` or ``Lang: vi``; every line starts with ``Host:`` and shows a panel. Its
@@ -87,6 +91,7 @@ HOST_PRESET = {
 NOTES_FILES = ("*.txt", "*.py", "*.expected", "*.csv")
 MAX_CODE_LINES = 16
 PAUSE_CUE = "Answer aloud"
+MAX_PAUSE_S = 30.0  # a longer silence is a typing slip, not time to think
 LESSON_SECTIONS = ("concept", "worked example", "edge cases", "quiz")
 BLOG_NOTES = "https://nghiep-pham-ecosys.github.io/lab-to-prod/notes/"
 PLAYLISTS = {
@@ -405,7 +410,24 @@ class Talk:
 
 _DIRECTIVE = re.compile(r"^\[(\w+)\s*(.*?)\]\s*$")
 _SPEAK = re.compile(r"^(Lan|Minh|Host)\s*:\s*(.+)$", re.I)
-_PAUSE = re.compile(r"\s*\[pause\s+(\d+(?:\.\d+)?)\]\s*$")
+_PAUSE = re.compile(r"\s*\[\s*pause\s+([0-9]+(?:\.[0-9]+)?)\s*\]$", re.I)
+_PAUSE_LIKE = re.compile(r"\[\s*pause", re.I)  # whatever starts like a mark must be one: it is never spoken
+
+
+def split_pause(text: str, lineno: int) -> tuple[str, float]:
+    """A whole speech without its ``[pause N]`` mark, and N (0.0 without a mark)."""
+    text, seconds = text.strip(), 0.0
+    if m := _PAUSE.search(text):
+        text, seconds = text[:m.start()].rstrip(), float(m.group(1))
+        if not 0 < seconds <= MAX_PAUSE_S:
+            raise ExplainerError(f"talk line {lineno}: [pause {m.group(1)}] must be over 0 and at most "
+                                 f"{MAX_PAUSE_S:g} seconds")
+        if not text:
+            raise ExplainerError(f"talk line {lineno}: a [pause N] follows spoken words; this line has none")
+    if m := _PAUSE_LIKE.search(text):
+        raise ExplainerError(f"talk line {lineno}: cannot read the pause mark {text[m.start():][:30]!r}; write one "
+                             f"[pause N] at the end of the spoken line, N in seconds (over 0, at most {MAX_PAUSE_S:g})")
+    return text, seconds
 
 
 def parse_talk(text: str) -> Talk:
@@ -461,23 +483,25 @@ def parse_talk(text: str) -> Talk:
             continue
         if m := _DIRECTIVE.match(line):
             kind = m.group(1).lower()
+            if kind == "pause":
+                raise ExplainerError(f"talk line {n}: [pause N] goes at the end of a spoken line, not on its own line")
             if kind not in (*PANELS, "card", "still"):
                 raise ExplainerError(f"talk line {n}: unknown directive [{kind}]")
             view, last = (kind, m.group(2).strip()), None
             continue
         if m := _SPEAK.match(line):
-            body, pause = m.group(2).strip(), 0.0
-            if p := _PAUSE.search(body):
-                pause, body = float(p.group(1)), body[:p.start()].rstrip()
+            body = m.group(2).strip()
             if re.search(r"\bTODO\b", body):
                 raise ExplainerError(f"talk line {n}: write the TODO line before building")
-            last = Line(SPEAKERS[m.group(1).lower()], body, view, pause, n)
+            last = Line(SPEAKERS[m.group(1).lower()], body, view, 0.0, n)
             sections[-1].lines.append(last)
             continue
         if last is not None:  # a wrapped line continues the previous speech
             last.text += " " + line
             continue
         raise ExplainerError(f"talk line {n}: start with 'Lan:', 'Minh:', '[directive]' or '## section' ({line[:40]!r})")
+    for spoken in (ln for s in sections for ln in s.lines):  # after the wrapped lines are joined
+        spoken.text, spoken.pause = split_pause(spoken.text, spoken.lineno)
     empty = [s.heading for s in sections if not s.lines]
     if not sections or empty:
         raise ExplainerError(f"the talk needs sections with lines (empty: {', '.join(empty) or 'no sections'})")
@@ -731,8 +755,6 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                 for item in [board["title"], *(ln["text"] for ln in board["lines"])]:
                     if c := source_numbers(item, f"{key} card", index):
                         claims.append(c)
-            if line.pause and panel is not None:
-                raise ExplainerError(f"{what}: a [pause] needs the still look; put [still] or [card ...] before it")
             for sentence in split_lines(line.text):
                 if not fits_one_cue(plain(sentence)):
                     too_long.append(f"{what}: {plain(sentence)!r}")
@@ -759,7 +781,8 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                 lines_for_stills.append((key, section.place, line.who))
             if line.pause:
                 last = scenes[-1]["visual"]
-                last["pause"] = {"scale": 0.0, "add_s": line.pause, "cue": PAUSE_CUE}
+                last["pause"] = ({"add_s": line.pause} if panel is not None else  # a card only holds
+                                 {"scale": 0.0, "add_s": line.pause, "cue": PAUSE_CUE})
     if too_long:
         raise ExplainerError(f"{len(too_long)} sentence(s) too long for one subtitle cue (two rows of 42 characters; "
                              "split them): " + "; ".join(too_long))
@@ -780,8 +803,9 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
             flat = scene["visual"]
             visual = {"kind": "card", "image": f"media/{picture.name}", "focus": [0.5, 0.5], "talk": HIM,
                       "name": talk.host}
-            for k2 in ("part", "caption", "panel"):
-                visual[k2] = flat[k2]
+            for k2 in ("part", "caption", "pause", "panel"):
+                if k2 in flat:
+                    visual[k2] = flat[k2]
             scene["visual"] = visual
         follow_cards(scenes, lang)
         doc = {"version": 1, "title": {lang: video_title(source, talk)}, "languages": [lang],

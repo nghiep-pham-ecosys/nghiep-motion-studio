@@ -211,6 +211,10 @@ class CardDrawingTests(unittest.TestCase):
         self.assertIn("z='1+0.0500*", z)
         self.assertIn("(0.2500+0.2500*on/30)", z)
         self.assertIn("d=31:s=640x360:fps=30", z)
+        self.assertEqual(C.camera_zoompan({"move": "in", "amount": 0.05, "from": 0.25, "to": 0.5}, 31, 30, 640, 360, 31), z)
+        held = C.camera_zoompan({"move": "in", "amount": 0.05, "from": 0.25, "to": 0.5}, 91, 30, 640, 360, 31)
+        self.assertIn("(0.2500+0.2500*min(on\\,30)/30)", held)  # the same pace, then still
+        self.assertIn("d=91:", held)
         pan = C.camera_zoompan({"move": "left", "amount": 0.04}, 10, 30, 64, 36)
         self.assertIn("z='1.0400'", pan)
         with self.assertRaises(Exception):

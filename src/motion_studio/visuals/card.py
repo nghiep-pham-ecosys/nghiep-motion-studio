@@ -537,13 +537,16 @@ def _smoothstep(p: str) -> str:
     return f"({p}*{p}*(3-2*{p}))"
 
 
-def camera_zoompan(camera: dict[str, Any], frames: int, fps: int, w: int, h: int) -> str:
+def camera_zoompan(camera: dict[str, Any], frames: int, fps: int, w: int, h: int, moving: int | None = None) -> str:
     """zoompan over the content box drawn at twice its size: the scene's share (``from`` -> ``to``) of the panel's
-    move, eased over the whole move, so the cuts between the panel's scenes do not jump."""
-    last = max(frames - 1, 1)
+    move, eased over the whole move, so the cuts between the panel's scenes do not jump. With ``moving`` below
+    ``frames`` the share is done after that many frames and the picture then stays still (a marked pause)."""
+    held = moving is not None and moving < frames
+    last = max((moving if held else frames) - 1, 1)
+    on = f"min(on,{last})" if held else "on"
     f0, f1 = float(camera.get("from", 0.0)), float(camera.get("to", 1.0))
     amount = max(0.0, float(camera.get("amount", 0.0)))
-    e = _smoothstep(f"({f0:.4f}+{f1 - f0:.4f}*on/{last})")
+    e = _smoothstep(f"({f0:.4f}+{f1 - f0:.4f}*{on}/{last})")
     move = camera.get("move", "in")
     centre_x, centre_y = "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"
     if move == "in":
@@ -626,6 +629,8 @@ class CardAdapter(Adapter):
         speech_s = speech_seconds(Path(req.audio), fps) if req.audio is not None else 0.0
         length = D.clip_seconds(visual, speech_s, req.target_s)
         frames = max(1, math.ceil(length * fps - 1e-6))
+        # the camera moves as if the line had no pause, then the card holds
+        moving = max(1, math.ceil(D.clip_seconds({}, speech_s, req.target_s) * fps - 1e-6))
         talk = visual.get("talk", "her")
         focus = tuple(visual.get("focus", (0.35 if talk == "her" else 0.65, 0.4)))
         shadows = shadow_layer(visual, req.theme, w, h, work.parent / SHADOW_DIR, work)
@@ -675,7 +680,7 @@ class CardAdapter(Adapter):
                           f"format=rgba[pic]",
                           f"[3][pic]overlay=x='{px}+({qw}-w)/2':y='{py}+({qh}-h)/2':format=auto[cp]"]
                 last = "cp"
-            graph += [f"[{last}]setsar=1,format=yuv420p,{camera_zoompan(camera, frames, fps, rw, rh)}[mv]",
+            graph += [f"[{last}]setsar=1,format=yuv420p,{camera_zoompan(camera, frames, fps, rw, rh, moving)}[mv]",
                       f"[bg][mv]overlay=x={round(mx * sx)}:y={round(my * sy)}:format=yuv420[b1]"]
         elif picture is not None:
             cmd += ["-i", str(picture)]
