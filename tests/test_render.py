@@ -254,6 +254,9 @@ class LoudnessCommandTest(unittest.TestCase):
     def test_every_aac_encode_turns_off_noise_substitution(self):
         args = aac_args("192k")
         self.assertEqual(args[args.index("-aac_pns") + 1], "0")
+        self.assertEqual(args[args.index("-ac") + 1], "2")
+        mono = aac_args("58k", channels=1)
+        self.assertEqual((mono[mono.index("-aac_pns") + 1], mono[mono.index("-ac") + 1]), ("0", "1"))
         cmd = mux_cmd(load(SAMPLE), "en", Path("out.mp4"), RenderOptions())
         self.assertEqual(cmd[cmd.index("-aac_pns") + 1], "0")
 

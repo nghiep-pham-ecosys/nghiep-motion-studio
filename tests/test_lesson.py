@@ -1,6 +1,10 @@
 """Tests for the lesson parser, the scene builder (parts, roles, pauses) and the lesson outputs. Synthetic data only."""
 
 import json
+import os
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -433,6 +437,84 @@ class SourceAndOutputTests(unittest.TestCase):
         text, added = L.bilingual_srt(srt, doc, timeline)
         self.assertEqual(added, 1)
         self.assertIn("widget.\nmón đồ nhỏ", text)
+
+
+class AudioOnlySizeTests(unittest.TestCase):
+    def test_a_62_min_lesson_fits_under_the_cap(self) -> None:
+        kbps = L.audio_kbps(62 * 60)
+        self.assertLessEqual(kbps, 60)
+        self.assertGreaterEqual(kbps, L.AUDIO_MIN_KBPS)
+        self.assertLess(L.audio_bytes(62 * 60, kbps), 28 * 1024 * 1024)
+
+    def test_a_short_lesson_stops_at_the_ceiling(self) -> None:
+        self.assertEqual([L.audio_kbps(m * 60) for m in (0.1, 10, 30)], [96, 96, 96])
+
+    def test_a_lesson_too_long_for_clear_speech_is_refused(self) -> None:
+        with self.assertRaisesRegex(L.LessonError, r"120 min .* 28 MiB, below the 48 kbps .* at most (\d+) min") as ctx:
+            L.audio_kbps(120 * 60)
+        longest = int(re.search(r"at most (\d+) min", str(ctx.exception)).group(1))
+        self.assertGreaterEqual(L.audio_kbps(longest * 60), L.AUDIO_MIN_KBPS)  # the advice holds
+        for bad in (0, -1, float("nan")):
+            with self.assertRaises(L.LessonError):
+                L.audio_kbps(bad)
+
+    def test_an_output_over_the_cap_is_refused_and_not_kept(self) -> None:
+        def encode(size: int):
+            def run(cmd: list[str]) -> None:
+                with open(cmd[-1], "wb") as f:
+                    f.truncate(size)  # sparse: no real disk use
+            return run
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "a.en.m4a"
+            args = (Path("v.mp4"), Path("m"), out, 3720.0)
+            L.write_audio(*args, run=encode(L.AUDIO_CAP_BYTES - 1))
+            self.assertEqual(out.stat().st_size, L.AUDIO_CAP_BYTES - 1)
+            with self.assertRaisesRegex(L.LessonError, "28.0 MiB at 5\\d kbps, over the 28 MiB cap"):
+                L.write_audio(*args, run=encode(L.AUDIO_CAP_BYTES))
+            self.assertEqual(list(Path(tmp).iterdir()), [])  # nor the good file of the earlier run
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") or os.environ.get("MOTION_STUDIO_REQUIRE_FFMPEG") == "1",
+                     "ffmpeg is not installed")
+class AudioOnlyEncodeTests(unittest.TestCase):
+    def filtered_peak_dbfs(self, gain_db: float) -> float:
+        """The peak after the export filter of a tone that has ``gain_db`` as its peak on both sides."""
+        amp = 10 ** (gain_db / 20)
+        err = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-f", "lavfi", "-i",
+                              f"aevalsrc='{amp}*sin(2*PI*440*t)|{amp}*sin(2*PI*440*t)':d=2:s=48000", "-af",
+                              f"{L.AUDIO_FILTER},ebur128=peak=true", "-f", "null", "-"],
+                             capture_output=True, text=True, check=True).stderr
+        return float(re.findall(r"Peak:\s+(-?[\d.]+) dBFS", err)[-1])
+
+    def test_the_downmix_keeps_the_level_and_holds_the_peaks(self) -> None:
+        self.assertAlmostEqual(self.filtered_peak_dbfs(-10.0), -10.0, delta=0.2)  # ``-ac 1`` would give -7
+        self.assertAlmostEqual(self.filtered_peak_dbfs(-1.0), -4.0, delta=0.3)
+
+    def test_write_extras_keeps_chapters_in_a_mono_file(self) -> None:
+        lesson, doc = build()
+        step = 5.0  # every chapter needs 10 s
+        with tempfile.TemporaryDirectory() as tmp:
+            job, name = Path(tmp), "acme"
+            total = step * len(doc["scenes"])
+            timeline = {"duration_s": total, "scenes": [
+                {"id": s["id"], "start_s": i * step, "duration_s": step} for i, s in enumerate(doc["scenes"])]}
+            (job / "scenes.json").write_text(json.dumps(doc), encoding="utf-8")
+            (job / f"{name}.en.timeline.json").write_text(json.dumps(timeline), encoding="utf-8")
+            subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                            f"sine=440:d={total}:r=48000", "-ac", "2", "-c:a", "aac", "-b:a", "192k",
+                            str(job / f"{name}.en.mp4")], check=True)
+            extras = L.write_extras(lesson, job, name)
+            info = json.loads(subprocess.run(
+                ["ffprobe", "-v", "error", "-show_chapters", "-show_streams", "-show_format", "-of", "json",
+                 str(extras.audio)], capture_output=True, text=True, check=True).stdout)
+            audio = next(s for s in info["streams"] if s["codec_type"] == "audio")
+            self.assertEqual((audio["codec_name"], audio["channels"]), ("aac", 1))
+            self.assertAlmostEqual(float(audio["duration"]), total, delta=0.1)
+            self.assertEqual([(int(float(c["start_time"])), c["tags"]["title"]) for c in info["chapters"]],
+                             L.chapter_marks(doc, timeline))
+            self.assertGreater(len(info["chapters"]), 5)
+            self.assertEqual([p.name for p in job.iterdir() if p.name.startswith(".")], [])
 
 
 HEADER = """Hook: I shipped a widget at Acme in 3 days. This lesson practises telling that story in English.

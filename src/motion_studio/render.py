@@ -421,9 +421,13 @@ def _concat_list(names: list[str]) -> str:
     return "ffconcat version 1.0\n" + "".join(f"file '{n}'\n" for n in names)
 
 
-def aac_args(bitrate: str) -> list[str]:
-    """AAC at ``bitrate``, 48 kHz stereo, without perceptual noise substitution (issue 103: it adds bursts)."""
-    return ["-c:a", "aac", "-aac_pns", "0", "-b:a", bitrate, "-ar", str(SAMPLE_RATE), "-ac", "2"]
+def aac_args(bitrate: str, channels: int = 2) -> list[str]:
+    """AAC at ``bitrate``, 48 kHz, without perceptual noise substitution (issue 103: it adds bursts).
+
+    With ``channels=1`` a stereo source needs its own downmix filter first: ``-ac 1`` alone adds 3 dB to a signal that
+    is the same on both sides.
+    """
+    return ["-c:a", "aac", "-aac_pns", "0", "-b:a", bitrate, "-ar", str(SAMPLE_RATE), "-ac", str(channels)]
 
 
 def mux_cmd(scenes: Scenes, lang: str, out_path: Path, opts: RenderOptions, audio: str = "mix.wav") -> list[str]:

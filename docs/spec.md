@@ -501,7 +501,10 @@ lesson is copied; without one a draft with unchecked claims is written. The
 fact check is a person's review, so the gate's `fact-check` stays red until
 Nghiep ticks the claims (the scenes step refuses an unticked one when the
 gate is selected: run `--until subtitles` and gate by hand until then). After
-the render it writes `<job>.en.m4a` (the AAC track with one chapter per part),
+the render it writes `<job>.en.m4a` (the audio as mono speech AAC with one
+chapter per part; the bitrate comes from the duration, 48-96 kbps, so the file
+stays under 28 MiB and can be sent as a file; a lesson too long for 48 kbps, or
+an output still over the cap, fails the command and leaves no m4a),
 `<job>.en.description.txt` (a preview of the description `stage-upload`
 builds from the `youtube` block, see docs/youtube-description-template.md),
 `<job>.en.intro.txt` (an older generic top text, only for
