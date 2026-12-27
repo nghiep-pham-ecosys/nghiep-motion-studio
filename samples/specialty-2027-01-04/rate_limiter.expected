@@ -1,0 +1,24 @@
+busiest 60 seconds        edge  greedy    half
+fixed window               200     100     200
+sliding log                100     100     100
+sliding counter            102     100     152
+bucket 100, 100/min        103     199     153
+bucket 50, 50/min           51      99      76
+
+greedy: 3,000 requests in 5 minutes, allowed in total
+fixed window               500
+sliding log                500
+sliding counter            500
+bucket 100, 100/min        599
+bucket 50, 50/min          299
+
+100 requests at 0:00 and 100 at 1:06, allowed from the second burst
+fixed window               100
+sliding log                100
+sliding counter             12
+bucket 100, 100/min        100
+bucket 50, 50/min           50
+
+5 servers share one counter, it stands at 99, limit 100
+read, then write             5 allowed
+add, then check              1 allowed

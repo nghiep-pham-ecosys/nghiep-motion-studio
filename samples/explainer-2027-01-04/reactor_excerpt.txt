@@ -1,0 +1,8 @@
+Excerpt of examples/reactor_flash_recycle.json in process-sim-lab at a6c6287: lines 8-14, unchanged.
+    {
+      "name": "reactor",
+      "type": "cstr",
+      "inlets": ["reactor-in"],
+      "outlets": ["reactor-out"],
+      "params": {"reactant": "A", "product": "B", "rate_constant": 0.023, "volume": 2.0, "volumetric_flow": 0.02}
+    },

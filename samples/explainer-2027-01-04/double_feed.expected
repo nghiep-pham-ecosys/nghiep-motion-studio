@@ -1,0 +1,22 @@
+feed, reactor     A used  vapour  drum cm  product
+1 x, 2 m3             70 %     2.5     20.6     4.50
+2 x, spec only        70 %     5.0     29.1     9.00
+2 x, 2 m3             42 %    19.8     57.9     7.23
+2 x, 3 m3             60 %     9.2     39.4     8.50
+2 x, 4 m3             70 %     5.0     29.1     9.00
+
+2 x feed, 2 m3: the volume flow, times the example
+in the spec 2.00, needed 2.58
+in the spec 2.58, needed 2.89
+in the spec 2.89, needed 3.04
+in the spec 3.04, needed 3.12
+after 27 runs: 3.18
+31.8 mol/s enter the reactor and stay 31.4 s
+
+2 m3, times the example  vapour  drum volume  product
+1.1 x feed                 1.36          1.6     1.08
+1.2 x feed                 1.78          2.4     1.16
+1.5 x feed                 3.46          6.4     1.37
+2.0 x feed                 7.91         22.3     1.61
+2.5 x feed                14.48         55.1     1.70
+3.0 x feed                22.82        109.0     1.68
