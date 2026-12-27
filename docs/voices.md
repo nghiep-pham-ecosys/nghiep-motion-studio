@@ -265,6 +265,7 @@ Hand-made audio elsewhere under `audio/` is never touched.
   seed ("Line repairs" in [spec.md](spec.md)).
 - Saving: scenes.json is read again before saving and only the new `audio` entries are written, so edits made
   during a long run are kept. If a scene's narration changed meanwhile, nothing is saved and you run narrate again.
-- Render: each scene is sized to its audio. When the timing file still matches the scenes and their audio,
+- Render: a narrated file with a scene that has no audio stops before the first frame and names the scenes; run
+  `narrate` again. Each scene is sized to its audio. When the timing file still matches the scenes and their audio,
   `render` writes `<name>.<lang>.lines.json` with every line on the video clock; otherwise it warns, removes any old
   lines file and still renders the video.

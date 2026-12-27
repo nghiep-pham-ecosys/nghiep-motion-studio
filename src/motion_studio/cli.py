@@ -15,7 +15,7 @@ from . import __version__, guard
 from .encoder import ENCODER_ENV, ENCODERS, default_encoder
 from .gate import MAX_DURATION_S as GATE_MAX_S, MIN_DURATION_S as GATE_MIN_S, VARIETY_MODES
 from .publish import DAILY_UPLOADS
-from .render import RenderError, RenderOptions, plan, render, with_generated_visuals
+from .render import RenderError, RenderOptions, missing_audio, plan, render, with_generated_visuals
 from .schema import Scenes, ScenesError, load, load_schema
 from .subtitles import DEFAULT_MODEL as DEFAULT_WHISPER_MODEL, DRIFT_SETUPS
 from .theme import THEMES
@@ -143,6 +143,10 @@ def _cmd_render(args: argparse.Namespace) -> int:
     if unknown:
         print(f"FAIL language(s) {', '.join(unknown)} not in {args.file} (has {', '.join(scenes.languages)})", file=sys.stderr)
         return 2
+    problems = [p for p in (missing_audio(scenes, lang) for lang in langs) if p]  # every language, before any frame
+    if problems:
+        print("\n".join(f"FAIL {args.file}: {p}" for p in problems), file=sys.stderr)
+        return 1
     try:
         opts = RenderOptions(
             preset=args.preset, crf=args.crf, encoder=_encoder(args), jobs=args.jobs, font=args.font, theme=args.theme,

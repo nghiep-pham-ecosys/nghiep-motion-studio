@@ -87,6 +87,7 @@ OUTLIER_MARGIN_DB = 3.0  # a peak this far above the reference peak is a click, 
 ENCODED_PEAK_MARGIN_DB = 0.2  # correct when the encoded true peak is above MAX_TRUE_PEAK_DBTP minus this
 ENCODED_PEAK_AIM_DBTP = MAX_TRUE_PEAK_DBTP - 0.5  # each correction lowers loudnorm's true-peak target to aim here
 ENCODED_LUFS_TOLERANCE = 0.5  # the safety net reports a file outside TARGET_LUFS +/- this (the gate allows 1 LU)
+MISSING_SHOWN = 10  # scene ids named when narration audio is missing
 MAX_PEAK_PASSES = 2  # correction passes before the render leaves the file to the gate
 MIN_TRUE_PEAK_TARGET_DBTP = -9.0  # loudnorm's lowest TP
 _BT709_OUT = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
@@ -279,6 +280,43 @@ def plan(
         )
         frame += frames
     return timeline
+
+
+def is_narrated(scenes: Scenes, lang: str) -> bool:
+    """Whether this file is meant to be heard in ``lang``: a scene names audio, the voice step left its timing file, or
+    the folder is a pipeline job of that language (``video``, ``lesson`` and ``explainer`` always cast voices)."""
+    from .narrate import timing_path
+
+    if any(lang in s.get("audio", {}) for s in scenes.scenes) or timing_path(scenes.base_dir, lang).is_file():
+        return True
+    try:
+        report = json.loads((scenes.base_dir / f"{scenes.base_dir.name}.video.json").read_text(encoding="utf-8"))
+        return lang in report["languages"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def missing_audio(scenes: Scenes, lang: str, *, narrated: bool | None = None) -> str | None:
+    """Why a render of ``lang`` would lose narration (the scenes and the step to run), or None.
+
+    Every scene has narration text, so a narrated file needs audio in every scene. A file with no audio at all is a
+    silent render and passes. ``narrated``: the caller knows; None asks :func:`is_narrated`.
+    """
+    missing = []
+    for scene in scenes.scenes:
+        rel = scene.get("audio", {}).get(lang)
+        if rel is None:
+            missing.append(scene["id"])
+        elif not scenes.resolve(rel).is_file():
+            missing.append(f"{scene['id']} ({rel} not found)")
+    if not missing or not (is_narrated(scenes, lang) if narrated is None else narrated):
+        return None
+    names = ", ".join(missing[:MISSING_SHOWN])
+    if len(missing) > MISSING_SHOWN:
+        names += f" and {len(missing) - MISSING_SHOWN} more"
+    return (f"{len(missing)} of {len(scenes.scenes)} scene(s) have no {lang} narration audio: {names}; nothing was "
+            f"rendered. Run the voice step first (`--from voice` on video, lesson or explainer, else `motion-studio "
+            f"narrate <scenes.json> --lang {lang}`); a scene that is quiet on purpose needs a WAV of silence")
 
 
 def resolve_theme(scenes: Scenes, opts: RenderOptions) -> Theme:
@@ -654,6 +692,9 @@ def render(scenes: Scenes, lang: str, output: str | Path, opts: RenderOptions | 
     opts = opts or RenderOptions()
     if lang not in scenes.languages:
         raise ValueError(f"language {lang!r} is not in this file's languages {scenes.languages}")
+    problem = missing_audio(scenes, lang)
+    if problem:
+        raise RenderError(problem)
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     jobs = opts.jobs or max(1, min(4, (os.cpu_count() or 2) // 4))

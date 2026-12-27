@@ -203,6 +203,8 @@ class SemanticErrorsTest(unittest.TestCase):
             errs = validate(doc, Path(tmp))
         self.assertTrue(any("visual/src: file not found: nope.png" in e for e in errs), errs)
         self.assertTrue(any("audio/en: file not found: nope.wav" in e for e in errs), errs)
+        scene = doc["scenes"][0]["id"]
+        self.assertTrue(any(f"scene {scene!r}" in e and "motion-studio narrate --lang en" in e for e in errs), errs)
         self.assertEqual(validate(doc), [], "without base_dir, files are not checked")
 
     def test_from_dict_raises_with_every_error(self):

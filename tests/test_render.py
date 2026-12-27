@@ -31,6 +31,7 @@ from motion_studio.render import (  # noqa: E402
     fit_encoded_peak,
     loudnorm_report,
     measure_mix_cmd,
+    missing_audio,
     mux_cmd,
     normalize_mix_cmd,
     outlier_ceiling,
@@ -65,6 +66,70 @@ def title_scene(sid: str, seconds: float, langs=("en",)) -> dict:
         "duration_s": seconds,
         "visual": {"kind": "title", "text": {lang: f"Scene {sid}" for lang in langs}},
     }
+
+
+def silence(path: Path, seconds: float = 0.1) -> None:
+    """A WAV of silence: what a quiet scene in a narrated file needs."""
+    with wave.open(str(path), "wb") as w:
+        w.setparams((1, 2, 8000, 0, "NONE", ""))
+        w.writeframes(bytes(2 * int(8000 * seconds)))
+
+
+class MissingAudioTest(unittest.TestCase):
+    """A narrated file with a scene that has no audio is refused before any frame; a silent file is not (issue 164)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        silence(self.dir / "a.wav")
+        self.doc = doc_with([title_scene(s, 0.5, ("en", "vi")) for s in "abc"], languages=("en", "vi"))
+
+    def problem(self, lang="en"):
+        return missing_audio(from_dict(self.doc, self.dir, check_files=False), lang)
+
+    def test_a_file_without_any_audio_is_silent_on_purpose(self):
+        self.assertIsNone(self.problem())
+
+    def test_a_scene_without_audio_next_to_voiced_ones(self):
+        self.doc["scenes"][0]["audio"] = {"en": "a.wav"}
+        self.assertRegex(self.problem(), r"2 of 3 .* no en narration audio: b, c; .*narrate <scenes.json> --lang en")
+        self.assertIsNone(self.problem("vi"), "the other language has no narration at all")
+
+    def test_a_named_file_that_does_not_exist(self):
+        for scene in self.doc["scenes"]:
+            scene["audio"] = {"en": "a.wav"}
+        self.assertIsNone(self.problem())
+        self.doc["scenes"][1]["audio"] = {"en": "gone.wav"}
+        self.assertIn("audio: b (gone.wav not found);", self.problem())
+
+    def test_the_timing_file_of_the_voice_step_marks_a_narrated_file(self):
+        (self.dir / "audio" / "tts").mkdir(parents=True)
+        (self.dir / "audio" / "tts" / "timing.en.json").write_text("{}")
+        self.assertIn("a, b, c", self.problem())
+        self.assertIsNone(self.problem("vi"))
+
+    def test_a_long_list_is_cut(self):
+        self.doc["scenes"] = [title_scene(f"s{i}", 1, ("en", "vi")) for i in range(14)]
+        self.doc["scenes"][0]["audio"] = {"en": "a.wav"}
+        self.assertIn("s10 and 3 more;", self.problem())
+
+    def test_render_refuses_before_it_writes_anything(self):
+        self.doc["scenes"][0]["audio"] = {"en": "a.wav"}
+        out = self.dir / "out" / "x.mp4"
+        with self.assertRaisesRegex(RenderError, "audio: b, c;"):
+            render(from_dict(self.doc, self.dir), "en", out, FAST)
+        self.assertFalse(out.parent.exists())
+
+    def test_the_command_checks_every_language_first(self):
+        self.doc["scenes"][0]["audio"] = {"vi": "a.wav"}  # en is silent on purpose, vi misses two scenes
+        path = self.dir / "scenes.json"
+        path.write_text(json.dumps(self.doc))
+        err = io.StringIO()
+        with redirect_stderr(err), mock.patch("motion_studio.cli.render") as drawn:
+            code = cli._cmd_render(cli.build_parser().parse_args(["render", str(path), "-o", str(self.dir / "out")]))
+        self.assertEqual((code, drawn.call_count), (1, 0))
+        self.assertIn("no vi narration audio: b, c;", err.getvalue())
 
 
 class PlanTest(unittest.TestCase):
@@ -418,6 +483,9 @@ class RenderIntegrationTest(unittest.TestCase):
         for motion in ("zoom-in", "zoom-out", "pan-left", "pan-right", "none"):
             scenes_list.append({"id": f"img-{motion}", "narration": {"en": "An image."}, "duration_s": 0.5,
                                 "visual": {"kind": "image", "src": "card.png", "motion": motion}})
+        silence(self.dir / "quiet.wav")
+        for scene in scenes_list[1:]:  # shorter than the scene, so duration_s still sets the length
+            scene["audio"] = {"en": "quiet.wav"}
         scenes = from_dict(doc_with(scenes_list), self.dir)
         out = self.dir / "mixed.mp4"
         result = render(scenes, "en", out, FAST)
@@ -542,7 +610,8 @@ def tone_scenes(folder: Path, sources: dict[str, str]):
         scene = title_scene(name, 1.0)
         scene["audio"] = {"en": f"{name}.wav"}
         scenes.append(scene)
-    scenes.append(title_scene("quiet-end", 1.0))
+    silence(folder / "quiet-end.wav")
+    scenes.append({**title_scene("quiet-end", 1.0), "audio": {"en": "quiet-end.wav"}})
     doc = doc_with(scenes)
     doc["output"] = {"width": 320, "height": 180, "fps": 30}
     return from_dict(doc, folder)

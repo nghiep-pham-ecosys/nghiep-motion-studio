@@ -22,6 +22,8 @@ commands in order, stopping at the first step that fails:
   available as it starts; ``--visual-jobs`` sets a number). The clips stay
   libx264 whatever ``--encoder`` says: on short clips NVENC is slower (a
   session costs 0.7-2.4 s to open) and writes files about twice as large.
+  When the render will run, it and this step first stop if a scene has no
+  narration audio (a pipeline job always has a voice).
 * ``render``: check the planned length against the gate's window first, then
   ``render`` (writes the mp4, the timeline, the lines and the SRT).
 * ``subtitles``: measure the drift of the SRT against faster-whisper (TTS
@@ -690,10 +692,10 @@ class Pipeline:
         tmp.write_text(report.json(), encoding="utf-8")
         os.replace(tmp, path)
 
-    def _fail(self, report: Report, job: Path, step: str) -> Report:
+    def _fail(self, report: Report, job: Path, step: str, resume: str | None = None) -> Report:
         report.ok, report.failed_step, report.finished = False, step, _now()
         self._save(report, job)
-        resume = f"--from {step}" if step not in SETUP_STEPS else ""
+        resume = f"--from {resume or step}" if step not in SETUP_STEPS else ""
         self.err(f"FAIL stopped at step {step}; nothing after it ran. Fix the cause and run the same command again"
                  + (f" (add {resume} to skip the steps that passed)" if resume else ""))
         self.err(f"     report: {job / (self.topic.job + REPORT_SUFFIX)}")
@@ -745,9 +747,18 @@ class Pipeline:
             return self._fail(report, job, "scenes")
         generated = any(s["visual"]["kind"] in GENERATED_KINDS for s in scenes.scenes)
         env = self.env()
+        audio_checked = False
         for step in STEPS[2:]:
             if not self.selected(step):
                 continue
+            if step in ("visuals", "render") and self.selected("render") and not audio_checked:
+                audio_checked = True  # once, for every language, before the first frame; the gate step need not run
+                started = time.monotonic()
+                for lang in langs:
+                    problem = self._audio_problem(scenes_file, lang)
+                    if problem:
+                        self._record(report, job, StepResult(step, lang, False, time.monotonic() - started, problem))
+                        return self._fail(report, job, step, resume="voice")
             if step == "visuals" and not generated:
                 self._record(report, job, StepResult(step, None, True, 0.0, "no generated visuals"))
                 continue
@@ -804,13 +815,20 @@ class Pipeline:
                 self.err(f"WARN the gate step did not run and {video.name} {why[state]}, so stage-upload refuses it; "
                          f"run: {command}")
 
+    def _audio_problem(self, scenes_file: Path, lang: str) -> str | None:
+        """Stop a render that would lose narration: this pipeline casts voices, so every scene needs its audio."""
+        from .render import missing_audio
+
+        try:
+            return missing_audio(load(scenes_file), lang, narrated=True)
+        except (ScenesError, OSError) as exc:
+            return f"cannot check the {lang} narration audio: {exc}"
+
     def _length_problem(self, scenes_file: Path, lang: str) -> str | None:
         """Stop before a long render whose length the gate would refuse anyway (only when the gate will run)."""
         gate = self.selected("gate")
         try:
             scenes = load(scenes_file)
-            if gate and not all(lang in s.get("audio", {}) for s in scenes.scenes):
-                return f"some scenes have no {lang} narration audio; run the voice step (drop --from)"
             seconds = planned_seconds(scenes, lang)
         except (ScenesError, OSError, ValueError) as exc:
             return f"cannot plan the {lang} render: {exc}"
