@@ -474,6 +474,28 @@ class AudioOnlySizeTests(unittest.TestCase):
                 L.write_audio(*args, run=encode(L.AUDIO_CAP_BYTES))
             self.assertEqual(list(Path(tmp).iterdir()), [])  # nor the good file of the earlier run
 
+    def test_a_failed_audio_export_still_leaves_the_text_files(self) -> None:
+        lesson, doc = build()
+        step = 5.0
+        timeline = {"duration_s": step * len(doc["scenes"]), "scenes": [
+            {"id": s["id"], "start_s": i * step, "duration_s": step} for i, s in enumerate(doc["scenes"])]}
+        at = int(step * next(i for i, s in enumerate(doc["scenes"]) if s["id"] == "words-word-1"))
+        srt = f"1\n00:00:{at:02d},000 --> 00:00:{at + 1:02d},000\nwidget.\n"
+
+        def refuse(cmd: list[str]) -> None:
+            raise L.LessonError("no encoder")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            (job / "scenes.json").write_text(json.dumps(doc), encoding="utf-8")
+            (job / "acme.en.timeline.json").write_text(json.dumps(timeline), encoding="utf-8")
+            (job / "acme.en.srt").write_text(srt, encoding="utf-8")
+            with self.assertRaisesRegex(L.LessonError, "no encoder"):
+                L.write_extras(lesson, job, "acme", run=refuse)
+            left = {p.name for p in job.iterdir()}
+            self.assertLessEqual({"acme.en-vi.srt", "acme.en.intro.txt", "acme.en.description.txt"}, left)
+            self.assertEqual([n for n in left if n.startswith(".") or n.endswith(".m4a")], [])
+
 
 @unittest.skipUnless(shutil.which("ffmpeg") or os.environ.get("MOTION_STUDIO_REQUIRE_FFMPEG") == "1",
                      "ffmpeg is not installed")

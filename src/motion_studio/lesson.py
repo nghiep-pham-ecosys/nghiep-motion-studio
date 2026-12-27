@@ -80,7 +80,8 @@ AUDIO_MIN_KBPS = 48  # below this ffmpeg's AAC encoder starts to blur speech
 AUDIO_SPARE = 0.05  # share of the cap kept free: the encoder only averages the bitrate it is asked for
 AUDIO_CONTAINER_KBPS = 3.0  # sample tables of the m4a (about 47 AAC frames a second) and the chapters
 # The mean of both sides keeps the level (``-ac 1`` adds 3 dB). The limiter holds isolated peaks at -4 dBFS, because an
-# encode at these bitrates raises the true peak of speech by up to 3 dB (measured on synthetic speech).
+# encode at these bitrates raises the true peak of speech by about 3 dB (measured on synthetic speech). The source must
+# be stereo, as every render is: a mono one would come out 6 dB too quiet.
 AUDIO_FILTER = "pan=mono|c0=0.5*c0+0.5*c1,alimiter=limit=0.630957:attack=1:release=50:level=disabled:latency=1"
 SAMPLE_LINE = "This is a band 7 sample."  # a lesson can say it more carefully: ``**Sample:** ...`` in section (d)
 MAX_TITLE = 100  # characters, YouTube's limit
@@ -1163,6 +1164,14 @@ def write_extras(lesson: Lesson, job: Path, name: str, run: Callable[[list[str]]
     intro.write_text(description_intro(lesson, is_illustrated(doc)) + "\n", encoding="utf-8")
     desc = job / f"{name}.en.description.txt"
     desc.write_text(description(lesson, doc, timeline) + "\n", encoding="utf-8")
+    bilingual = None
+    srt = video.with_suffix(".srt")
+    if srt.is_file():
+        text, added = bilingual_srt(srt.read_text(encoding="utf-8"), doc, timeline)
+        if added:
+            bilingual = job / f"{name}.en-vi.srt"
+            bilingual.write_text(text, encoding="utf-8")
+    # The audio comes last: when its size is refused, every text file is already there.
     meta = job / f".{name}.ffmetadata"
     meta.write_text(ffmetadata(doc["title"]["en"], marks, float(timeline["duration_s"]),
                                f"Voices: Kokoro {VOICES[HER]} and {VOICES[HIM]}"), encoding="utf-8")
@@ -1171,13 +1180,6 @@ def write_extras(lesson: Lesson, job: Path, name: str, run: Callable[[list[str]]
         write_audio(video, meta, audio, float(timeline["duration_s"]), run)
     finally:
         meta.unlink(missing_ok=True)
-    bilingual = None
-    srt = video.with_suffix(".srt")
-    if srt.is_file():
-        text, added = bilingual_srt(srt.read_text(encoding="utf-8"), doc, timeline)
-        if added:
-            bilingual = job / f"{name}.en-vi.srt"
-            bilingual.write_text(text, encoding="utf-8")
     return Extras(audio=audio, description=desc, intro=intro, bilingual=bilingual)
 
 
