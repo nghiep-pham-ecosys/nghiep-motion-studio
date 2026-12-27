@@ -59,7 +59,7 @@ là thật (pull request 45, ngày 26/12).
 >
 > So I **skim** first. // I look for **one** thing: / what **changed** while I was away? // For the rest, / I only need the **gist**. //
 >
-> Here it **is**. // Our small **tool** counts the stages of a **column**. // Very close to a **limit**, / it said five hundred and forty-**two**. // A real count gives **sixty**. // And there was no **warning**. //
+> Here it **is**. // Our small **tool** counts the stages of a distillation **column**. // Very close to a **limit**, / it said five hundred and forty-**two**. // A real count gives **sixty**. // And there was no **warning**. //
 >
 > **Now** there is one. // The tool still gives the same **number**. // But it **tells** you / that the number can be far too **high**. //
 >
@@ -67,7 +67,7 @@ là thật (pull request 45, ngày 26/12).
 >
 > "What did I **miss**?" is a big question. // A **small** one / gets a faster **answer**. //
 
-**5 chỗ khó:** *hundreds* /ˈhʌn.drədz/ · *gist* /dʒɪst/ · *column* /ˈkɒl.əm/ · *warning* /ˈwɔː.nɪŋ/ · *message* /ˈmes.ɪdʒ/. Âm cuối cần giữ: *changed* /tʃeɪndʒd/, *closed* /kləʊzd/, *stages* /ˈsteɪ.dʒɪz/, *counts* /kaʊnts/, *cracks* /kræks/.
+**5 chỗ khó:** *hundreds* /ˈhʌn.drədz/ · *gist* /dʒɪst/ · *column* /ˈkɒl.əm/ · *warning* /ˈwɔː.nɪŋ/ · *message* /ˈmes.ɪdʒ/. Âm cuối cần giữ: *changed* /tʃeɪndʒd/, *stages* /ˈsteɪ.dʒɪz/, *counts* /kaʊnts/, *cracks* /kræks/.
 
 **Đọc số:** 542 = *five hundred and forty-two* (Mỹ thường bỏ *and*) · 60 = *sixty*, nhấn âm đầu, đừng lẫn với *sixteen*.
 

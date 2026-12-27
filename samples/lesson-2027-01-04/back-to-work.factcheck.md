@@ -2,11 +2,12 @@
 
 Reviewed-by:
 Date: 2027-01-04
-Narration: e3614a1b1687
-Re-checked:
+Narration: 33a015d6316f
+Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards and checked by the writer only)
 
 Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. An unticked line is an opinion and waits
-for Nghiep. No second agent has read it yet.
+for Nghiep. A second agent found every number right
+and asked for corrections in the text; they are in this version.
 
 Every page below was opened on 2026-12-27.
 
@@ -15,7 +16,7 @@ Read these first:
 - The change in the software and the numbers 542 and 60 are real. The team, the holiday, the messages and the report are made up. The opening
   says so before the first word list ("Our team and my holiday are made up. The change is real.").
 - "While I was away" belongs to the made-up holiday. The real change was merged on 2026-12-26.
-- This is a short lesson without the IELTS parts, as asked for this set. The gate window is 9-15 minutes. The builder plans about 824 seconds.
+- This is a short lesson without the IELTS parts, as asked for this set. The gate window is 9-15 minutes. The builder plans about 826 seconds.
 - "The number can be far too high": the warning of the tool says "can be far too high". It comes from the distance to the limit, not from a count.
 - Not repeated from earlier word lists: the lists of all 26 lessons were compared on 2026-12-27.
 - Written for this lesson, with no earlier source: the dialogue, the model answer and the follow-up.

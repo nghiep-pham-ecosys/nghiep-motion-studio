@@ -25,7 +25,7 @@ example are illustrative. Do not size a plant with it.
 
 ### The example, by hand
 
-The reactor holds 2 m3, and 0.02 m3 flow through it per second. So the liquid stays 100 seconds. With k = 0.023 per second,
+The reactor holds 2 m3, and 0.02 m3 flow through it per second. So on average the liquid stays 100 seconds. With k = 0.023 per second,
 k tau is 2.3, and 2.3 / 3.3 = 70 % of A reacts. The drum gets 2.5 mol/s of vapour and is 20.6 cm wide.
 
 ### A perfect, wrong answer
@@ -82,10 +82,14 @@ A reactor of 4 m3, twice the volume, brings the vapour back to exactly 2 times. 
 ## Edge cases
 
 - "8 times" belongs to this example. Another rate, another purge or other K-values give another number.
-- The volume flow is taken as proportional to the moles that enter: every component takes the same volume. The value itself is
+- The volume flow is taken as proportional to the moles that enter: every mole takes the same volume, so 3 times the moles means 3 times
+  the flow. The value itself is
   illustrative: 0.02 m3/s for 10 mol/s is 2 litres per mole, far more than the liquid density of the drum data would give.
-- The temperature is fixed. A real reactor also has to get rid of its heat, and a real recycle needs a compressor that can move the gas.
-- A bigger purge also makes the recycle smaller, but it throws A away.
+- The temperature is fixed. A real reactor also has to get rid of its heat, and the drum is at the same pressure as
+  the reactor.
+- The reactor is a liquid model, so the recycle joins as liquid. A real plant must condense or compress the vapour before it goes back.
+- A bigger purge also makes the recycle smaller, but it throws A away. With twice the feed and the same reactor, the vapour grows 10.1
+  times with a purge of 10 %, 7.9 times with 20 %, 6.8 times with 30 % and 5.7 times with 50 %, each against its own start.
 - The drum is sized for the vapour only, not for the liquid.
 - The library does what its spec says. The volume flow is documented as an input, so this is a trap in the use, not a wrong equation.
 

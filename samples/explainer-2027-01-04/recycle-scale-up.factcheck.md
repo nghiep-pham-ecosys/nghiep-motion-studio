@@ -2,11 +2,12 @@
 
 Reviewed-by:
 Date: 2027-01-04
-Narration: a091e4538009
-Re-checked:
+Narration: c0c9f03f2031
+Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards and checked by the writer only)
 
 Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. An unticked line is an opinion
-and waits for Nghiep. No second agent has read it yet.
+and waits for Nghiep. A second agent found every number right
+and asked for corrections in the text; they are in this version.
 
 Source: the study lesson recycle-scale-up.md, built from the merged work `psl-sizing-json` (process-sim-lab pull request 35, merged
 2026-11-25). The lab-to-prod post of 2027-01-04 ("Twice the vapour, 1.41 times the diameter") uses the same work.
@@ -26,7 +27,7 @@ Read these first:
 - "I doubled the feed" and "nobody doubled this": the runs were made for this video, with a coding agent. No real plant and no earlier
   mistake of the author is described.
 - "The better answer" assumes that the volume flow is proportional to the moles that enter the reactor. That is an added rule, not a rule
-  of the library.
+  of the library. The video says it.
 - The volume flow of the example is illustrative and does not fit the liquid density of the drum data: 2 litres per mole, against about
   0.06 (0.0504 kg/mol / 800 kg/m3). The video says that the numbers are made up. The ratios do not use the density.
 - The width of the drum is for the vapour only. The video of 2026-12-25 shows that the liquid can ask for more.
@@ -43,7 +44,7 @@ Read these first:
 - [x] B is mostly in the liquid, and A is a large part of the vapour: 4.5 of 7.5 mol/s, and 1.25 of 2.5 mol/s - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/flowsheet-worked-example.md (section 2)
 - [x] A boils more easily than B: the K-values are 5 and one third - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/examples/reactor_flash_recycle.json
 - [x] Most of the vapour goes back (80 %) and a small part leaves as purge (20 %) - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/flowsheet-worked-example.md (section 1)
-- [x] By hand: 2 / 0.02 = 100 seconds; 0.023 x 100 = 2.3; 2.3 / 3.3 = 70 % - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/units/cstr.md (tau = V / Q; X = k tau / (1 + k tau)) and the worked example, section 1
+- [x] By hand: 2 / 0.02 = 100 seconds on average (a stirred tank is perfectly mixed, so single drops stay shorter or longer); 0.023 x 100 = 2.3; 2.3 / 3.3 = 70 % - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/units/cstr.md (tau = V / Q; X = k tau / (1 + k tau)) and the worked example, section 1
 - [x] The volume flow of the reactor is an input that is typed into the spec - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/units/cstr.md ("Params: ... `volumetric_flow` (m³/s)") and reactor_excerpt.txt:7
 - [x] Exactly double fits a reactor that is twice as big: the runs "2 x, spec only" and "2 x, 4 m3" are equal - source: double_feed.expected:3 and double_feed.expected:6
 - [x] The guesses: 2.00 needs 2.58, 2.58 needs 2.89, 2.89 needs 3.04, 3.04 needs 3.12; it settles at 3.18 - source: double_feed.expected:9-13
@@ -58,5 +59,13 @@ Read these first:
 - [x] The drum for 7.91 times the vapour has 22.3 times the volume, at a fixed ratio of height to width - source: double_feed.expected:20
 - [x] With twice the feed: 19.8 mol/s of vapour with 2 m3, 9.2 with 3 m3, 5.0 with 4 m3 - source: double_feed.expected:4-6
 - [x] The limits: a fixed temperature, no prices, and a drum sized for the vapour only - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/units/cstr.md ("isothermal") and flash_drum_sizing.py in the library ("the liquid hold-up is not checked")
+- [x] The feed has two flows: A (5.6 mol/s) and I (2.4 mol/s), an inert that does not react - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/flowsheet-worked-example.md (section 1)
+- [x] The assumption that every mole takes the same volume, so 3 times the moles means 3 times the flow - source: double_feed.py:33-43 (the volume flow is multiplied by the ratio of the moles that enter); the assumption is the writer's and the video says "I assume"
+- [x] The reactor is a liquid model - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/units/cstr.md ("liquid-phase reaction"; "constant volumetric flow Q (liquid, no density change)")
+- [x] By hand: vapour from the drum must be condensed, to join as liquid, or compressed, to flow back into the loop, because in the example the drum and the reactor are at the same 2 bar - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/flowsheet-worked-example.md (section 1: "at 330 K and 2 bar"); the need itself is reasoning, no source says it as written
+- [x] A bigger purge gives another number: with twice the feed and 2 m3, the vapour grows 10.1 times at 10 % purge, 7.9 at 20 %, 6.8 at 30 % and 5.7 at 50 %, each against the same purge with 1 x feed - source: run on 2026-12-27 with `solve_all` of double_feed.py and changed purge fractions, not stored
+- [x] Another reaction gives another number - source: the model in docs/units/cstr.md (linked above): the part of A that reacts depends on k
+- [x] Everything on the way back grows too: the recycle is a fixed 80 % of the vapour, so it also grows 7.91 times, from 2.0 to 15.8 mol/s - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/flowsheet-worked-example.md (section 1) and double_feed.expected:20
 - [ ] Opinion of the author: before you size equipment, find the flow that sets its size - source: the lab-to-prod post of 2027-01-04 (status approved) says it for one drum; "in a loop, that flow is a result, not an input" is new. Opinion: needs Nghiep's yes in the batch
 - [ ] Opinion of the author: when everything doubles exactly, be suspicious, and list the inputs that did not change - source: none yet; follows from the two runs of the video. Opinion: needs Nghiep's yes in the batch
+- [ ] Opinion of the author: even a small step, such as 10 percent more feed, deserves a run of the full loop - source: none yet; follows from double_feed.expected:17. Opinion: needs Nghiep's yes in the batch

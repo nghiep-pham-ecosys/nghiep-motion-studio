@@ -2,11 +2,12 @@
 
 Reviewed-by:
 Date: 2027-01-04
-Narration: cb74972bfcfb
-Re-checked:
+Narration: cb4a88bd8214
+Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards and checked by the writer only)
 
 Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. An unticked line is an opinion and waits
-for Nghiep. No second agent has read it yet.
+for Nghiep. A second agent found every number right
+and asked for corrections in the text; they are in this version.
 
 Source: the study lesson rate-limiter.md. Every page below was opened on 2026-12-27. `rate_limiter.py` was run on the same day with
 Python 3.12, and its output equals rate_limiter.expected.
@@ -43,7 +44,10 @@ Read these first:
 - [x] Five servers that read 99 before anyone writes: 5 allowed; add first, then check: 1 allowed - source: rate_limiter.expected:23-24
 - [x] Adding first gives 100, 101, 102 and so on - source: rate_limiter.py:109-115
 - [x] Redis INCR adds 1 and returns the new value, and it is atomic - source: https://redis.io/docs/latest/commands/incr/ ("Increments the number stored at key by one"; "Redis atomic increment operations"; the example returns 11 after 10)
+- [x] INCR is enough for a plain counter; a log or a bucket changes more than one value (a list of times; a level and a time) - source: https://redis.io/docs/latest/commands/incr/ (INCR changes one number) and rate_limiter.py:34-40 and 67-73
+- [x] A Redis script can do the whole update in one step - source: https://redis.io/docs/latest/develop/programmability/eval-intro/ ("Redis guarantees the script's atomic execution"; "perform conditional updates across multiple keys")
+- [x] The clock in the script is perfect; real clocks drift apart a little - source: rate_limiter.py:4 (no clock) and https://www.rfc-editor.org/rfc/rfc1305.txt (Appendix E: "local clocks used in computing equipment almost always are designed with uncompensated crystal oscillators"; their offset "is not constant, which results in a gradual change in frequency with time")
 - [x] A race at any of the four limiters: each of them reads its state and writes it later - source: rate_limiter.py:18-25, 34-40, 49-57 and 67-73
 - [x] Quiz, by hand: 20 + 60 = 80 - source: the rule above
-- [ ] Opinion of the author: start with what must not happen; a token bucket for a soft limit, with a burst chosen on purpose; a sliding log, or size plus refill, for a small hard limit - source: none yet; follows from the output of the script. Opinion: needs Nghiep's yes in the batch
+- [ ] Opinion of the author: start with what must not happen, and ask what you want to protect, a server that breaks at a number or a fair share; a token bucket for a soft limit, with a burst chosen on purpose; a sliding log, or size plus refill, for a small hard limit - source: none yet; follows from the output of the script. Opinion: needs Nghiep's yes in the batch
 - [ ] Opinion of the author: always write one test for the edge of the minute - source: none yet; close to his approved views on testing the finished result. Opinion: needs Nghiep's yes in the batch

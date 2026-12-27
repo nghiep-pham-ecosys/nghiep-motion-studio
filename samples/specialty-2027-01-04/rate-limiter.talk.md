@@ -22,7 +22,9 @@ Sources:
 - Stripe, rate limiters: https://stripe.com/blog/rate-limiters
 - Token bucket: https://en.wikipedia.org/wiki/Token_bucket
 - Amazon API Gateway throttling: https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html
+- Claude API rate limits: https://platform.claude.com/docs/en/api/rate-limits
 - Redis INCR: https://redis.io/docs/latest/commands/incr/
+- Redis scripts: https://redis.io/docs/latest/develop/programmability/eval-intro/
 
 ## 200 requests past a limit of 100
 Short: Limit 100, and 200 get in | A counter that starts again with the clock has a hole at the edge of the minute. | Bộ đếm về 0 theo đồng hồ có một lỗ hổng ngay lúc sang phút.
@@ -104,7 +106,7 @@ Host: What's the most that gets in, in one minute? [pause 5]
 [output rate_limiter.expected 1-6 hl 5-5 | The greedy caller, in the middle column]
 Host: 199. Almost double, again.
 Host: The caller empties the full bucket. That's 100.
-Host: And while that happens, new tokens drip in. That's almost 100 more.
+Host: And during the whole minute, new tokens drip in. That's almost 100 more.
 Host: Is the bucket broken? No. I set it up wrong.
 [points The rule for a hard limit | Most in one minute = size + refill | 100 + 100 = 200 | 50 + 50 = 100 | source rate-limiter.md]
 Host: The most in one minute is the size, plus the refill.
@@ -135,6 +137,10 @@ Host: The first server gets 100 back. The next ones get 101, 102, and so on.
 Host: Only one of them is inside the limit.
 Host: But adding and reading must be one step, with nothing in between.
 Host: Redis has a command for that, called INCR.
+Host: That is enough for a plain counter.
+Host: A log or a bucket changes more than one value.
+Host: So the whole update must be one step.
+Host: In Redis, a small script can do that.
 
 ## Pick by what must not happen
 [points My view | Start with the question: what breaks, and at which number? | A soft limit: token bucket, and choose the burst on purpose | A hard limit: sliding log, or size + refill | Test the edge of the minute | source my own view]
@@ -147,7 +153,7 @@ Host: And in every case, I'd write one test: the edge of the minute.
 Host: It takes a few lines, and it finds the hole from the start of this video.
 [points What this leaves out | The traffic is made up, to hit the weak spots | One process, and a perfect clock | Who is one caller: a user, a key, an address? | source rate-limiter.md]
 Host: Now the limits. My traffic is made up, and it's mean on purpose.
-Host: The clock in the script is perfect. Real servers don't agree on the time.
+Host: The clock in the script is perfect. Real clocks drift apart a little.
 Host: And I didn't ask who one caller is. A user? A key? An address?
 Host: This video leaves that question open.
 

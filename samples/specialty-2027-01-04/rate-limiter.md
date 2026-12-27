@@ -71,10 +71,13 @@ The counter stands at 99, and one more request may pass. Five servers read 99 at
 its request through: 5 in place of 1. If each server adds 1 first, in one atomic step, and then looks at the result, the numbers are 100, 101, 102, 103 and 104.
 Only the first one passes. Redis has INCR for this: it adds 1 and returns the new value, in one step. https://redis.io/docs/latest/commands/incr/
 
+INCR is enough for a plain counter. A log or a bucket changes more than one value, so the whole update must be one step. Redis runs a
+script as one atomic step. https://redis.io/docs/latest/develop/programmability/eval-intro/
+
 ## Edge cases
 
 - The traffic is built to hit the weak spots. Real traffic is usually kinder.
-- The limiters here run in one process, with a clock that never jumps. Clocks of real servers differ a little.
+- The limiters here run in one process, with a clock that never jumps. Real clocks drift apart a little.
 - `read_then_write` shows the worst case, in which all five reads come before the first write.
 - An INCR counter also needs an expiry time. The Redis page shows how a counter stays forever when the expiry is lost.
 - Amazon calls its limits targets, not guaranteed ceilings.

@@ -24,7 +24,7 @@ Sources:
 - Luyben, Snowball effects in reactor/separator processes with recycle (1994): https://doi.org/10.1021/ie00026a019
 
 ## Exactly double, and wrong
-Short: My simulation doubled everything. It was wrong | Twice the feed gives 8 times the vapour, because one input did not follow. | Nhập liệu gấp đôi, hơi tăng 8 lần, vì một thông số đầu vào không đổi theo.
+Short: My simulation doubled everything. It was wrong | Twice the feed through the same reactor gives almost 8 times the vapour. My first run missed it, because one input did not follow. | Nhập liệu gấp đôi qua cùng một bình phản ứng thì hơi tăng gần 8 lần. Lần chạy đầu không thấy, vì một thông số đầu vào không đổi theo.
 [chart Vapour in the drum, mol/s | max 20 | The example = 2.5 (2.5) | 2 x feed, first answer = 5 (5.0) | 2 x feed, second answer = 19.8 (19.8) | source double_feed.expected]
 Host: I doubled the feed of a small process, in Python.
 Host: The simulation said: twice the vapour. Clean, and wrong.
@@ -47,11 +47,11 @@ Host: The liquid at the bottom is the product. It's mostly B.
 Host: The vapour at the top holds a lot of A. That's too good to throw away.
 Host: So most of the vapour goes back to the start.
 Host: A small part leaves the loop. That's called the purge.
-[points The example, by hand | Reactor: 2 m3, and 0.02 m3 per second | So the liquid stays 100 seconds | k x time = 0.023 x 100 = 2.3 | A that reacts: 2.3 / 3.3 = 70 % | source recycle-scale-up.md]
+[points The example, by hand | Reactor: 2 m3, and 0.02 m3 per second | On average, the liquid stays 100 seconds | k x time = 0.023 x 100 = 2.3 | A that reacts: 2.3 / 3.3 = 70 % | source recycle-scale-up.md]
 Host: Now one number, because the whole story hangs on it.
 Host: How long does the liquid stay in the reactor?
 Host: The reactor holds 2 cubic metres. 0.02 flow through, every second.
-Host: So it stays 100 seconds.
+Host: So, on average, it stays 100 seconds.
 Host: In that time, 70 percent of the A reacts. The rest goes round again.
 Host: Keep the 100 seconds in mind.
 
@@ -61,6 +61,7 @@ Short: Check the input that did not change | I doubled the feed. The reactor sti
 Host: The process is described in a JSON file.
 Host: This function takes that file, and multiplies some of its numbers.
 Host: The first time, I only touched the feed. Two flows, times 2.
+Host: One is A. The other is a part that does not react.
 Host: That's what "double the feed" means. Right?
 [output double_feed.expected 1-3 hl 2-3 | double_feed.py: only the feed is doubled]
 Host: And look how nice this is.
@@ -75,7 +76,7 @@ Host: And it still reacts just as well? How?
 Host: Here is the reactor in the file. Read the last number.
 Host: The volume flow is 0.02. It's typed in by hand.
 Host: I doubled the feed. Nobody doubled this.
-Host: So the model still gives every drop its 100 seconds.
+Host: So the model still counts with 100 seconds.
 Host: That only works if the reactor is twice as big.
 Host: The solver was happy. It solved exactly what I wrote down.
 Host: It's not a bug in the equations. It's a hidden assumption.
@@ -84,6 +85,8 @@ Host: It's not a bug in the equations. It's a hidden assumption.
 [code double_feed.py 33-43 hl 37-38, 41-43 | double_feed.py: repeat until the flow fits]
 Host: So let's repair it. The volume flow has to follow the stream.
 Host: But which stream? The feed, plus everything that comes back.
+Host: I assume that every mole takes the same volume.
+Host: So 3 times the moles means 3 times the flow.
 Host: And we only know that after the solve. So we go in circles.
 Host: Guess the flow, solve, and look at what really enters.
 Host: If the two don't match, take the new one, and solve again.
@@ -160,12 +163,14 @@ Host: Which ones did not change? And should they have?
 Host: In this file, the answer was a single number.
 Host: Before you size anything, find the flow that sets the size.
 Host: And in a loop, that flow is a result. It's not an input.
-[points The limits | 8 times is this example, not a law | The rate and the volume flow are made-up numbers | The temperature is fixed | The drum is sized for the vapour only | source recycle-scale-up.md]
+[points The limits | 8 times is this example, not a law | The rate and the volume flow are made-up numbers | The temperature is fixed | The drum is sized for the vapour only | Every mole takes the same volume, and the recycle joins as liquid | source recycle-scale-up.md]
 Host: And please don't take the 8 with you as a rule.
 Host: It belongs to this example, and its numbers are made up.
 Host: Another reaction or a bigger purge gives another number.
 Host: The temperature is fixed here. A real reactor has to lose its heat.
-Host: And the drum is sized for the vapour only, not for the liquid.
+Host: And the reactor is a liquid model.
+Host: A real plant must condense or compress that vapour before it goes back.
+Host: The drum is sized for the vapour only, not for the liquid.
 Host: What stays is the direction. The loop makes a change bigger.
 
 ## Your own file
