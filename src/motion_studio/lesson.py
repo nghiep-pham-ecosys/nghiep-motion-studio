@@ -62,6 +62,7 @@ from .gate import ORIGIN_NAME, STRICT_FROM, narration_hash, strict
 from . import cues, ytcopy
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
 from .narrate import split_lines
+from .render import aac_args
 
 HER, HIM = "her", "him"
 VOICES = {HER: "af_heart", HIM: "am_michael"}
@@ -72,6 +73,16 @@ LOOKS = ("flat", "illustrated")
 # The library place of each part in the illustrated look (the flat look keeps the scenery of PARTS).
 PLACES = {"intro": "classroom", "words": "classroom", "listen": "cafe", "shadowing": "cafe", "listen-again": "cafe",
           "answer": "interview", "follow-up": "interview", "speaking": "exam", "writing": "desk", "recap": "classroom"}
+# The audio-only file is sent as a file, where the limit is 30 MiB: mono speech AAC, sized from the duration.
+AUDIO_CAP_BYTES = 28 * 1024 * 1024
+AUDIO_MAX_KBPS = 96  # more adds size, not clarity, to mono speech
+AUDIO_MIN_KBPS = 48  # below this ffmpeg's AAC encoder starts to blur speech
+AUDIO_SPARE = 0.05  # share of the cap kept free: the encoder only averages the bitrate it is asked for
+AUDIO_CONTAINER_KBPS = 3.0  # sample tables of the m4a (about 47 AAC frames a second) and the chapters
+# The mean of both sides keeps the level (``-ac 1`` adds 3 dB). The limiter holds isolated peaks at -4 dBFS, because an
+# encode at these bitrates raises the true peak of speech by about 3 dB (measured on synthetic speech). The source must
+# be stereo, as every render is: a mono one would come out 6 dB too quiet.
+AUDIO_FILTER = "pan=mono|c0=0.5*c0+0.5*c1,alimiter=limit=0.630957:attack=1:release=50:level=disabled:latency=1"
 SAMPLE_LINE = "This is a band 7 sample."  # a lesson can say it more carefully: ``**Sample:** ...`` in section (d)
 MAX_TITLE = 100  # characters, YouTube's limit
 GATE_WINDOW = (1200.0, 1800.0)  # 20-30 minutes
@@ -1072,9 +1083,48 @@ def ffmetadata(title: str, marks: list[tuple[int, str]], duration_s: float, comm
     return "\n".join(out) + "\n"
 
 
-def audio_cmd(video: Path, meta: Path, out: Path) -> list[str]:
+def audio_bytes(duration_s: float, kbps: int) -> int:
+    """The expected size of the audio-only file, container included."""
+    return math.ceil(duration_s * (kbps + AUDIO_CONTAINER_KBPS) * 1000 / 8)
+
+
+def audio_kbps(duration_s: float) -> int:
+    """The bitrate that keeps ``duration_s`` of speech under the cap, at most ``AUDIO_MAX_KBPS``; refuses a duration
+    that would need less than ``AUDIO_MIN_KBPS``."""
+    if not (math.isfinite(duration_s) and duration_s > 0):
+        raise LessonError(f"the audio-only file needs a positive duration, got {duration_s}")
+    budget = AUDIO_CAP_BYTES * (1 - AUDIO_SPARE) * 8 / 1000
+    kbps = math.floor(budget / duration_s - AUDIO_CONTAINER_KBPS)
+    if kbps < AUDIO_MIN_KBPS:
+        longest = budget / (AUDIO_MIN_KBPS + AUDIO_CONTAINER_KBPS) / 60
+        raise LessonError(f"{duration_s / 60:.0f} min of audio needs {max(kbps, 0)} kbps to stay under "
+                          f"{AUDIO_CAP_BYTES / 2**20:.0f} MiB, below the {AUDIO_MIN_KBPS} kbps that clear speech needs; "
+                          f"split the lesson into parts of at most {math.floor(longest)} min")
+    return min(kbps, AUDIO_MAX_KBPS)
+
+
+def audio_cmd(video: Path, meta: Path, out: Path, kbps: int) -> list[str]:
     return ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(video), "-i", str(meta),
-            "-map", "0:a:0", "-map_metadata", "1", "-map_chapters", "1", "-c:a", "copy", "-vn", str(out)]
+            "-map", "0:a:0", "-map_metadata", "1", "-map_chapters", "1", "-vn",
+            "-af", AUDIO_FILTER, *aac_args(f"{kbps}k", channels=1), str(out)]
+
+
+def write_audio(video: Path, meta: Path, out: Path, duration_s: float,
+                run: Callable[[list[str]], None] | None = None) -> Path:
+    """Encode the audio-only file; ``out`` exists afterwards only when it is under the cap."""
+    out.unlink(missing_ok=True)  # a refusal must not leave the file of an earlier run
+    kbps = audio_kbps(duration_s)
+    part = out.with_name(f".part-{out.name}")
+    try:
+        (run or _run)(audio_cmd(video, meta, part, kbps))
+        size = part.stat().st_size
+        if size >= AUDIO_CAP_BYTES:
+            raise LessonError(f"{out.name} came out at {size / 2**20:.1f} MiB at {kbps} kbps, over the "
+                              f"{AUDIO_CAP_BYTES / 2**20:.0f} MiB cap for a file to send; it was not kept")
+        part.replace(out)
+    finally:
+        part.unlink(missing_ok=True)
+    return out
 
 
 def bilingual_srt(srt_text: str, doc: dict[str, Any], timeline: dict[str, Any]) -> tuple[str, int]:
@@ -1114,14 +1164,6 @@ def write_extras(lesson: Lesson, job: Path, name: str, run: Callable[[list[str]]
     intro.write_text(description_intro(lesson, is_illustrated(doc)) + "\n", encoding="utf-8")
     desc = job / f"{name}.en.description.txt"
     desc.write_text(description(lesson, doc, timeline) + "\n", encoding="utf-8")
-    meta = job / f".{name}.ffmetadata"
-    meta.write_text(ffmetadata(doc["title"]["en"], marks, float(timeline["duration_s"]),
-                               f"Voices: Kokoro {VOICES[HER]} and {VOICES[HIM]}"), encoding="utf-8")
-    audio = job / f"{name}.en.m4a"
-    try:
-        (run or _run)(audio_cmd(video, meta, audio))
-    finally:
-        meta.unlink(missing_ok=True)
     bilingual = None
     srt = video.with_suffix(".srt")
     if srt.is_file():
@@ -1129,6 +1171,15 @@ def write_extras(lesson: Lesson, job: Path, name: str, run: Callable[[list[str]]
         if added:
             bilingual = job / f"{name}.en-vi.srt"
             bilingual.write_text(text, encoding="utf-8")
+    # The audio comes last: when its size is refused, every text file is already there.
+    meta = job / f".{name}.ffmetadata"
+    meta.write_text(ffmetadata(doc["title"]["en"], marks, float(timeline["duration_s"]),
+                               f"Voices: Kokoro {VOICES[HER]} and {VOICES[HIM]}"), encoding="utf-8")
+    audio = job / f"{name}.en.m4a"
+    try:
+        write_audio(video, meta, audio, float(timeline["duration_s"]), run)
+    finally:
+        meta.unlink(missing_ok=True)
     return Extras(audio=audio, description=desc, intro=intro, bilingual=bilingual)
 
 
