@@ -293,7 +293,80 @@ class StopTest(Fixture):
         self.assertEqual([c[3] for c in calls], ["narrate"])
 
 
+class CarryAudioTest(Fixture):
+    """The audio of an earlier run stays only with a scene whose text and voice_seed are the same."""
+
+    def setUp(self):
+        super().setUp()
+        voices = json.loads(json.dumps(VOICES))
+        voices["narrator"]["en"].update(engine="clone-en", voice="clone")
+        (self.tmp / "voices.json").write_text(json.dumps(voices), encoding="utf-8")
+        self.pipeline(until_step="scenes")
+        self.job_file = self.work / "demo" / "scenes.json"
+        job = json.loads(self.job_file.read_text())
+        for scene in job["scenes"]:  # as the voice step leaves it
+            scene["audio"] = {"en": "img/dot.svg"}
+        self.job_file.write_text(json.dumps(job))
+
+    def seed(self, value):
+        self.doc["scenes"][2]["voice_seed"] = value
+        self.write_scenes(self.doc)
+
+    def carried(self):
+        return ["audio" in s for s in json.loads(self.job_file.read_text())["scenes"]]
+
+    def test_without_a_seed_everything_is_carried_as_before(self):
+        report, calls, _ = self.pipeline(from_step="render")
+        self.assertTrue(report.ok)
+        self.assertEqual(self.carried(), [True] * 3)
+
+    def test_a_changed_seed_stops_a_run_without_the_voice_step(self):
+        self.seed(7)
+        before = self.job_file.read_text()
+        for first in ("visuals", "render", "subtitles", "gate", "shorts"):
+            for _ in range(2):  # the second run must not forget it
+                report, calls, _ = self.pipeline(from_step=first)
+                self.assertEqual((report.failed_step, calls), ("scenes", []))
+                self.assertRegex(report.steps[-1].summary, r"voice_seed changed .* s2 \(en\); .*run the voice step")
+        self.assertEqual(self.job_file.read_text(), before)
+
+    def test_a_changed_seed_drops_only_its_own_scene_when_the_voice_step_runs(self):
+        self.seed(7)
+        report, calls, _ = self.pipeline(from_step="voice")
+        self.assertTrue(report.ok)
+        self.assertEqual(calls[0][3], "narrate")
+        self.assertEqual(self.carried(), [True, True, False])
+
+    def test_the_same_seed_is_carried(self):
+        self.seed(7)
+        job = json.loads(self.job_file.read_text())
+        job["scenes"][2]["voice_seed"] = 7
+        self.job_file.write_text(json.dumps(job))
+        report, _, _ = self.pipeline(from_step="render")
+        self.assertTrue(report.ok)
+        self.assertEqual(self.carried(), [True] * 3)
+
+
 class CastTest(Fixture):
+    def test_a_stand_in_leaves_out_the_seed_of_the_clone(self):
+        self.doc["scenes"][0]["voice_seed"] = 7
+        self.write_scenes(self.doc)
+        report, _, _ = self.pipeline(environ={"TEST_REF_EN": ""}, stand_in=True)  # the stand-in has no seed
+        self.assertTrue(report.ok)
+        self.assertNotIn("voice_seed", (self.work / "demo" / "scenes.json").read_text())
+        self.assertIn("voice_seed", (self.topic_dir / "scenes.test.json").read_text())
+        self.doc["scenes"][1]["voice_seed"] = 7  # the guest is no stand-in: still a mistake in the script
+        self.write_scenes(self.doc)
+        report, _, _ = self.pipeline(environ={"TEST_REF_EN": ""}, stand_in=True)
+        self.assertEqual(report.failed_step, "scenes")
+        self.assertIn("/scenes/1/voice_seed", report.steps[-1].summary)
+
+    def test_only_a_stand_in_drops_the_seed(self):
+        doc = scenes_doc()
+        doc["scenes"][0]["voice_seed"] = 7
+        cast_scenes(doc, [resolve_cast(VOICES, {"preset": "male-male"}, "en", {"TEST_REF_EN": __file__}, False)])
+        self.assertEqual(doc["scenes"][0]["voice_seed"], 7)
+
     def test_missing_reference_stops_with_a_clear_message(self):
         with self.assertRaises(PipelineError) as ctx:
             self.pipeline(environ={"TEST_REF_EN": ""})

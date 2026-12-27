@@ -140,6 +140,12 @@
         "narration": {"$ref": "#/$defs/localized"},
         "speaker": {"description": "Who reads this scene: a key of /speakers. Overrides voice_mix.", "$ref": "#/$defs/id"},
         "voice": {"description": "This scene's own voice per language. Overrides speaker and voice_mix.", "$ref": "#/$defs/voice_by_lang"},
+        "voice_seed": {
+          "description": "Seed of this scene's narration in place of the engine's own, to retake a line that came out wrong. Only for engines that draw from a seed (clone-en, clone, vieneu).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
         "duration_s": {
           "description": "Minimum scene length in seconds. With audio, the scene lasts max(duration_s, audio length + tail).",
           "type": "number",

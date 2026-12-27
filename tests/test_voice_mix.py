@@ -29,7 +29,7 @@ from guardskip import below_floor  # noqa: E402
 from motion_studio import cli  # noqa: E402
 from motion_studio.narrate import MIX, check_timing, narrate, resample, save_scenes, split_lines, timing_path  # noqa: E402
 from motion_studio.schema import ScenesError, from_dict, load, validate  # noqa: E402
-from motion_studio.tts import TTSError, get_adapter, read_wav, write_wav  # noqa: E402
+from motion_studio.tts import ENGINES, SEEDED_ENGINES, TTSError, adapter_class, get_adapter, read_wav, write_wav  # noqa: E402
 from motion_studio.tts.chatterbox_tts import MODELS, ChatterboxTTS, default_models_dir, default_venv  # noqa: E402
 from motion_studio.tts.mock import MockTTS  # noqa: E402
 from motion_studio.voice_mix import VoiceChoice, mix_errors, plan_voices, scene_speakers  # noqa: E402
@@ -54,6 +54,11 @@ class Fake:
 
     def close(self):
         pass
+
+
+class Seeded(Fake):
+    def generate(self, voice, text, *, seed, temperature):
+        return [0.25] * seed, 24000
 
 
 class Broken:
@@ -272,6 +277,40 @@ class NarrateMixTest(unittest.TestCase):
             self.assertEqual(cli.engine_options("clone-en", {"clone"}, only_vi)["ref_wav"], Path("/a/vi.wav"))
 
 
+class VoiceSeedSchemaTest(unittest.TestCase):
+    CLONE = {"engine": "clone-en", "voice": "clone"}
+
+    def problems(self, seed, **voice):
+        d = doc()
+        d["scenes"][0]["voice_seed"] = seed
+        if voice:
+            d["scenes"][0]["voice"] = voice
+        return validate(d)
+
+    def test_range(self):
+        for seed in (0, 1234, 2**32 - 1):
+            self.assertEqual(self.problems(seed, en=self.CLONE), [])
+        for seed in (-1, 2**32, 1.5, "1234", True, None):
+            errs = self.problems(seed, en=self.CLONE)
+            self.assertEqual(len(errs), 1, seed)
+            self.assertIn("/scenes/0/voice_seed", errs[0])
+
+    def test_only_for_engines_with_a_seed(self):
+        mock_voice = {"engine": "mock", "voice": "tone-220"}
+        errs = self.problems(7, en=mock_voice, vi=mock_voice)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("/scenes/0/voice_seed: mock does not use a seed", errs[0])
+        self.assertEqual(self.problems(7, en=self.CLONE, vi=mock_voice), [])  # one language uses it
+        d = doc()
+        d["scenes"][0]["voice_seed"] = 7
+        d["scenes"][0].pop("speaker", None)
+        d.pop("voice_mix", None)
+        self.assertEqual(validate(d), [])  # the voice comes from the command line: narrate checks it
+
+    def test_the_list_of_engines_matches_the_adapters(self):
+        self.assertEqual({e for e in ENGINES if adapter_class(e).uses_seed}, set(SEEDED_ENGINES))
+
+
 class CloneEnWorkerTest(unittest.TestCase):
     """The real adapter and worker process, with a fake backend instead of Chatterbox."""
 
@@ -314,6 +353,20 @@ class CloneEnWorkerTest(unittest.TestCase):
         self.assertFalse(scratch.exists(), "close removes the worker's temp folder")
         self.assertNotIn(str(self.private), tag)
         self.assertIn("ref=", tag)
+
+    def test_voice_seed_reaches_the_worker_for_its_line_only(self):
+        # The same request goes to a worker on Windows through the bridge that $MOTION_STUDIO_CLONE_EN_VENV names.
+        d = {"version": 1, "title": {"en": "Seeds"}, "languages": ["en"], "scenes": [
+            {"id": sid, "narration": {"en": f"Line {sid}."}, "duration_s": 1,
+             "visual": {"kind": "title", "text": {"en": sid}}} for sid in ("a", "b", "c")]}
+        d["scenes"][1]["voice_seed"] = 1237
+        tts = self.adapter("fake_chatterbox_backend:Seeded")
+        try:
+            result = narrate(from_dict(d, self.tmp), "en", tts, "clone")
+        finally:
+            tts.close()
+        lengths = [len(read_wav(self.tmp / s.lines[0].file)[0]) for s in result.scenes]
+        self.assertEqual(lengths, [1234, 1237, 1234])
 
     def test_reference_settings_change_the_cache_tag(self):
         other = write_ref(self.private / "other.wav", 8)

@@ -100,6 +100,7 @@ def scrub(message: str, *folders: Path | None) -> str:
 class ChatterboxTTS(TTSAdapter):
     engine = ENGINE
     licence = "MIT"
+    uses_seed = True
 
     def __init__(
         self,

@@ -83,6 +83,7 @@ def check_reference(path: Path, min_seconds: float = MIN_REF_SECONDS, advice: st
 class VieNeuTTS(TTSAdapter):
     engine = "vieneu"
     licence = "Apache-2.0"
+    uses_seed = True
 
     def __init__(
         self,

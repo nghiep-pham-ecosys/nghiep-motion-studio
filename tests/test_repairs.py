@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import textwrap
@@ -161,6 +162,14 @@ class Make(Base):
         self.assertEqual((self.folder / "repairs/original/project/s1-000-k.en.wav").read_bytes(), before["s1/0"])
         self.assertIn("render-project", self.marks())
         self.assertIn("original: 2.50 s", (self.folder / "repairs/repairs.txt").read_text())
+
+    def test_the_scene_s_own_seed_is_not_tried_again(self):
+        scenes = self.root / "en-day-b-explainer" / "scenes.json"
+        for own, seeds in ((1236, [1235, 1237, 1238, 1239, 1240]), (7, list(range(1235, 1240)))):
+            scenes.write_text(json.dumps({"scenes": [{"id": "s1", "voice_seed": own}, {"id": "s2"}]}))
+            shutil.rmtree(self.folder / "repairs", ignore_errors=True)
+            self.assertEqual(self.go(), renderday.OK, self.err)
+            self.assertEqual([s for s, *_ in self.machine.voice.said], seeds)
 
     def test_a_second_run_makes_and_hears_nothing_new(self):
         self.go()

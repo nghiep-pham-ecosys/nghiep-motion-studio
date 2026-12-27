@@ -257,6 +257,12 @@ Hand-made audio elsewhere under `audio/` is never touched.
   temperature, speed, and a hash of the clone reference clip's bytes). Unchanged lines are reused; `--force` makes
   every line again. A failed or interrupted run replaces nothing: scene files and the timing file change only after
   every line succeeded.
+- Retake one line: put `"voice_seed": 1237` (0 to 4294967295) on its scene and run `narrate` again. The number takes
+  the place of the engine's seed (1234) for that scene, in the sound and in the hash, so only its lines are made again,
+  and the same number gives the same key on every later run, `--force` included. Every sentence and language of the
+  scene is retaken, so give a sentence its own scene to retake it alone. Only `clone-en`, `clone` and `vieneu` use a
+  seed: `validate` refuses the field on a scene whose voices are all of other engines. `repair-lines` finds a good
+  seed ("Line repairs" in [spec.md](spec.md)).
 - Saving: scenes.json is read again before saving and only the new `audio` entries are written, so edits made
   during a long run are kept. If a scene's narration changed meanwhile, nothing is saved and you run narrate again.
 - Render: each scene is sized to its audio. When the timing file still matches the scenes and their audio,

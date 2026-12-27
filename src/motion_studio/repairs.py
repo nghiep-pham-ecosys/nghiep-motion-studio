@@ -38,7 +38,7 @@ from .renderday import (BAD_INPUT, BUSY, CHECK_S, FAILED, OK, DayRun, Limits, Ma
 from .tts.base import TTSAdapter, TTSError, read_wav, write_wav
 from .tts.chatterbox_tts import ENGINE
 
-FIRST_SEED = 1235  # the voice step always uses 1234
+FIRST_SEED = 1235  # the voice step uses 1234, or the scene's voice_seed: Day.seeds leaves that one out
 TAKES, MANY_TAKES, MAX_TAKES = 5, 15, 50
 SHORT_LINE_WORDS = 7  # a line of up to 7 words often has no clean take in 5
 FAILURES_IN_A_ROW = 3  # then the worker is broken, not the line
@@ -312,12 +312,17 @@ class Day:
         self.day_folder, self.folder, self.videos = folder, folder / "repairs", [v for v in videos if v.clone]
         self.state: dict[str, dict[str, Any]] = read_json(self.folder / "state.json")
         self.lines: dict[str, Line] = {}
+        self.own_seed: dict[str, int] = {}  # of the lines whose scene has a voice_seed
         for v in self.videos:
             try:
                 found = linecheck.job_lines(root / v.job, v.lang)
             except FileNotFoundError as exc:
                 raise RepairError(f"{v.job} has no voice yet ({exc.filename}); run render-day --phase voice first") from exc
             self.lines.update({f"{v.kind}:{line.id}": line for line in found})
+            chosen = {s["id"]: s["voice_seed"] for s in read_json(root / v.job / "scenes.json").get("scenes", [])
+                      if "voice_seed" in s}
+            self.own_seed.update({f"{v.kind}:{line.id}": chosen[sid] for line in found
+                                  if (sid := line.id.rpartition("/")[0]) in chosen})
 
     def resolve(self, name: str) -> str:
         """``KIND:SCENE/N``, or ``SCENE/N`` when only one video has it. Only a line of the clone can be repaired."""
@@ -357,10 +362,14 @@ class Day:
     def save(self) -> None:
         write_json(self.folder / "state.json", self.state)
 
+    def seeds(self, name: str, takes: int) -> list[int]:
+        """The seeds to try: from FIRST_SEED up, without the one that made the original."""
+        return [s for s in range(FIRST_SEED, FIRST_SEED + takes + 1) if s != self.own_seed.get(name)][:takes]
+
     def item(self, name: str, takes: int) -> dict[str, Any]:
         line, say = self.lines[name], self.state[name]["say"]
         return {"name": name, "text": line.text, "say": say, "voice": line.voice, "original": str(self.original(name)),
-                "takes": [{"seed": s, "path": str(self.take(name, say, s))} for s in range(FIRST_SEED, FIRST_SEED + takes)]}
+                "takes": [{"seed": s, "path": str(self.take(name, say, s))} for s in self.seeds(name, takes)]}
 
     def replace(self, name: str, source: Path) -> bool:
         """Put ``source`` under the name of the cached line; False when it is there already. The render of the video is

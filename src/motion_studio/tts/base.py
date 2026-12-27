@@ -42,6 +42,8 @@ class TTSAdapter(ABC):
 
     engine: ClassVar[str] = ""
     licence: ClassVar[str] = ""  # short label; docs/voices.md has the details and links
+    # True: the engine draws each line from ``self.seed``, read anew for every line, and names it in ``cache_tag()``.
+    uses_seed: ClassVar[bool] = False
 
     @abstractmethod
     def voices(self) -> list[VoiceInfo]:
