@@ -175,12 +175,14 @@ shorts video *args:
 
 # Draw a long video's thumbnail (1280x720, two lines, one character; styles night, poster, desk, window), e.g.
 # just thumbnail --line1 "0.86" --line2 "is not 86%" --style poster --out ~/.cache/nghiep-motion-studio/work/rag/rag.en.thumb.png
+# (--from samples/.../x.talk.md takes the two lines from the script's Thumbnail comment)
 [positional-arguments]
 thumbnail *args:
     @python3 -m motion_studio thumbnail "$@"
 
 # Stage a gated video on a draft release of lab-to-prod for the youtube-upload workflow (private, scheduled), e.g.
-# just stage-upload ~/.cache/nghiep-motion-studio/work/rag/rag.en.mp4 --scenes samples/rag/scenes.json --publish-at 2026-12-01T19:00:00+07:00 --shorts
+# just stage-upload ~/.cache/nghiep-motion-studio/work/rag/rag.en.mp4 --scenes samples/rag/scenes.json --publish-at 2026-12-01T19:00:00+07:00 --shorts --thumbnail ~/.cache/nghiep-motion-studio/work/rag/rag.en.thumb.png
+# (a long video without --thumbnail is refused; --no-thumbnail stages it without one on purpose)
 [positional-arguments]
 stage-upload video *args:
     python3 -m motion_studio stage-upload "$@"

@@ -12,6 +12,9 @@ dependency. Four styles differ in composition, colours and type, so videos in a 
 - **Character.** ``samples/characters/hosts/cutouts.json`` holds an outline per picture; the sticker edge is that
   outline with a stroke. Only a character whose ``places`` include ``thumbnail`` is accepted.
 
+``script_lines`` reads the two lines from the comment in a talk or lesson file (``--from``):
+``<!-- Thumbnail: "line 1" / "line 2" -->``.
+
 ``check_image`` is the gate ``stage-upload --thumbnail`` uses: PNG or JPEG by content, 1280x720, under 2 MB.
 """
 
@@ -41,6 +44,10 @@ MIN_SIZE = 84  # font size in px at 1280: 11 px at 168, the smallest that still 
 SQUEEZE = 0.78  # a long line is condensed to this share of its width at most
 CORNER = (1040, 600, W, H)  # x0, y0, x1, y1: YouTube prints the video's length here
 SUFFIXES = (".png", ".jpg", ".jpeg")
+SCRIPTS = (".talk.md", ".lesson.md")
+COMMENT = '<!-- Thumbnail: "line 1" / "line 2" -->'  # the two lines, as a script holds them
+COMMENT_START_RE = re.compile(r"\s*<!--\s*thumbnail\b", re.IGNORECASE)
+COMMENT_RE = re.compile(r'\s*<!--\s*Thumbnail:\s*"([^"]*)"\s*/\s*"([^"]*)"\s*-->\s*')
 CUTOUTS = HOSTS / "cutouts.json"
 STILL = "still"  # the pose name of a character's source picture
 MEASURE = 100  # font size the ink is measured at
@@ -218,6 +225,30 @@ def clean_line(text: str, what: str) -> str:
     if not text.isprintable():
         raise ThumbnailError(f"{what} has a control character")
     return text
+
+
+def script_lines(path: str | Path) -> tuple[str, str]:
+    """The two lines in the ``COMMENT`` of a talk or lesson file; a missing, malformed or too long one is refused."""
+    path = Path(path)
+    if not path.name.endswith(SCRIPTS):
+        raise ThumbnailError(f"{path}: the lines come from a {' or '.join(SCRIPTS)} file")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ThumbnailError(f"{path} is not UTF-8 text") from exc
+    found = [(n, line) for n, line in enumerate(text.splitlines(), 1) if COMMENT_START_RE.match(line)]
+    if not found:
+        raise ThumbnailError(f"{path} has no thumbnail comment: add {COMMENT}, or give --line1 and --line2")
+    if len(found) > 1:
+        raise ThumbnailError(f"{path} has {len(found)} thumbnail comments (lines {', '.join(str(n) for n, _ in found)}); "
+                             "keep one")
+    number, line = found[0]
+    m = COMMENT_RE.fullmatch(line)
+    if not m:
+        raise ThumbnailError(f"{path}:{number}: malformed thumbnail comment {line.strip()!r}; write {COMMENT} on one "
+                             "line, with no other double quotes")
+    where = f"{path}:{number}: thumbnail line"
+    return clean_line(m[1], f"{where} 1"), clean_line(m[2], f"{where} 2")
 
 
 def _svg(body: str, width: int = W, height: int = H) -> str:

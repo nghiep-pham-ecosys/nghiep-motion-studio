@@ -195,6 +195,7 @@ class PublishTest(unittest.TestCase):
 
     def stage(self, fake=None, **kw):
         fake = fake or FakeGh()
+        kw.setdefault("no_thumbnail", "thumbnail" not in kw)
         staged = publish.stage(self.video, self.scenes, kw.pop("publish_at", WHEN), gh=Gh(binary="gh", run=fake),
                                now=NOW, **kw)
         return staged, fake
@@ -257,12 +258,59 @@ class PublishTest(unittest.TestCase):
                 self.stage(fake, thumbnail=path)
             self.assertEqual(fake.cmds, [])
 
-    def test_cli_says_whether_there_is_a_thumbnail(self):
-        argv = ["stage-upload", str(self.video), "--scenes", str(self.scenes), "--publish-at",
-                "2099-12-01T19:00:00+07:00", "--dry-run"]
-        code, out, _ = self.run_cli(*argv)
+    def test_a_long_video_without_a_thumbnail_is_refused_before_the_count_and_the_draft(self):
+        self.make_shorts()
+        for shorts in (False, True):
+            fake = FakeGh()
+            with self.subTest(shorts=shorts), self.assertRaisesRegex(PublishError, "nothing staged: .*no thumbnail"):
+                self.stage(fake, no_thumbnail=False, shorts=shorts)
+            self.assertEqual(fake.cmds, [], "nothing is counted or staged")
+            self.assertFalse((self.job / "demo.en.staged.json").exists())
+
+    def test_the_refusal_gives_the_command_with_the_script_of_the_job(self):
+        picture = self.job / "demo.en.thumb.png"
+        draw = "motion-studio thumbnail --from {} --out " + str(picture)
+        self.assertIn(draw.format("SCRIPT.talk.md"), publish.no_thumbnail_message(self.video))
+        folder = self.root.parent / "lesson-2099-01-01"
+        folder.mkdir()
+        origin = self.job / "factcheck.origin.json"
+        origin.write_text(json.dumps({"reviewed": str(folder / "standup.factcheck.md")}))
+        self.assertIn(draw.format("SCRIPT.talk.md"), publish.no_thumbnail_message(self.video))
+        script = folder / "standup.lesson.md"
+        script.write_text("x")
+        self.assertIn(draw.format(script), publish.no_thumbnail_message(self.video))
+        # the worktree of the build is gone: the same file in this checkout
+        origin.write_text(json.dumps({"reviewed": "/gone/samples/lesson-2027-01-04/back-to-work.factcheck.md"}))
+        here = ROOT / "samples" / "lesson-2027-01-04" / "back-to-work.lesson.md"
+        self.assertIn(draw.format(here), publish.no_thumbnail_message(self.video))
+        self.picture()
+        message = publish.no_thumbnail_message(self.video)
+        self.assertIn(f"pass --thumbnail {picture}", message)
+        self.assertNotIn("motion-studio thumbnail", message)
+
+    def test_cli_needs_a_thumbnail_or_the_opt_out(self):
+        live = ["stage-upload", str(self.video), "--scenes", str(self.scenes), "--publish-at",
+                "2099-12-01T19:00:00+07:00"]
+        argv = [*live, "--dry-run"]
+        with mock.patch.object(publish.Gh, "__call__", side_effect=AssertionError("no gh call")):
+            for args in (live, argv):
+                code, _, err = self.run_cli(*args)
+                self.assertEqual(code, 1)
+                self.assertIn("FAIL refused, nothing staged: demo.en.mp4 has no thumbnail", err)
+                self.assertIn("motion-studio thumbnail --from", err)
+            with self.assertRaises(SystemExit) as caught, redirect_stderr(io.StringIO()) as err:
+                cli.main([*argv, "--thumbnail", str(self.picture()), "--no-thumbnail"])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("not allowed with argument", err.getvalue())
+        code, out, _ = self.run_cli(*argv, "--no-thumbnail")
         self.assertEqual(code, 0)
-        self.assertIn("NOTE no thumbnail", out)
+        self.assertIn("NOTE no thumbnail (--no-thumbnail)", out)
+        fake = FakeGh()
+        with mock.patch.object(publish, "Gh", lambda: Gh(binary="gh", run=fake)):
+            code, out, err = self.run_cli(*live, "--no-thumbnail")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("NOTE no thumbnail (--no-thumbnail)", out)
+        self.assertIn("yt-demo-en", fake.releases)
         code, out, _ = self.run_cli(*argv, "--thumbnail", str(self.picture()))
         self.assertEqual(code, 0)
         self.assertIn("OK   thumbnail demo.en.thumb.png", out)
@@ -405,7 +453,7 @@ class PublishTest(unittest.TestCase):
     # --- the channel template (docs/youtube-description-template.md) ------------------------------------------------
 
     def items(self, **kw):
-        _, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW, **kw)
+        _, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW, no_thumbnail=True, **kw)
         return manifest["items"]
 
     def test_the_long_description_follows_the_template(self):
@@ -583,7 +631,7 @@ class PublishTest(unittest.TestCase):
     def test_cli_thin_description_flag(self):
         self.scenes.write_text(json.dumps(scenes_doc(copy=False)))
         args = ["stage-upload", str(self.video), "--scenes", str(self.scenes), "--publish-at",
-                "2099-12-01T19:00:00+07:00", "--dry-run"]
+                "2099-12-01T19:00:00+07:00", "--no-thumbnail", "--dry-run"]
         with mock.patch.object(publish.Gh, "__call__", side_effect=AssertionError("no gh call in a dry run")):
             code, _, err = self.run_cli(*args)
             self.assertEqual(code, 1)
@@ -947,7 +995,8 @@ class PublishTest(unittest.TestCase):
     def test_cli_dry_run_prints_the_manifest_and_calls_nothing(self):
         with mock.patch.object(publish.Gh, "__call__", side_effect=AssertionError("no gh call in a dry run")):
             code, out, _ = self.run_cli("stage-upload", str(self.video), "--scenes", str(self.scenes),
-                                        "--publish-at", "2099-12-01T19:00:00+07:00", "--tags", "rag, llm", "--dry-run")
+                                        "--publish-at", "2099-12-01T19:00:00+07:00", "--no-thumbnail",
+                                        "--tags", "rag, llm", "--dry-run")
         self.assertEqual(code, 0)
         self.assertIn('"tag": "yt-demo-en"', out)
         self.assertIn("nothing staged", out)
@@ -956,7 +1005,7 @@ class PublishTest(unittest.TestCase):
     def test_cli_refusal_and_finish(self):
         self.write_gate(gate_doc(self.video, ok=False))
         code, _, err = self.run_cli("stage-upload", str(self.video), "--scenes", str(self.scenes),
-                                    "--publish-at", "2099-12-01T19:00:00+07:00", "--dry-run")
+                                    "--publish-at", "2099-12-01T19:00:00+07:00", "--no-thumbnail", "--dry-run")
         self.assertEqual(code, 1)
         self.assertIn("FAIL", err)
         self.write_gate(gate_doc(self.video))
@@ -1118,7 +1167,7 @@ class PublishTest(unittest.TestCase):
     def test_cli_prints_the_count_refuses_past_the_limit_and_skips_with_the_flag(self):
         now = dt.datetime.now(dt.timezone.utc).isoformat()
         argv = ["stage-upload", str(self.video), "--scenes", str(self.scenes), "--publish-at",
-                "2099-12-01T19:00:00+07:00"]
+                "2099-12-01T19:00:00+07:00", "--no-thumbnail"]
         for uploaded, extra, code_want, wants in (
                 (3, [], 0, ["OK   uploads on ", "3 done + 0 staged and waiting + 1 in this batch = 4 of 10",
                             "+07:00, in "]),
@@ -1173,14 +1222,17 @@ class PublishTest(unittest.TestCase):
 
     def test_the_flag_wins_and_keeps_a_matching_preset_description(self):
         topic = self.write_topic(playlist="english-for-engineers")
-        tag, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW, playlist="My own list", topic=topic)
+        tag, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW, no_thumbnail=True,
+                                         playlist="My own list", topic=topic)
         self.assertEqual(manifest["items"][0]["playlist"], {"title": "My own list", "description": "", "privacy": "public"})
-        _, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW, playlist=f" {VI_PLAYLIST} ")
+        _, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW, no_thumbnail=True,
+                                       playlist=f" {VI_PLAYLIST} ")
         block = manifest["items"][0]["playlist"]
         self.assertEqual(block["title"], VI_PLAYLIST)
         self.assertTrue(block["description"])
         with self.assertRaisesRegex(PublishError, "title must be"):
-            publish.build(self.video, self.scenes, WHEN, now=NOW, playlist="a <b>")
+            publish.build(self.video, self.scenes, WHEN, now=NOW, no_thumbnail=True,
+                          playlist="a <b>")
 
     def test_the_topic_file_picks_a_preset(self):
         topic = self.write_topic(playlist="english-for-engineers")
@@ -1212,7 +1264,7 @@ class PublishTest(unittest.TestCase):
 
     def test_no_playlist_when_no_voices_config_sets_one(self):
         with mock.patch.object(publish, "REPO_VOICES", Path(self.tmp.name) / "missing.json"):
-            _, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW)
+            _, manifest, _ = publish.build(self.video, self.scenes, WHEN, now=NOW, no_thumbnail=True)
             self.assertNotIn("playlist", manifest["items"][0])
             self.write_voices(self.job, None)  # the nearest voices.json above the scenes file, without playlists
             block, where = publish.choose_playlist("en", "demo", self.scenes)
@@ -1230,14 +1282,16 @@ class PublishTest(unittest.TestCase):
     def test_cli_playlist_flag_and_default_line(self):
         with mock.patch.object(publish.Gh, "__call__", side_effect=AssertionError("no gh call in a dry run")):
             code, out, _ = self.run_cli("stage-upload", str(self.video), "--scenes", str(self.scenes),
-                                        "--publish-at", "2099-12-01T19:00:00+07:00", "--playlist", "My own list",
+                                        "--publish-at", "2099-12-01T19:00:00+07:00", "--no-thumbnail",
+                                        "--playlist", "My own list",
                                         "--dry-run")
             self.assertEqual(code, 0, out)
             self.assertIn('"playlist": {', out)
             self.assertIn("OK   playlist 'My own list' (public) for every item", out)
             topic = self.write_topic(playlist="english-for-engineers")
             code, out, _ = self.run_cli("stage-upload", str(self.video), "--scenes", str(self.scenes),
-                                        "--publish-at", "2099-12-01T19:00:00+07:00", "--topic", str(topic), "--dry-run")
+                                        "--publish-at", "2099-12-01T19:00:00+07:00", "--no-thumbnail",
+                                        "--topic", str(topic), "--dry-run")
             self.assertEqual(code, 0, out)
             self.assertIn(f"OK   playlist {LESSON_PLAYLIST!r}", out)
 

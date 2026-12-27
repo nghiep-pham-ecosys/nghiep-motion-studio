@@ -1156,6 +1156,9 @@ decoder on the CPU. It uses no model, no browser and no new dependency.
   scaled to the line's box. A long line is condensed to 78 % of its width at most, and breaks into two rows when that
   makes the type at least 15 % larger. Type under 84 px (11 px when YouTube shows the picture 168 px wide) is refused
   with the line's name. `--accent 1|2` picks the line in the accent colour.
+- **From the script.** `--from FILE` (a `.talk.md` or `.lesson.md`) reads the two lines from the comment
+  `<!-- Thumbnail: "line 1" / "line 2" -->` instead of `--line1` and `--line2`. A missing, second or malformed comment and a
+  line over 22 characters are refused. A test reads every dated script in `samples/`; from 2027-01-04 each needs the comment.
 - **Styles.** `night` (dark blue, amber), `poster` (yellow, a red disc, a black slab), `desk` (mint wall, indigo desk)
   and `window` (orange, monospaced type in a dark window). They differ in colours, composition, the character's side
   and type. Without `--style` the text picks one, always the same for the same text; pass another one when the last
@@ -1169,7 +1172,11 @@ decoder on the CPU. It uses no model, no browser and no new dependency.
   sha256 of its picture: a pose that is drawn again must be traced again, and until then it is refused.
 - **Upload.** `stage-upload --thumbnail X.png` checks the file (type by content, size, dimensions), puts it on the
   draft release and names it in the `thumbnail` field of the long video's item. lab-to-prod sets it with
-  `thumbnails.set` after the upload. Shorts get none. Without the flag `stage-upload` prints a NOTE and works as before.
+  `thumbnails.set` after the upload. Shorts get none. Without the flag `stage-upload` refuses the
+  long video (issue 167), also in a `--dry-run`, and prints the `thumbnail` command for it, with the script it finds
+  through the job's `factcheck.origin.json`. `--no-thumbnail` stages without one on purpose and prints a NOTE; the two
+  flags together are refused. `render-day` ends before the staging and `upload-day` takes only staged jobs, so neither
+  needs the picture.
 
 Before an upload, look at the picture at full size and at 168 px.
 
@@ -1181,8 +1188,8 @@ upload runs there, in GitHub Actions; this repository never holds or reads a
 token. Three steps:
 
 1. **Stage** (`motion-studio stage-upload <job>.<lang>.mp4 --scenes
-   scenes.json --publish-at 2026-12-01T19:00:00+07:00 [--shorts] [--tags
-   a,b] [--description-file f]`, or `just stage-upload`). It refuses, and
+   scenes.json --publish-at 2026-12-01T19:00:00+07:00 --thumbnail X.png
+   [--shorts] [--tags a,b] [--description-file f]`, or `just stage-upload`). It refuses, and
    calls nothing, unless the video is the clean `<job>.<lang>.mp4` in its job
    folder and its `.gate.json` names it, is newer than it, says `ok`, lists
    all five checks as passed and used the default limits
@@ -1234,7 +1241,7 @@ token. Three steps:
    channel's playlists, creates it when missing (public by default), and adds
    each video once.
    With `--thumbnail X.png`, the picture is an asset too and the long video's item has
-   `"thumbnail": "X.png"` (see "Thumbnails").
+   `"thumbnail": "X.png"`; without it staging is refused unless `--no-thumbnail` (see "Thumbnails").
    The mp4s, SRTs and `manifest.json` go up as assets of the **draft**
    release `yt-<job>-<lang>` of lab-to-prod (`gh release create --draft`,
    `gh release upload --clobber`; manifest last). Draft releases and their
