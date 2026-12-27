@@ -27,7 +27,7 @@ from motion_studio.narrate import (  # noqa: E402
     timing_path,
 )
 from motion_studio.render import RenderOptions, ffmpeg_available, render  # noqa: E402
-from motion_studio.schema import load  # noqa: E402
+from motion_studio.schema import from_dict, load  # noqa: E402
 from motion_studio.tts import ENGINES, TTSError, adapter_class, get_adapter, read_wav, write_wav  # noqa: E402
 from motion_studio.tts.mock import MockTTS  # noqa: E402
 from motion_studio.tts.vieneu_tts import check_reference  # noqa: E402
@@ -195,6 +195,32 @@ class ReferenceCheckTest(unittest.TestCase):
         self.assertNotIn("private", str(ctx.exception))
 
 
+class SeededTTS(MockTTS):
+    """A stand-in for a clone engine: the seed shapes the sound and is in the cache tag."""
+
+    uses_seed = True
+
+    def __init__(self):
+        super().__init__()
+        self.seed, self.said = 1234, []
+
+    def cache_tag(self):
+        return f"seed={self.seed}"
+
+    def generate(self, text, voice, lang):
+        self.said.append((self.seed, text))
+        samples, rate = super().generate(text, voice, lang)
+        samples[0] = self.seed % 30000
+        return samples, rate
+
+
+PINNED = {
+    "a": "audio/tts/lines/a-000-947cb030e12592e9.en.wav",
+    "b": "audio/tts/lines/b-000-dd491fbcee6e9175.en.wav",
+    "c": "audio/tts/lines/c-000-c9bf207e902c562f.en.wav",
+}
+
+
 class NarrateTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -294,6 +320,67 @@ class NarrateTest(unittest.TestCase):
         second = narrate(load(self.path), "en", Tagged("ref=bbb"), "tone-220")
         self.assertEqual(second.reused, 0, "a new reference clip makes every line again")
         self.assertNotIn("ref=bbb", timing_path(load(self.path).base_dir, "en").read_text(encoding="utf-8"))
+
+    def one_line_scenes(self, **seeds):
+        """Three scenes of one line in one language; ``seeds`` gives a scene its voice_seed."""
+        doc = {"version": 1, "title": {"en": "Seeds"}, "languages": ["en"], "scenes": [
+            {"id": sid, "narration": {"en": text}, "duration_s": 1, "visual": {"kind": "title", "text": {"en": sid}},
+             **({"voice_seed": seeds[sid]} if sid in seeds else {})}
+            for sid, text in (("a", "The first line."), ("b", "The second line."), ("c", "The third line."))]}
+        return from_dict(doc, self.path.parent)
+
+    @staticmethod
+    def line_files(result):
+        return {s.id: s.lines[0].file for s in result.scenes}
+
+    def test_voice_seed_retakes_one_line_and_a_rebuild_keeps_the_take(self):
+        tts = SeededTTS()
+        base = self.path.parent
+        before = self.line_files(narrate(self.one_line_scenes(), "en", tts, "tone-220"))
+        audio = {sid: (base / rel).read_bytes() for sid, rel in before.items()}
+        self.assertEqual(tts.said, [(1234, "The first line."), (1234, "The second line."), (1234, "The third line.")])
+
+        tts.said.clear()
+        retake = narrate(self.one_line_scenes(b=1237), "en", tts, "tone-220")
+        after = self.line_files(retake)
+        self.assertEqual(tts.said, [(1237, "The second line.")])
+        self.assertEqual((retake.synthesized, retake.reused, tts.seed), (1, 2, 1234))
+        self.assertNotEqual(after["b"], before["b"])
+        self.assertNotEqual((base / after["b"]).read_bytes(), audio["b"])
+        for sid in "ac":
+            self.assertEqual(after[sid], before[sid])
+            self.assertEqual((base / after[sid]).read_bytes(), audio[sid])
+
+        take = (base / after["b"]).read_bytes()
+        again = narrate(self.one_line_scenes(b=1237.0), "en", tts, "tone-220")  # 1237.0 is an integer in JSON Schema
+        self.assertEqual((again.synthesized, self.line_files(again)), (0, after))
+        forced = narrate(self.one_line_scenes(b=1237), "en", tts, "tone-220", force=True)
+        self.assertEqual(self.line_files(forced), after)
+        self.assertEqual((base / after["b"]).read_bytes(), take)
+
+    def test_line_names_without_voice_seed_never_change(self):
+        # Made by the code before voice_seed (8cb7560): another name would make every line of every job again.
+        self.assertEqual(self.line_files(narrate(self.one_line_scenes(), "en", SeededTTS(), "tone-220")), PINNED)
+
+    def test_a_failed_retake_gives_the_engine_its_seed_back(self):
+        class Broken(SeededTTS):
+            def generate(self, text, voice, lang):
+                raise TTSError("simulated engine failure")
+
+        tts = Broken()
+        with self.assertRaises(TTSError):
+            narrate(self.one_line_scenes(a=7), "en", tts, "tone-220")
+        self.assertEqual(tts.seed, 1234)
+
+    def test_voice_seed_with_an_engine_without_one(self):
+        tts = MockTTS()
+        with self.assertRaisesRegex(ValueError, "scene 'c'.*mock does not use a seed"):
+            narrate(self.one_line_scenes(c=7), "en", tts, "tone-220")
+        self.assertEqual(tts.calls, 0, "refused before any line is made")
+        plain = narrate(load(self.path), "en", tts, "tone-220")  # two languages: the other one may use the seed
+        scenes = load(self.path)
+        scenes.scenes[0]["voice_seed"] = 7
+        self.assertEqual(narrate(scenes, "en", tts, "tone-220").reused, plain.synthesized)
 
     def test_hand_made_audio_next_to_scenes_is_not_touched(self):
         base = self.path.parent

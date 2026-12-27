@@ -7,7 +7,8 @@ Validation has two layers:
    covers exactly the declared languages, scene ids are unique, a scene without
    ``duration_s`` has audio for every language, diagrams and code highlights
    are consistent, speakers and ``voice_mix`` name defined speakers and known
-   TTS engines, and referenced files exist.
+   TTS engines, a ``voice_seed`` has an engine that uses it, and referenced
+   files exist.
 """
 
 from __future__ import annotations
@@ -312,10 +313,10 @@ def validate(doc: Any, base_dir: Path | None = None) -> list[str]:
     errs = schema_errors(doc)
     if errs:
         return errs
-    from .tts import ENGINES  # a registry of names; no engine is imported
-    from .voice_mix import mix_errors
+    from .tts import ENGINES, SEEDED_ENGINES  # registries of names; no engine is imported
+    from .voice_mix import mix_errors, seed_errors
 
-    return semantic_errors(doc, base_dir) + mix_errors(doc, set(ENGINES))
+    return semantic_errors(doc, base_dir) + mix_errors(doc, set(ENGINES)) + seed_errors(doc, SEEDED_ENGINES)
 
 
 @dataclass(frozen=True)

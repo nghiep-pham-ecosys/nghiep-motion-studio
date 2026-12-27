@@ -77,6 +77,8 @@ Rules beyond the JSON Schema (checked by `motion-studio validate`):
   exactly the languages in `languages`;
 - scene ids are unique;
 - a scene without `duration_s` has `audio` for every language;
+- a scene's `voice_seed` (issue 131, below) has at least one voice whose engine
+  uses a seed;
 - paths are relative to the folder of `scenes.json`, and the files exist.
 
 Visual kinds: `title` (text on a solid background), `image` (PNG, JPEG or
@@ -898,8 +900,8 @@ same every time. Three actions:
 1. **Make and score** (no option). It copies each original, then runs two steps
    behind the memory gate of `render-day`, with the same limits and `--quiet`:
    `repair-takes` speaks the line with seeds 1235, 1236, ... (the voice step
-   always uses 1234; same voice and temperature) and `repair-score` hears every
-   take and the original with `large-v3-turbo` and `base`. No video line changes.
+   uses 1234 unless the scene has a `voice_seed`; same voice and temperature)
+   and `repair-score` hears every take and the original with `large-v3-turbo` and `base`. No video line changes.
 2. **`--install`** puts each chosen take under the file name of the cached line
    and forgets the finished render of that video, so `--phase render` joins the
    lines again. `--pick LINE=SEED` installs a take that a person chose by ear;
@@ -931,9 +933,27 @@ rerun makes and scores only what is missing. A cached line is replaced by a
 rename, so a stop leaves the old or the new file, never a part. A failed take is
 passed over; three in a row end the step, and no line changes. The command shares
 the lock of `render-day`. Do not run `narrate --force` after an install: it makes
-every line again with seed 1234. Exit codes: those of `render-day`; 5 also for an
+every line again from its seed. Exit codes: those of `render-day`; 5 also for an
 unknown line or one without a take to install. `--dry-run` works with all three
 and changes nothing.
+
+**`voice_seed` (issue 131).** An install lives only in the line cache of one job:
+`--force` or a cleaned cache brings the first take back. A
+scene's `voice_seed` keeps the choice in the script instead: an integer from 0 to
+4294967295 that `narrate` uses in place of the engine's seed for that scene, also
+in the hash of the line's file name. The other scenes keep their files, and a
+file without the field has the same names as before. The two fit together so:
+
+- `repair-lines` finds the seed; written as `voice_seed`, it makes that take
+  again, without the cut of a long tail. This needs the script's own text (a take
+  made with `--say` stays an install) and the same device: listen once more when
+  the line was made on another one.
+- Setting or changing the field gives the line a new file name, so it drops an
+  installed take of that line, and `repair-lines` leaves the old choice alone
+  ("voiced again since").
+- Write it in the scenes file the topic names. The `scenes` step of a run
+  replaces the job's own copy, and `lesson` and `explainer` build theirs from the
+  lesson or talk, which has no such field yet: use an install there.
 
 ## Work dir and disk (issue 22)
 

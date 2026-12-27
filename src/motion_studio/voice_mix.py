@@ -17,7 +17,7 @@ command line (``--engine`` and ``--voice``). Stdlib only.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Collection
 
 POLICIES = ("narrator", "alternate-chapters")
 
@@ -78,6 +78,22 @@ def plan_voices(doc: dict[str, Any], lang: str, default: tuple[str, str] | None 
             f"or set speakers and voice_mix in scenes.json"
         )
     return choices
+
+
+def seed_errors(doc: dict[str, Any], seeded: Collection[str]) -> list[str]:
+    """A ``voice_seed`` that no engine of its scene would use. A language whose voice only the command line gives is
+    not known here; ``narrate`` checks that one."""
+    errs: list[str] = []
+    speakers = doc.get("speakers", {})
+    for i, (scene, speaker) in enumerate(zip(doc["scenes"], scene_speakers(doc))):
+        if "voice_seed" not in scene:
+            continue
+        voices = {**speakers.get(speaker, {}), **scene.get("voice", {})}
+        engines = {voices[lang]["engine"] if lang in voices else None for lang in doc["languages"]}
+        if None not in engines and not engines & set(seeded):
+            errs.append(f"/scenes/{i}/voice_seed: {', '.join(sorted(engines))} does not use a seed "
+                        f"(engines that do: {', '.join(sorted(seeded))})")
+    return errs
 
 
 def mix_errors(doc: dict[str, Any], engines: set[str] | None = None) -> list[str]:

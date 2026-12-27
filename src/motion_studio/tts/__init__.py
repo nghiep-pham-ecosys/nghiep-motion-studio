@@ -18,6 +18,8 @@ ENGINES: dict[str, str] = {
     "clone": "motion_studio.tts.clone:CloneTTS",
     "clone-en": "motion_studio.tts.chatterbox_tts:ChatterboxTTS",
 }
+# The engines whose adapter has ``uses_seed``, known without importing them (scenes.json is checked against this).
+SEEDED_ENGINES = frozenset({"vieneu", "clone", "clone-en"})
 
 
 def adapter_class(engine: str) -> type[TTSAdapter]:
@@ -42,6 +44,7 @@ def get_adapter(engine: str, **options: object) -> TTSAdapter:
 
 __all__ = [
     "ENGINES",
+    "SEEDED_ENGINES",
     "LineAudio",
     "TTSAdapter",
     "TTSError",

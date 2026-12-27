@@ -16,8 +16,10 @@ A line file's name carries a hash of everything that shapes its sound (text,
 engine, voice, language and engine settings such as the clone reference), so
 a line is synthesised again only when one of those changed, and a failed or
 interrupted run can never leave a file that a later run mistakes for another
-text. Scene files and the timing file are only replaced after every line of
-every scene succeeded.
+text. A scene's ``voice_seed`` takes the place of the engine's seed for its
+lines, in the sound and in the hash, so a bad line can be made again while
+every other line keeps its file. Scene files and the timing file are only
+replaced after every line of every scene succeeded.
 
 Each scene can have its own voice (``voice_mix.plan_voices``: the scene's
 ``voice``, its ``speaker``, the ``voice_mix`` policy, else the default). The
@@ -32,9 +34,10 @@ import json
 import os
 import re
 import time
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 from .schema import Scenes, ScenesError, from_dict
 from .tts.base import TTSAdapter, TTSError, read_wav, write_wav
@@ -147,6 +150,32 @@ def _line_key(engine: str, tag: str, voice: str, lang: str, text: str) -> str:
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
+@contextmanager
+def _seeded(tts: TTSAdapter, seed: int | None) -> Iterator[None]:
+    """Let ``tts`` speak with ``seed`` for a while; None keeps its own."""
+    if seed is None:
+        yield
+        return
+    own = tts.seed
+    tts.seed = seed
+    try:
+        yield
+    finally:
+        tts.seed = own
+
+
+def _scene_seed(scene: Mapping[str, Any], tts: TTSAdapter, languages: Sequence[str]) -> int | None:
+    """The scene's own seed for ``tts``. An engine without a seed ignores it only when the scene has another language
+    that may use it; else the request to retake the line would be lost without a word."""
+    if "voice_seed" not in scene:
+        return None
+    if tts.uses_seed:
+        return int(scene["voice_seed"])  # JSON Schema counts 7.0 as an integer
+    if len(languages) == 1:
+        raise ValueError(f"scene {scene['id']!r}: voice_seed is set, but the engine {tts.engine} does not use a seed")
+    return None
+
+
 def _write_text_atomic(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
@@ -224,27 +253,33 @@ def narrate(
     base = scenes.base_dir
     lines_dir = base / audio_dir / "lines"
     tags = {engine: a.cache_tag() for engine, a in adapters.items()}
+    seeds = [_scene_seed(s, adapters[c.engine], scenes.languages) for s, c in zip(scenes.scenes, choices)]
 
     synthesized = reused = 0
     engine_seconds = 0.0
     used: set[str] = set()
     voiced: list[tuple[dict[str, Any], VoiceChoice, list[tuple[str, str, array.array, int]]]] = []
-    for scene, choice in zip(scenes.scenes, choices):
+    for scene, choice, seed in zip(scenes.scenes, choices, seeds):
         sid = scene["id"]
         tts = adapters[choice.engine]
+        tag = tags[choice.engine]
+        if seed is not None:
+            with _seeded(tts, seed):
+                tag = tts.cache_tag()
         texts = split_lines(scene["narration"][lang])
         if not texts:
             raise ValueError(f"scene {sid!r}: no {lang} narration to speak")
         clips: list[tuple[str, str, array.array, int]] = []
         for n, text in enumerate(texts):
-            key = _line_key(tts.engine, tags[choice.engine], choice.voice, lang, text)
+            key = _line_key(tts.engine, tag, choice.voice, lang, text)
             rel = f"{audio_dir}/lines/{sid}-{n:03d}-{key}.{lang}.wav"
             path = base / rel
             if path.is_file() and not force:
                 reused += 1
             else:
                 started = time.perf_counter()
-                tts.synthesize(text, choice.voice, lang, path)  # atomic write: never a half file under this name
+                with _seeded(tts, seed):
+                    tts.synthesize(text, choice.voice, lang, path)  # atomic write: never a half file under this name
                 engine_seconds += time.perf_counter() - started
                 synthesized += 1
             used.add(path.name)
