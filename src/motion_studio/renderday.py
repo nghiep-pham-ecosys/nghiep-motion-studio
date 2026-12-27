@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterator, Mapping, Sequence
 
-from . import explainer, guard, lesson
+from . import explainer, guard, lesson, linecheck
 from .cpuonly import CPU_ENV
 from .encoder import ENCODER_ENV
 from .pipeline import default_tts_python
@@ -61,7 +61,7 @@ EXIT_CODES = {
     GPU_OPENED: "a process in WSL holds the GPU device open",
     BLOCKED: "the clone voice bridge does not work; there is no fallback voice",
     BAD_INPUT: "a bad date, no samples, a missing voice setting, a start limit under the guard's floor, or --phase "
-               "render before the voices are done",
+               "render before the voices are done or with a line the gate refuses for its length",
     BUSY: "another render-day is running",
     SHORT_OF_MEMORY: "one step was paused MAX_MEMORY_PAUSES times for memory",
 }
@@ -594,6 +594,15 @@ def clone_problem(ref_wav: str, clone_venv: Path) -> str:
     return ""
 
 
+def long_problem(root: Path, videos: Sequence[Video]) -> str:
+    """The voiced lines that the gate would refuse for their length after the render, or ""."""
+    named = [f"{v.kind}:{x.id} ({x.seconds:.1f} s) {x.text!r}" for v in videos
+             for x in linecheck.long_lines(Path(root) / v.job, v.lang)]
+    if not named:
+        return ""
+    return f"{len(named)} line(s) far too long for the gate: {'; '.join(named)}; repair them first (repair-lines)"
+
+
 def run_day(day: str, root: Path, *, phase: str = "all", limits: Limits = Limits(), quiet: Sequence[Window] = (),
             redo: Sequence[str] = (), dry_run: bool = False, samples: Path | None = None,
             tts_python: Path | None = None, ref_wav: str | None = None, environ: Mapping[str, str] | None = None,
@@ -617,6 +626,8 @@ def run_day(day: str, root: Path, *, phase: str = "all", limits: Limits = Limits
     unvoiced = [s.name for s in steps if s.phase == "voice" and s.name not in done] if phase == "render" else []
     if unvoiced:
         problem = problem or f"--phase render before {', '.join(unvoiced)}; run --phase voice first"
+    elif phase == "render":
+        problem = problem or long_problem(root, [v for v in videos if f"render-{v.kind}" not in done])
     chosen = in_phase(steps, phase)
     if limits.start_wsl < guard.MIN_AVAILABLE_MB:
         problem = (f"--start-wsl-mb {limits.start_wsl} is under the {guard.MIN_AVAILABLE_MB} MB the heavy-job guard needs: "
