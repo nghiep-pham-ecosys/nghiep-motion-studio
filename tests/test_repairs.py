@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from guardskip import below_floor  # noqa: E402
 
-from motion_studio import cli, guard, renderday, repairs, workdir  # noqa: E402
+from motion_studio import cli, explainer, guard, renderday, repairs, workdir  # noqa: E402
 from motion_studio.renderday import Marks, Step, Video  # noqa: E402
 from motion_studio.repairs import Heard  # noqa: E402
 from motion_studio.tts.base import TTSError, read_wav, write_wav  # noqa: E402
@@ -312,6 +312,71 @@ class InstallAndUndo(Base):
         self.assertEqual(self.bytes(), self.before)
         self.assertEqual(self.go("undo"), renderday.OK)
         self.assertEqual(self.bytes(), self.before)
+
+    def with_talk(self, *lines):
+        """The day again with a talk file; its two sentences are the scenes the-peak-1 and the-peak-2."""
+        talk = self.root / "day.talk.md"
+        talk.write_text("\n".join(["Job: en-day-b-explainer", "Narrator: Host | host.png", "", "## The peak",
+                                   "[points Peak | every file]", *lines]) + "\n")
+        self.videos[0] = Video("project", "en-day-b-explainer", (), clone=True, sources=(talk,))
+        self.lines = self.job("en-day-b-explainer", [("the-peak-1", "clone-en", [GOOD]), ("the-peak-2", "clone-en", [SHORT])])
+        self.report("LISTEN the-peak-1/0 [clone-en]", "LISTEN the-peak-2/0 [clone-en]")
+        return talk
+
+    def test_an_install_prints_the_mark_that_keeps_the_take(self):
+        marked = GOOD.replace("peak", "**peak**")
+        talk = self.with_talk(f"Host: {marked}", f"  {SHORT} [seed 99] [pause 2.5]")
+        self.assertEqual(self.go(), renderday.OK, self.err)
+        self.assertEqual(self.go("install", names=["the-peak-1/0", "the-peak-2/0"]), renderday.OK, self.err)
+        self.assertIn(f"NOTE project:the-peak-1/0: to keep this take in a rebuild, write in {talk}, talk line 6:\n"
+                      f"    {marked} [seed 1237]\n", self.out)
+        self.assertIn(f"talk line 6 (in place of [seed 99]):\n    {SHORT} [seed 1237] [pause 2.5]\n", self.out)
+        self.assertIn("render-day --phase voice again", self.out)
+        # the printed text, put in the talk, gives both scenes the seed
+        talk = self.with_talk(f"Host: {marked} [seed 1237]", f"  {SHORT} [seed 1237]")
+        told = explainer.spoken_sentences(explainer.load_talk(talk))
+        self.assertEqual([line.seeds[n].value for line, n, _ in told.values()], [1237, 1237])
+        self.go("install")
+        self.assertEqual(self.out.count("has [seed 1237] already"), 2)
+        self.with_talk("Host: Other words now.")
+        self.go("install")
+        self.assertEqual(self.out.count("has changed since this line was voiced"), 2)
+
+    def test_a_take_of_other_words_is_not_kept_by_a_seed(self):
+        self.with_talk(f"Host: {GOOD} {SHORT}")
+        self.go(names=["the-peak-1/0"], say=[("the-peak-1/0", "We measured the peek of every file.")])
+        self.assertEqual(self.go("install", names=["the-peak-1/0"]), renderday.OK, self.err)
+        self.assertIn("[seed 1237] alone does not bring this take back, it was made from other words: We measured the peek of every file.",
+                      self.out)
+        self.assertNotIn("to keep this take", self.out)
+
+    def test_the_note_says_which_of_two_equal_sentences(self):
+        talk = self.with_talk(f"Host: {SHORT} {GOOD} **{SHORT[:-1]}**.")
+        self.lines = self.job("en-day-b-explainer", [(f"the-peak-{n}", "clone-en", [text])
+                                                     for n, text in enumerate((SHORT, GOOD, SHORT), 1)])
+        self.assertEqual(self.go(names=["the-peak-2/0", "the-peak-3/0"]), renderday.OK, self.err)
+        self.go("install", names=["the-peak-2/0", "the-peak-3/0"])
+        self.assertIn(f"the-peak-2/0: to keep this take in a rebuild, write in {talk}, talk line 6:\n", self.out)
+        self.assertIn(f"the-peak-3/0: to keep this take in a rebuild, write in {talk}, talk line 6, sentence 3 of the "
+                      f"line:\n    **{SHORT[:-1]}**. [seed 1237]", self.out)
+
+    def test_two_takes_of_one_scene_get_one_note(self):
+        self.go(names=["s1/0", "s1/1"], machine=Machine(clean=(1235, 1237)))
+        one = "NOTE project:s1/0, project:s1/1: no single mark keeps these takes"
+        for names, picks in ((["s1/0", "s1/1"], [("s1/0", "1237"), ("s1/1", "1235")]), (["s1/1"], [])):
+            with self.subTest(names=names):  # the second time one take is there from the earlier install
+                self.assertEqual(self.go("install", names=names, picks=picks), renderday.OK, self.err)
+                self.assertEqual(self.out.count(one), 1)
+                self.assertNotIn("[seed", self.out)
+        self.go("install", picks=[("s1/0", "1235")])  # the same seed: one mark keeps both
+        self.assertEqual(self.out.count("[seed 1235]"), 1)
+        self.assertNotIn("no single mark", self.out)
+        self.assertNotIn("other line(s)", self.out)
+
+    def test_the_note_counts_the_other_lines_of_the_scene(self):
+        self.go("install")
+        self.assertIn(f"write in the talk file; the seed also makes the 1 other line(s) of this scene again:\n    {GOOD} "
+                      "[seed 1237]", self.out)
 
     def test_an_undone_line_comes_back_only_by_name(self):
         self.go("install")

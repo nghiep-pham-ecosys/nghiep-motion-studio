@@ -9,15 +9,21 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 from motion_studio import lesson as L  # noqa: E402
 from motion_studio.gate import narration_hash  # noqa: E402
+from motion_studio.narrate import narrate  # noqa: E402
 from motion_studio.pipeline import load_topic, load_voices, resolve_cast  # noqa: E402
 from motion_studio.schema import from_dict  # noqa: E402
+from motion_studio.tts.mock import MockTTS  # noqa: E402
 from motion_studio.visuals.dialogue import hold_seconds  # noqa: E402
+from motion_studio.voice_mix import VoiceChoice  # noqa: E402
+from test_tts import SeededTTS  # noqa: E402
 
 LESSON = """# Lesson 2030-01-02: a test lesson, from the post "Acme ships a widget"
 
@@ -581,6 +587,91 @@ class CopyTests(unittest.TestCase):
         self.assertTrue(text.startswith("I shipped a widget at Acme in 3 days."))
         self.assertIn("\n\nTiếng Việt\nBài học tiếng Anh", text)
         self.assertIn("Credits\n- Voice model: Kokoro-82M (Apache-2.0) for both characters.", text)
+
+
+SEEDED = {  # text of LESSON -> with a mark, the scenes that get it
+    "The gadget is new.": ("The gadget is new. [seed 1]", ["words-example-2"]),
+    "**one widget**. //": ("**one widget**. [seed 2] //", ["listen-sentence-1", "listen-again-sentence-1"]),
+    "it works. //": ("it works. // [seed 3]", ["listen-sentence-2", "listen-again-sentence-2"]),
+    "ship a widget?": ("ship a widget? [seed 4]", ["answer-question-1"]),
+    "Then I ship it.": ("Then I ship it. [seed 5]", ["answer-answer-2", "answer-repeat-2"]),
+    "know it works?": ("know it works? [seed 6]", ["follow-up-question-1"]),
+    "Do you like widgets?": ("Do you like widgets? [seed 7]", ["speaking-question-1"]),
+    "Because they save time.": ("Because they save time. [seed 8]", ["speaking-answer-3"]),
+    "It is small. I use": ("It is small. [seed 9] I use", ["speaking-answer-5", "speaking-repeat-2"]),
+    "easier. To what": ("easier. [seed 10] To what", ["writing-prompt-1"]),
+    "widgets help.": ("widgets help. [seed 11]", ["writing-essay-3"]),
+}
+
+
+class SeedTests(unittest.TestCase):
+    """``[seed N]`` in a lesson, with one character on an engine that takes a seed (no lesson has one today)."""
+
+    CLONED = {L.HER: "clone-en", L.HIM: "clone-en"}
+
+    def write(self, folder: Path, text: str) -> tuple[dict, str]:
+        path = folder / "day" / "acme.lesson.md"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        src = L.write_source(path, folder / "out", characters=ROOT / "samples" / "characters")
+        return json.loads(src.scenes.read_text(encoding="utf-8")), (src.folder / "factcheck.md").read_text("utf-8")
+
+    def test_every_kind_of_spoken_line_and_nothing_else_changes(self) -> None:
+        text = LESSON.replace("\n### (a)", "\nOpen:\n- Minh: It broke. Again. [seed 12]\n\n### (a)", 1)
+        want = {"intro-open-1": 12}
+        for old, (new, ids) in SEEDED.items():
+            self.assertEqual(text.count(old), 1, old)
+            text = text.replace(old, new)
+            want.update(dict.fromkeys(ids, int(re.search(r"seed (\d+)", new)[1])))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(L.ENGINES, self.CLONED):
+            doc, facts = self.write(Path(tmp), text)
+            self.assertEqual({s["id"]: s.pop("voice_seed") for s in doc["scenes"] if "voice_seed" in s}, want)
+            self.assertEqual((doc, facts), self.write(Path(tmp), re.sub(r" \[seed \d+\]", "", text)))
+
+    def test_only_the_seeded_line_is_made_again(self) -> None:
+        def voices(doc: dict, folder: Path) -> tuple[dict, list]:
+            tts, preset = SeededTTS(), MockTTS()
+            choices = [VoiceChoice("clone-en" if s["speaker"].startswith(L.HIM) else "mock", "tone-220")
+                       for s in doc["scenes"]]
+            made = narrate(from_dict(doc, folder), "en", {"clone-en": tts, "mock": preset}, choices=choices)
+            return {s.id: [ln.file for ln in s.lines] for s in made.scenes}, tts.said
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(L.ENGINES, {L.HIM: "clone-en"}):
+            out, seeded = Path(tmp) / "out", LESSON.replace("Then I ship it.", "Then I ship it. [seed 1237]")
+            before, _ = voices(self.write(Path(tmp), LESSON)[0], out)
+            after, said = voices(self.write(Path(tmp), seeded)[0], out)
+            self.assertEqual([k for k in before if before[k] != after[k]], ["answer-answer-2", "answer-repeat-2"])
+            self.assertEqual(said, [(1237, "Then I ship it.")] * 2)
+            self.assertEqual(voices(self.write(Path(tmp), seeded)[0], out), (after, []))  # a rebuild
+
+    def test_a_preset_voice_refuses_a_seed_and_names_the_line(self) -> None:
+        text = LESSON.replace("Then I ship it.", "Then I ship it. [seed 1237]")
+        line = next(n for n, ln in enumerate(text.splitlines(), 1) if "[seed" in ln)
+        with self.assertRaisesRegex(L.LessonError, rf"lesson line {line}: \[seed 1237\] .*Then I ship it.*kokoro, the voice "
+                                                   "of Minh, takes no seed"):
+            build(text)
+
+    def test_marks_that_no_line_can_take_are_refused(self) -> None:
+        for old, new, message in (
+                ("| widget |", "| widget [seed 7] |", "no single voice line"),
+                ("món đồ nhỏ", "món đồ nhỏ [seed 7]", "no single voice line"),
+                ("món đồ nhỏ | Acme ships a widget.", "món đồ nhỏ [seed 7] | Acme ships a widget. [seed 7]",
+                 "no single voice line"),
+                ("**Approach:**", "**Approach [seed 7]:**", "no single voice line"),
+                ("đo lỗi", "đo lỗi [seed 7]", "no single voice line"),
+                ("to my surprise", "to my surprise [seed 7]", "no single voice line"),
+                ("Band 7 notes in", "Band 7 notes [seed 7] in", "no single voice line"),
+                ("Tests cost time.", "Tests [seed 7] cost time.", "right after a whole"),
+                ("Acme ships a widget. |", "Acme ships. [seed 7] It works. |", "goes at the end here"),
+                ("Tests cost time.", "Tests cost time. [seed x]", "cannot read"),
+                ("### (a) Words", "Title: Widgets [seed x]\n\n### (a) Words", "cannot read"),
+                ("### (b) Script", "### (b) Script [seed]", "cannot read"),
+                ("món đồ nhỏ", "món đồ nhỏ [seed: 7]", "cannot read"),
+                ("Yes, I do.", "Then I ship it. [seed 7] Then I ship it. [seed 8]", "gives the same sentence")):
+            text = LESSON.replace(old, new, 1)
+            line = next(n for n, ln in enumerate(text.splitlines(), 1) if "[seed" in ln)
+            with self.subTest(new=new), self.assertRaisesRegex(L.LessonError, f"lesson line {line}: .*{message}"):
+                L.parse_lesson(text)
 
 
 class PilotLessonTests(unittest.TestCase):

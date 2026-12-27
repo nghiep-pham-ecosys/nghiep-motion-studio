@@ -42,6 +42,9 @@ speech bubble) and ``still`` (the bubble alone) keep the ``illustrated`` look. A
 ``MAX_PAUSE_S``). It is never spoken and is not part of the line's audio. The still look shows the cue and the
 countdown bar; a panel stays as it is.
 
+``[seed N]`` right after a sentence of a ``Host:`` line is the voice seed of that sentence's scene (``voice_seed``), so
+a good take survives a rebuild; before a ``[pause N]``. It is never spoken or shown.
+
 A *narrated* talk is read by the owner's cloned voice instead: the header ``Narrator: NAME | STILL`` (a picture next
 to the source for the inset, or ``@ID``: the pose set of character ID in ``samples/characters/hosts/poses/``, so the
 inset changes pose with each line's intent) and ``Lang: en`` or ``Lang: vi``; every line starts with ``Host:`` and shows a panel. Its
@@ -64,13 +67,14 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from . import cues, ytcopy
+from . import cues, seeds, ytcopy
 from .characters import CharacterError, load_pose_set, pick_poses, pose_set_dir
 from .follow import follow_cards
 from .gate import STRICT_FROM, claims as factcheck_claims, narration_hash, strict
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
-from .lesson import HER, HIM, NAMES, VOICES, plain, voices_config, write_origin
+from .lesson import ENGINES, HER, HIM, NAMES, VOICES, plain, voices_config, write_origin
 from .narrate import split_lines
+from .tts import SEEDED_ENGINES
 
 GATE_WINDOW = (480.0, 900.0)  # 8-15 minutes
 SHORTS = 2
@@ -383,6 +387,7 @@ class Line:
     view: tuple[str, str]  # (directive kind, its arguments); ("still", "") by default
     pause: float
     lineno: int
+    seeds: dict[int, seeds.Seed] = field(default_factory=dict)  # sentence number in the line -> its [seed N]
 
 
 @dataclass
@@ -412,6 +417,7 @@ _DIRECTIVE = re.compile(r"^\[(\w+)\s*(.*?)\]\s*$")
 _SPEAK = re.compile(r"^(Lan|Minh|Host)\s*:\s*(.+)$", re.I)
 _PAUSE = re.compile(r"\s*\[\s*pause\s+([0-9]+(?:\.[0-9]+)?)\s*\]$", re.I)
 _PAUSE_LIKE = re.compile(r"\[\s*pause", re.I)  # whatever starts like a mark must be one: it is never spoken
+_SEED_LAST = re.compile(r"\[\s*pause[^\]]*\]\s*\[seed \d+@(\d+)\]", re.I)
 
 
 def split_pause(text: str, lineno: int) -> tuple[str, float]:
@@ -430,6 +436,13 @@ def split_pause(text: str, lineno: int) -> tuple[str, float]:
     return text, seconds
 
 
+def _tag_seeds(text: str, lineno: int) -> str:
+    try:
+        return seeds.tag(text, lineno)
+    except seeds.SeedError as exc:
+        raise ExplainerError(f"talk {exc}") from exc
+
+
 def parse_talk(text: str) -> Talk:
     title = job = host = still = ""
     lang = "en"
@@ -439,6 +452,10 @@ def parse_talk(text: str) -> Talk:
     reader = ytcopy.FieldReader("talk")
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
+        if seeds.has_mark(line) and not line.startswith(("<!--", "# ")) and (
+                not sections or line.startswith("## ") or re.match(r"Short\s*:", line) or _DIRECTIVE.match(line)):
+            raise ExplainerError(f"talk line {n}: a [seed N] goes right after a sentence of a spoken line, not "
+                                 "here, where it would be shown")
         try:
             if not sections and not line.startswith("<!--") and reader.feed(raw, n):
                 continue
@@ -493,15 +510,21 @@ def parse_talk(text: str) -> Talk:
             body = m.group(2).strip()
             if re.search(r"\bTODO\b", body):
                 raise ExplainerError(f"talk line {n}: write the TODO line before building")
-            last = Line(SPEAKERS[m.group(1).lower()], body, view, 0.0, n)
+            last = Line(SPEAKERS[m.group(1).lower()], _tag_seeds(body, n), view, 0.0, n)
             sections[-1].lines.append(last)
             continue
         if last is not None:  # a wrapped line continues the previous speech
-            last.text += " " + line
+            last.text += " " + _tag_seeds(line, n)
             continue
         raise ExplainerError(f"talk line {n}: start with 'Lan:', 'Minh:', '[directive]' or '## section' ({line[:40]!r})")
     for spoken in (ln for s in sections for ln in s.lines):  # after the wrapped lines are joined
+        if m := _SEED_LAST.search(spoken.text):
+            raise ExplainerError(f"talk line {m.group(1)}: write the [seed N] before the [pause N]")
         spoken.text, spoken.pause = split_pause(spoken.text, spoken.lineno)
+        try:
+            spoken.text, spoken.seeds = seeds.take(spoken.text)
+        except seeds.SeedError as exc:
+            raise ExplainerError(f"talk {exc}") from exc
     empty = [s.heading for s in sections if not s.lines]
     if not sections or empty:
         raise ExplainerError(f"the talk needs sections with lines (empty: {', '.join(empty) or 'no sections'})")
@@ -525,7 +548,35 @@ def parse_talk(text: str) -> Talk:
             raise ExplainerError(f"talk line {host_line.lineno}: 'Host:' lines need the header 'Narrator: NAME | STILL'")
         if lang != "en":
             raise ExplainerError(f"Lan and Minh speak English only; a {lang} talk is narrated ('Narrator: NAME | STILL')")
+    for line in lines:
+        engine = NARRATOR[lang]["engine"] if talk.narrated else ENGINES[line.who]
+        if line.seeds and engine not in SEEDED_ENGINES:
+            seed = next(iter(line.seeds.values()))
+            raise ExplainerError(f"talk line {seed.lineno}: {seeds.mark(seed.value)} has no use here: {engine}, the voice "
+                                 f"of {NAMES.get(line.who, talk.host)}, takes no seed and reads a line the same every "
+                                 "time; only a 'Host:' line can have one")
     return talk
+
+
+def section_keys(talk: Talk) -> list[str]:
+    """The start of the scene ids of each section."""
+    keys: list[str] = []
+    for section in talk.sections:
+        key = _slug(section.heading)
+        while key in keys:
+            key += "-x"
+        keys.append(key)
+    return keys
+
+
+def spoken_sentences(talk: Talk) -> dict[str, tuple[Line, int, str]]:
+    """Scene id -> the talk line it comes from, the number of its sentence there and the sentence, as
+    :func:`build_scenes` makes them."""
+    out = {}
+    for key, section in zip(section_keys(talk), talk.sections):
+        told = [(line, n, text) for line in section.lines for n, text in enumerate(split_lines(line.text))]
+        out.update({f"{key}-{count}": sentence for count, sentence in enumerate(told, 1)})
+    return out
 
 
 def load_talk(path: str | Path) -> Talk:
@@ -726,13 +777,8 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
         if still.suffix.lower() not in (".png", ".jpg", ".jpeg"):
             raise ExplainerError("Narrator: the still is a PNG or JPEG")
         media.append(still)
-    used: set[str] = set()
     too_long: list[str] = []
-    for k, section in enumerate(talk.sections):
-        key = _slug(section.heading)
-        while key in used:
-            key += "-x"
-        used.add(key)
+    for k, (key, section) in enumerate(zip(section_keys(talk), talk.sections)):
         chapter_pending = True
         count = 0
         for line in section.lines:
@@ -755,7 +801,7 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                 for item in [board["title"], *(ln["text"] for ln in board["lines"])]:
                     if c := source_numbers(item, f"{key} card", index):
                         claims.append(c)
-            for sentence in split_lines(line.text):
+            for n, sentence in enumerate(split_lines(line.text)):
                 if not fits_one_cue(plain(sentence)):
                     too_long.append(f"{what}: {plain(sentence)!r}")
                 count += 1
@@ -770,6 +816,8 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                                          "visual": visual}
                 if not talk.narrated:  # a narrated scene names no speaker: the job's narrator (the clone) reads it
                     scene = {"id": sid, "speaker": line.who, **{k3: v for k3, v in scene.items() if k3 != "id"}}
+                if n in line.seeds:
+                    scene["voice_seed"] = line.seeds[n].value
                 if chapter_pending:
                     scene["chapter"] = {lang: section.heading}
                     if section.short:
@@ -830,7 +878,7 @@ def build_scenes(source: Source, talk: Talk, library: Library | None, stills: st
                 visual[k2] = flat[k2]
         scene["visual"] = visual
     follow_cards(scenes, lang)
-    voice = lambda who: {"en": {"engine": "kokoro", "voice": VOICES[who]}}  # noqa: E731
+    voice = lambda who: {"en": {"engine": ENGINES[who], "voice": VOICES[who]}}  # noqa: E731
     doc = {
         "version": 1,
         "title": {"en": video_title(source, talk)},

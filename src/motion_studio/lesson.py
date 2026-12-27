@@ -22,6 +22,10 @@ Optional, all in the header except the last: ``Title: ...`` is the video title a
 first, before anyone says who they are; ``**Scene:** line`` in (c) replaces
 "Now a job interview. I ask, and Minh answers." when the question is not a job interview.
 
+A ``[seed N]`` right after a sentence that a character says is its voice seed (``_take_seeds``): every scene in which
+that character says exactly this sentence at normal speed gets it as ``voice_seed``. Both characters have preset voices
+today, which take no seed, so ``build_scenes`` refuses the mark until ``ENGINES`` names an engine that draws from one.
+
 ``build_scenes`` turns it into one scenes.json of ten parts, played by two
 original characters (``samples/characters``): Lan (her: teacher, interviewer,
 examiner; Kokoro ``af_heart``) and Minh (him: learner, candidate; Kokoro
@@ -59,13 +63,15 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .gate import ORIGIN_NAME, STRICT_FROM, narration_hash, strict
-from . import cues, ytcopy
+from . import cues, seeds, ytcopy
 from .images import Library, focus_for, is_two_shot, load_library, pick_shots
 from .narrate import split_lines
 from .render import aac_args
+from .tts import SEEDED_ENGINES
 
 HER, HIM = "her", "him"
 VOICES = {HER: "af_heart", HIM: "am_michael"}
+ENGINES = {HER: "kokoro", HIM: "kokoro"}
 STAND_IN = "bm_george"  # required by the voices schema; never read: the narrator needs no reference clip
 SLOW = 0.8
 NAMES = {HER: "Lan", HIM: "Minh"}
@@ -174,6 +180,7 @@ class Lesson:
     translations: dict[str, str] = field(default_factory=dict)  # English sentence -> Vietnamese line
     copy: dict[str, Any] = field(default_factory=dict)  # the YouTube copy fields of the header (ytcopy)
     shorts: dict[str, dict[str, str]] = field(default_factory=dict)  # part key -> its Short (``Short words: ...``)
+    seeds: dict[tuple[str, str], seeds.Seed] = field(default_factory=dict)  # (her/him, plain sentence) -> its [seed N]
 
     @property
     def has_ielts(self) -> bool:
@@ -334,8 +341,61 @@ def _parse_ielts(d: str, e: str) -> dict[str, Any]:
             "phrases": phrases, "prompt": prompt, "essay": essay, "essay_notes": essay_notes, "sample_line": sample_line}
 
 
+def _take_seeds(lesson: Lesson, marks: list[seeds.Seed]) -> None:
+    """Move the ``[seed N]`` marks of the spoken fields into ``lesson.seeds``. A field that is one scene takes a mark at
+    its end only. A mark that is left over stands in text that is shown, or said by both characters: refused."""
+    left = list(marks)  # a list: one source line can hold the same mark twice
+
+    def clean(who: str, text: str, one_scene: bool = False) -> str:
+        text, found = seeds.take(text)
+        parts = split_lines(text)
+        for n, seed in found.items():
+            if one_scene and n != len(parts) - 1:
+                raise LessonError(f"lesson line {seed.lineno}: {seeds.mark(seed.value)} goes at the end here: these "
+                                  "sentences are one scene, with one seed")
+            key = (who, plain(text if one_scene else parts[n]))
+            other = lesson.seeds.setdefault(key, seed)
+            if other.value != seed.value:
+                raise LessonError(f"lesson line {seed.lineno}: {seeds.mark(seed.value)}, but line {other.lineno} gives the "
+                                  f"same sentence of {NAMES[who]} {seeds.mark(other.value)}")
+            left.remove(seed)
+        return text
+
+    try:
+        for word in lesson.words:
+            word.example = clean(HER, word.example, True)
+        for k, para in enumerate(lesson.script):
+            clean(HIM, " ".join(p.text for p in para))  # a sentence can span phrases
+            for phrase in para:
+                phrase.text = seeds.untagged(phrase.text)
+            lesson.script[k] = [p for p in para if p.text]
+        lesson.opening = [(who, clean(who, line, True)) for who, line in lesson.opening]
+        for name in ("scene_line", "question", "follow_up"):
+            setattr(lesson, name, clean(HER, getattr(lesson, name), True))
+        lesson.answer = [(label, clean(HIM, para)) for label, para in lesson.answer]
+        lesson.follow_up_answer = clean(HIM, lesson.follow_up_answer)
+        for qa in (*lesson.part1, *lesson.part3):
+            qa.question, qa.answer = clean(HER, qa.question, True), clean(HIM, qa.answer)
+        lesson.cue_card, lesson.prompt = clean(HER, lesson.cue_card), clean(HER, lesson.prompt)
+        lesson.part2 = [clean(HIM, para) for para in lesson.part2]
+        lesson.essay = [clean(HIM, para) for para in lesson.essay]
+    except seeds.SeedError as exc:
+        raise LessonError(f"lesson {exc}") from exc
+    if left:
+        raise LessonError(f"lesson line {left[0].lineno}: {seeds.mark(left[0].value)} stands where no single voice line can take "
+                          "it; it goes right after a sentence of an 'Open:' line, a word's example, the script, a "
+                          "question (inside its quotes), an answer, the cue card or the essay")
+
+
 def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesson:
     lines = text.splitlines()
+    try:
+        lines = [ln if ln.startswith("<!--") else seeds.tag(ln, n) for n, ln in enumerate(lines, 1)]
+    except seeds.SeedError as exc:
+        raise LessonError(f"lesson {exc}") from exc
+    marks = [seed for ln in lines for seed in seeds.tagged(ln)]
+    if marks:
+        text = "\n".join(lines)
     head = next((ln for ln in lines if ln.startswith("# ")), "")
     m = re.match(r"^#\s+Lesson\s+(\d{4}-\d{2}-\d{2})\s*:?\s*(.*)$", head)
     if not m:
@@ -396,11 +456,14 @@ def parse_lesson(text: str, translations: dict[str, str] | None = None) -> Lesso
     hint = re.sub(r"^(gợi ý|hint)\s*:\s*", "", re.sub(r"answer:\s*\".+?\"\s*;?", "", after), flags=re.I).strip()
 
     ielts = _parse_ielts(sec["d"], sec["e"]) if "d" in sec else {}
-    return Lesson(date=date, title=title, source=source, words=words, script=script, script_notes=script_notes,
-                  question=question, frame=frame, answer=answer, follow_up=follow_up, hint=hint,
-                  video_title=own_title, opening=opening, scene_line=scene_line,
-                  follow_up_answer=follow_up_answer, translations=dict(translations or {}),
-                  copy=copy, shorts=shorts, **ielts)
+    lesson = Lesson(date=date, title=title, source=source, words=words, script=script, script_notes=script_notes,
+                    question=question, frame=frame, answer=answer, follow_up=follow_up, hint=hint,
+                    video_title=own_title, opening=opening, scene_line=scene_line,
+                    follow_up_answer=follow_up_answer, translations=dict(translations or {}),
+                    copy=copy, shorts=shorts, **ielts)
+    if marks:
+        _take_seeds(lesson, marks)
+    return lesson
 
 
 def lesson_opening(lines: list[str]) -> tuple[str, list[tuple[str, str]]]:
@@ -570,6 +633,8 @@ class Builder:
         if self._chapter_pending:
             scene["chapter"] = {"en": self._chapter_pending}
             self._chapter_pending = ""
+        if not slow and (seed := self.lesson.seeds.get((who, plain(text)))):
+            scene["voice_seed"] = seed.value
         self.scenes.append(scene)
         self.parts.append(key)
         return scene
@@ -681,6 +746,10 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
         raise LessonError(f"unknown look {look!r}: use {' or '.join(LOOKS)}")
     if look == "illustrated" and library is None:
         raise LessonError("the illustrated look needs the image library")
+    for (who, line), mark in lesson.seeds.items():
+        if ENGINES[who] not in SEEDED_ENGINES:
+            raise LessonError(f"lesson line {mark.lineno}: {seeds.mark(mark.value)} has no use here ({line!r}): "
+                              f"{ENGINES[who]}, the voice of {NAMES[who]}, takes no seed and reads a line the same every time")
     b = Builder(lesson, characters)
     n_words = len(lesson.words)
     his_name = NAMES[HIM]
@@ -787,7 +856,7 @@ def build_scenes(lesson: Lesson, characters: str = "characters", look: str = "fl
 
     if look == "illustrated":
         illustrate(b.scenes, b.parts, library, stills, seed)
-    voice = lambda who, slow: {"en": {"engine": "kokoro", "voice": VOICES[who] + (f"@{SLOW:g}" if slow else "")}}  # noqa: E731
+    voice = lambda who, slow: {"en": {"engine": ENGINES[who], "voice": VOICES[who] + (f"@{SLOW:g}" if slow else "")}}  # noqa: E731
     return {
         "version": 1,
         "title": {"en": video_title(lesson)},

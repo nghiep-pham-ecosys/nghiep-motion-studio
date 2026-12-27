@@ -262,7 +262,8 @@ Hand-made audio elsewhere under `audio/` is never touched.
   and the same number gives the same key on every later run, `--force` included. Every sentence and language of the
   scene is retaken, so give a sentence its own scene to retake it alone. Only `clone-en`, `clone` and `vieneu` use a
   seed: `validate` refuses the field on a scene whose voices are all of other engines. `repair-lines` finds a good
-  seed ("Line repairs" in [spec.md](spec.md)).
+  seed ("Line repairs" in [spec.md](spec.md)). In a talk file write `[seed 1237]` after the sentence instead: the build
+  makes its scenes.json new each time.
 - Saving: scenes.json is read again before saving and only the new `audio` entries are written, so edits made
   during a long run are kept. If a scene's narration changed meanwhile, nothing is saved and you run narrate again.
 - Render: a narrated file with a scene that has no audio stops before the first frame and names the scenes; run
