@@ -156,6 +156,80 @@ class DrawTest(unittest.TestCase):
         self.assertIn("style poster, host/surprised", out.getvalue())
         self.assertIn("FAIL line 1", err.getvalue())
 
+    def test_cli_draws_the_lines_of_a_script(self):
+        script = self.dir / "demo.talk.md"
+        script.write_text('<!-- Thumbnail: "443?" / "It moved to 8443" -->\nTitle: Demo\n', encoding="utf-8")
+        a, b = self.dir / "a.png", self.dir / "b.png"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["thumbnail", "--from", str(script), "--out", str(a)]), 0)
+            self.assertEqual(cli.main(["thumbnail", "--line1", "443?", "--line2", "It moved to 8443", "--out", str(b)]), 0)
+        self.assertEqual(a.read_bytes(), b.read_bytes())
+
+
+class ScriptTest(unittest.TestCase):
+    """The two lines in the comment of a talk or lesson file."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def script(self, text, name="demo.talk.md"):
+        path = self.dir / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_reads_the_two_lines(self):
+        text = '# Lesson\n\n<!-- Thumbnail: "Limit: 100 / min" / "Let in:  200" -->\nTitle: x\n'
+        for name in ("demo.talk.md", "demo.lesson.md"):
+            self.assertEqual(th.script_lines(self.script(text, name)), ("Limit: 100 / min", "Let in: 200"))
+
+    def test_refuses_a_missing_malformed_or_too_long_comment(self):
+        good = '<!-- Thumbnail: "a" / "b" -->\n'
+        for text, message in (
+                ("Title: x\n", "has no thumbnail comment: add <!-- Thumbnail"),
+                (good * 2, r"2 thumbnail comments \(lines 1, 2\)"),
+                ('<!-- Thumbnail: "a" -->', "demo.talk.md:1: malformed"),
+                ("<!-- Thumbnail: a / b -->", "malformed"),
+                ('<!-- Thumbnail: "a" / "b" / "c" -->', "malformed"),
+                ('<!-- Thumbnail: "say "a"" / "b" -->', "malformed"),
+                ('<!-- Thumbnail "a" / "b" -->', "malformed"),
+                ('<!-- Thumbnail: "a" / "b"', "malformed"),
+                ('<!-- Thumbnail: "a" / "" -->', "line 2 is empty"),
+                (f'<!-- Thumbnail: "a" / "{"x" * 23}" -->', "line 2 .* has 23 characters; at most 22")):
+            with self.subTest(text), self.assertRaisesRegex(th.ThumbnailError, message):
+                th.script_lines(self.script(text))
+        with self.assertRaisesRegex(th.ThumbnailError, r"\.talk\.md or \.lesson\.md"):
+            th.script_lines(self.script(good, "demo.md"))
+
+    def test_cli_takes_the_script_or_the_two_lines(self):
+        script = str(self.script('<!-- Thumbnail: "a" / "b" -->\n'))
+        for argv, message in ((["--from", script, "--line1", "a"], "not both"), (["--line1", "a"], "both --line1"),
+                              ([], "give --from"), (["--from", str(self.dir / "gone.talk.md")], "gone.talk.md"),
+                              (["--from", str(self.script("x", "none.talk.md"))], "no thumbnail comment")):
+            err = io.StringIO()
+            with self.subTest(argv), redirect_stderr(err):
+                self.assertEqual(cli.main(["thumbnail", *argv, "--out", str(self.dir / "o.png")]), 1)
+                self.assertIn("FAIL ", err.getvalue())
+                self.assertIn(message, err.getvalue())
+
+    def test_the_scripts_in_samples_fit(self):
+        # staged with shortened lines before this check existed
+        too_long = {"specialty-2026-12-28", "specialty-2026-12-29"}
+        checked = 0
+        for path in sorted((ROOT / "samples").glob("*-20[0-9][0-9]-*/*.md")):
+            folder = path.parent.name
+            if not path.name.endswith(th.SCRIPTS):
+                continue
+            with self.subTest(str(path.relative_to(ROOT))):
+                if folder in too_long:
+                    with self.assertRaisesRegex(th.ThumbnailError, "at most 22"):
+                        th.script_lines(path)
+                elif folder[-10:] >= "2027-01-04" or "<!-- Thumbnail" in path.read_text(encoding="utf-8"):
+                    th.script_lines(path)
+                    checked += 1
+        self.assertGreaterEqual(checked, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -215,18 +215,20 @@ Thumbnail (1280x720, two short lines and one character; see "Thumbnails" in [doc
 
 ```sh
 just thumbnail --line1 "0.86" --line2 "is not 86%" --style poster --out ~/.cache/nghiep-motion-studio/work/demo/demo.en.thumb.png
+just thumbnail --from samples/lesson-2027-01-04/back-to-work.lesson.md --out ~/.cache/nghiep-motion-studio/work/demo/demo.en.thumb.png   # the script's own lines
 ```
 
 Styles: `night`, `poster`, `desk`, `window`; take another one than the last videos had. `--accent 1|2` colours a line,
-`--host` and `--pose` pick the character. A line over 22 characters, or too long to read at 168 px, is refused. Pass the
-file to `stage-upload --thumbnail`.
+`--host` and `--pose` pick the character. A line over 22 characters, or too long to read at 168 px, is refused. `--from`
+reads the two lines from the comment `<!-- Thumbnail: "line 1" / "line 2" -->` of a `.talk.md` or `.lesson.md`. Pass the
+file to `stage-upload --thumbnail`: a long video without one is refused, unless `--no-thumbnail`.
 
 ![One thumbnail in each style](docs/thumbnail-styles.jpg)
 
 Upload to YouTube (private and scheduled; see "Upload to YouTube" in [docs/spec.md](docs/spec.md)):
 
 ```sh
-just stage-upload ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 --scenes samples/demo/scenes.json --publish-at 2026-12-01T19:00:00+07:00 --shorts
+just stage-upload ~/.cache/nghiep-motion-studio/work/demo/demo.en.mp4 --scenes samples/demo/scenes.json --publish-at 2026-12-01T19:00:00+07:00 --shorts --thumbnail ~/.cache/nghiep-motion-studio/work/demo/demo.en.thumb.png
 # after the batch is approved, lab-to-prod's youtube-upload workflow uploads it (private, publishAt)
 just finish-upload ~/.cache/nghiep-motion-studio/work/demo/demo.en.staged.json   # upload.json, then the cleanup
 just upload-day 2026-12-26 --dry-run   # a day's whole set: plan only
@@ -244,7 +246,8 @@ prints it: exit 3 means that the videos are up and recorded, but one is not righ
 with the next job, names the failed ones at the end and also exits 3. After the correction and the next youtube-upload
 run, run `finish-upload` again.
 
-`stage-upload` refuses a video whose quality gate did not pass. It puts the mp4, its SRT and the metadata (title,
+`stage-upload` refuses a video whose quality gate did not pass, and a long video without `--thumbnail` (it prints the
+command that draws one; `--no-thumbnail` stages without one on purpose). It puts the mp4, its SRT and the metadata (title,
 description, tags, `synthetic_media: false`: no AI label, see "No AI label" in [docs/voices.md](docs/voices.md)) on
 a draft release, which is not public. This repository holds no YouTube token. The description follows the channel template
 ([docs/youtube-description-template.md](docs/youtube-description-template.md)): hook, "In this video", the

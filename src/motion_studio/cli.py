@@ -633,10 +633,19 @@ def _cmd_clean(args: argparse.Namespace) -> int:
 
 
 def _cmd_thumbnail(args: argparse.Namespace) -> int:
-    from .thumbnail import ThumbnailError, draw
+    from .thumbnail import ThumbnailError, draw, script_lines
 
     try:
-        done = draw(args.line1, args.line2, args.out, accent=args.accent, host=args.host, pose=args.pose,
+        given = [line is not None for line in (args.line1, args.line2)]
+        if args.script is not None:
+            if any(given):
+                raise ThumbnailError("give --from, or --line1 and --line2, not both")
+            line1, line2 = script_lines(args.script)
+        elif all(given):
+            line1, line2 = args.line1, args.line2
+        else:
+            raise ThumbnailError("give --from FILE (a .talk.md or .lesson.md), or both --line1 and --line2")
+        done = draw(line1, line2, args.out, accent=args.accent, host=args.host, pose=args.pose,
                     style=args.style)
     except (ThumbnailError, OSError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
@@ -657,7 +666,7 @@ def _cmd_stage_upload(args: argparse.Namespace) -> int:
                       allow_gate_limits=args.allow_gate_limits, playlist=args.playlist,
                       topic=Path(args.topic) if args.topic else None,
                       allow_thin_description=args.allow_thin_description, video_id=args.video_id, notes=notes,
-                      thumbnail=Path(args.thumbnail) if args.thumbnail else None)
+                      thumbnail=Path(args.thumbnail) if args.thumbnail else None, no_thumbnail=args.no_thumbnail)
         if args.dry_run:
             tag, manifest, files = build(Path(args.video), Path(args.scenes), args.publish_at, **common)
             print(json.dumps(manifest, indent=2, ensure_ascii=False))
@@ -703,7 +712,7 @@ def _playlist_line(manifest: dict) -> str:
 def _thumbnail_line(manifest: dict) -> str:
     name = manifest["items"][0].get("thumbnail")
     if not name:
-        return "NOTE no thumbnail, YouTube will pick a frame: draw one with motion-studio thumbnail and pass --thumbnail"
+        return "NOTE no thumbnail (--no-thumbnail): YouTube will pick a frame for the long video"
     return f"OK   thumbnail {name} for the long video"
 
 
@@ -1293,8 +1302,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     th = sub.add_parser("thumbnail", help="draw the 1280x720 thumbnail of a long video: two short lines and one character "
                         "of the pose library (CPU only)")
-    th.add_argument("--line1", required=True, help=f"first line, at most {THUMB_CHARS} characters, e.g. '0.86'")
-    th.add_argument("--line2", required=True, help=f"second line, at most {THUMB_CHARS} characters, e.g. 'is not 86%%'")
+    th.add_argument("--from", dest="script", metavar="FILE", help="read the two lines from the comment "
+                    "'<!-- Thumbnail: \"line 1\" / \"line 2\" -->' of a .talk.md or .lesson.md, instead of --line1 "
+                    "and --line2")
+    th.add_argument("--line1", help=f"first line, at most {THUMB_CHARS} characters, e.g. '0.86'")
+    th.add_argument("--line2", help=f"second line, at most {THUMB_CHARS} characters, e.g. 'is not 86%%'")
     th.add_argument("--accent", type=int, choices=(1, 2), default=1, help="the line in the accent colour (default: 1)")
     th.add_argument("--host", default="host", metavar="CHARACTER",
                     help="a character of samples/characters/hosts/characters.json (default: host)")
@@ -1325,8 +1337,11 @@ def build_parser() -> argparse.ArgumentParser:
     su.add_argument("--allow-thin-description", action="store_true",
                     help="stage even when the built description lacks the hook, the Vietnamese block or the "
                          "Links/Sources block, or a Short lacks its title or Vietnamese line")
-    su.add_argument("--thumbnail", metavar="FILE", help="the long video's thumbnail: a 1280x720 PNG or JPEG under 2 MB "
-                    "(motion-studio thumbnail draws one); without it YouTube picks a frame")
+    picture = su.add_mutually_exclusive_group()
+    picture.add_argument("--thumbnail", metavar="FILE", help="the long video's thumbnail: a 1280x720 PNG or JPEG under "
+                         "2 MB (motion-studio thumbnail draws one); without it staging is refused")
+    picture.add_argument("--no-thumbnail", action="store_true",
+                         help="stage the long video without a thumbnail on purpose: YouTube picks a frame")
     su.add_argument("--video-id", help="the long video's YouTube id for the Shorts' 'Full video' line (default: "
                     "<job>/upload.json when the video went up first, else the title only)")
     su.add_argument("--daily-limit", type=_positive, default=DAILY_UPLOADS,

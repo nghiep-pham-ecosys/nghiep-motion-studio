@@ -21,7 +21,8 @@ secrets live. This module does the two local halves (docs/spec.md, "Upload to Yo
     video's language in voices.json (``playlists.by_language``). lab-to-prod finds that playlist by title or
     creates it, then adds the video.
     ``--thumbnail`` (a 1280x720 PNG or JPEG under 2 MB, see :mod:`.thumbnail`) goes up as an asset too, named in the
-    ``thumbnail`` field of the long video's item; lab-to-prod sets it after the upload. A Short gets none.
+    ``thumbnail`` field of the long video's item; lab-to-prod sets it after the upload. A Short gets none. A long
+    video without one is refused, unless ``--no-thumbnail`` says that YouTube may pick a frame (issue 167).
     Before anything goes up, the day's uploads are counted with the rule of lab-to-prod's
     ``publish/youtube_dispatch.py`` (:func:`daily_count`): videos uploaded on the current Pacific day (the
     ``result.json`` of the day's youtube-upload runs and the ``youtube`` records of ``published.json`` on the
@@ -50,6 +51,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 from dataclasses import asdict, dataclass, field
@@ -57,7 +59,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from . import thumbnail as thumbs, workdir, ytcopy
-from .gate import Limits, gate_command, recorded_window, sidecar
+from .characters import HOSTS
+from .gate import ORIGIN_NAME, Limits, gate_command, recorded_window, sidecar
 from .schema import load
 from .shorts import chapter_starts
 
@@ -463,17 +466,46 @@ def short_items(job: Path, stem: str, lang: str, title: str, tags: list[str], wh
     return items, files
 
 
+def video_script(job: Path) -> Path | None:
+    """The talk or lesson file of a job: the sibling of its reviewed fact check (``factcheck.origin.json``), else the
+    same file in this checkout's samples (the build's worktree may be gone)."""
+    try:
+        reviewed = Path(json.loads((job / ORIGIN_NAME).read_text(encoding="utf-8"))["reviewed"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    stem = reviewed.name.removesuffix(".factcheck.md")
+    for folder in (reviewed.parent, HOSTS.parents[1] / reviewed.parent.name):
+        for suffix in thumbs.SCRIPTS:
+            if (folder / (stem + suffix)).is_file():
+                return folder / (stem + suffix)
+    return None
+
+
+def no_thumbnail_message(video: Path) -> str:
+    """Why a long video without a thumbnail is refused, with the command that draws one."""
+    picture = video.resolve().with_name(video.name[: -len(".mp4")] + ".thumb.png")
+    refused = f"refused, nothing staged: {video.name} has no thumbnail, so YouTube would pick a frame. "
+    optout = " (--no-thumbnail stages it without one on purpose)"
+    if picture.is_file():
+        return f"{refused}Look at the one in the job folder and pass --thumbnail {shlex.quote(str(picture))}{optout}"
+    script = video_script(picture.parent)
+    source = shlex.quote(str(script)) if script else "SCRIPT.talk.md"
+    return (f"{refused}Draw it, look at it, and stage again with --thumbnail {shlex.quote(str(picture))}{optout}:\n"
+            f"     motion-studio thumbnail --from {source} --out {shlex.quote(str(picture))}")
+
+
 def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = None, tags: list[str] | None = None,
           shorts: bool = False, shorts_every_days: float = 1.0, allow_gate_limits: bool = False,
           now: _dt.datetime | None = None, playlist: str | None = None,
           topic: Path | None = None, allow_thin_description: bool = False, video_id: str | None = None,
-          notes: list[str] | None = None, thumbnail: Path | None = None) -> tuple[str, dict[str, Any], list[Path]]:
+          notes: list[str] | None = None, thumbnail: Path | None = None,
+          no_thumbnail: bool = False) -> tuple[str, dict[str, Any], list[Path]]:
     """Check everything and build ``(tag, manifest, files)``; touches nothing outside this machine.
     ``playlist`` is a playlist title (``--playlist``), ``topic`` the video's topic file (see :func:`choose_playlist`).
     ``text`` (``--description-file``) replaces the built long description. A description that lacks a required part
     is refused unless ``allow_thin_description``; ``notes`` collects what fell back to a default. ``video_id`` is the
     long video's YouTube id for the Shorts' "Full video" line (default: ``<job>/upload.json``, else the title only).
-    ``thumbnail`` is the long video's picture."""
+    ``thumbnail`` is the long video's picture; without one it is refused unless ``no_thumbnail``."""
     video = Path(video)
     job_name, lang = video_parts(video)
     job = video.resolve().parent
@@ -521,6 +553,8 @@ def build(video: Path, scenes_file: Path, publish_at: str, text: str | None = No
             raise PublishError(f"thumbnail refused, nothing staged: {exc}") from exc
         files.append(_asset(Path(thumbnail)))
         items[0]["thumbnail"] = Path(thumbnail).name
+    elif not no_thumbnail:
+        raise PublishError(no_thumbnail_message(video))
     if shorts:
         more, more_files = short_items(job, job_name, lang, title, tags, when, shorts_every_days, scenes.doc,
                                        timeline, playlist_title, video_id or full_video_id(job, video), thin, notes)
@@ -773,14 +807,14 @@ def stage(video: Path, scenes_file: Path, publish_at: str, gh: Gh | None = None,
           allow_gate_limits: bool = False, now: _dt.datetime | None = None, playlist: str | None = None,
           topic: Path | None = None, allow_thin_description: bool = False, video_id: str | None = None,
           notes: list[str] | None = None, thumbnail: Path | None = None, count: bool = True,
-          daily_limit: int = DAILY_UPLOADS) -> Staged:
+          daily_limit: int = DAILY_UPLOADS, no_thumbnail: bool = False) -> Staged:
     """Build the manifest, count the day's uploads (``count``; refused past ``daily_limit``), then put the batch on a
     draft release; write ``<job>.<lang>.staged.json`` on success."""
     gh = gh or Gh()
     repo = repo_name(repo)
     tag, manifest, files = build(video, scenes_file, publish_at, text, tags, shorts, shorts_every_days,
                                  allow_gate_limits, now, playlist, topic, allow_thin_description, video_id, notes,
-                                 thumbnail)
+                                 thumbnail, no_thumbnail)
     job = Path(video).resolve().parent
     counted = None
     at = now or _dt.datetime.now(_dt.timezone.utc)
