@@ -861,7 +861,9 @@ names end in `lesson`, `project` or `specialty`):
 
 `--phase voice` runs 1-3, so the listed lines can be repaired ("Line repairs"
 below); `--phase render`
-runs 4 and refuses (exit 5) while a voice step is not done. A finished step
+runs 4 and refuses (exit 5) while a voice step is not done, or while a line of a
+video still to render is over the length limit of `line-reads`: the gate would
+refuse that video after the render. A finished step
 leaves a mark, and a rerun skips it. The mark holds a hash of the lesson file,
 or of the talk and its source, so an edited script runs again; after another
 change (a new image) use `--redo STEP`, which forgets the step

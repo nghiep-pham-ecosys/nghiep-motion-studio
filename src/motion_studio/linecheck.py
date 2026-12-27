@@ -147,6 +147,21 @@ def job_lines(job: Path, lang: str) -> list[Line]:
     return out
 
 
+def long_lines(job: Path, lang: str = "en") -> list[Line]:
+    """The cached lines of ``job`` that the gate's length rule refuses after a render; no speech model runs."""
+    path = timing_path(Path(job), lang)
+    if not path.is_file():
+        return []
+    out = []
+    for scene in json.loads(path.read_text(encoding="utf-8"))["scenes"]:
+        for line in scene["lines"]:
+            samples, rate = read_wav(Path(job) / line["file"])
+            found = Line(f"{scene['id']}/{line['index']}", line["text"], Path(job) / line["file"], len(samples) / rate)
+            if too_long(found):
+                out.append(found)
+    return out
+
+
 def recogniser(model: str, lang: str, beam: int, **options: bool) -> Callable[[Path], list]:
     """The segments a local faster-whisper model hears on the CPU (run in the TTS venv)."""
     from faster_whisper import WhisperModel

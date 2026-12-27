@@ -610,6 +610,27 @@ class Samples(unittest.TestCase):
         self.assertTrue((self.work / "render-day" / DAY / "status.txt").is_file())
         self.assertEqual(workdir.jobs(self.work), [])  # the status folder is not taken for a job
 
+    def voiced(self, job, seconds):
+        """A cached line of ``seconds`` in the synthetic ``job``."""
+        folder, rel = self.work / job, "audio/tts/lines/s1-000-k.en.wav"
+        linecheck.write_wav(folder / rel, sound(seconds), RATE)
+        scenes = [{"id": "s1", "lines": [{"index": 0, "text": "It's mostly B.", "file": rel}]}]
+        linecheck.timing_path(folder, "en").write_text(json.dumps({"scenes": scenes}))
+
+    def test_a_line_the_gate_refuses_stops_the_render(self):
+        self.day(phase="voice")
+        job = f"en-{DAY}-peak-explainer"
+        self.voiced(job, 5)
+        machine = FakeMachine()
+        code, _, err = self.day(phase="render", machine=machine)
+        self.assertEqual((code, machine.started), (renderday.BAD_INPUT, []))
+        self.assertIn("project:s1/0 (5.0 s) \"It's mostly B.\"", err)
+        self.assertIn("NOTE a real run would stop here: 1 line(s) far too long", self.day(phase="render", dry_run=True)[1])
+        self.voiced(job, 1)
+        self.assertEqual(self.day(phase="render", machine=machine)[0], renderday.OK)
+        self.voiced(job, 5)  # rendered already: nothing left to refuse
+        self.assertEqual(self.day(phase="render")[0], renderday.OK)
+
     def test_redo(self):
         self.day()
         again = FakeMachine()
