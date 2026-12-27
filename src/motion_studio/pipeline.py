@@ -62,6 +62,7 @@ from .gate import MAX_DURATION_S, MIN_DURATION_S, ORIGIN_NAME, Limits, check_fac
 from .narrate import split_lines
 from .schema import FILE_KINDS, Scenes, ScenesError, load
 from .visuals import GENERATED_KINDS, missing_tools
+from .voice_mix import scene_speakers
 
 STEPS = ("script", "scenes", "voice", "visuals", "render", "subtitles", "gate", "shorts")
 SETUP_STEPS = ("script", "scenes")  # always run: they make the job folder that every later step reads
@@ -316,14 +317,16 @@ def referenced_files(doc: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def _carry_audio(doc: dict[str, Any], old_file: Path, langs: Sequence[str]) -> int:
-    """Keep the narration audio of an earlier run for scenes whose text did not change (``--from`` after voice)."""
+def _carry_audio(doc: dict[str, Any], old_file: Path, langs: Sequence[str], *, needed: bool = False) -> int:
+    """Keep the narration audio of an earlier run for scenes whose text and voice_seed did not change (``--from``
+    after voice). ``needed``: later steps run without a voice step, so a line waiting for its retake is an error."""
     try:
         old = json.loads(old_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0
     before = {s.get("id"): s for s in old.get("scenes", []) if isinstance(s, dict)}
     carried = 0
+    retake: list[str] = []
     for scene in doc["scenes"]:
         prev = before.get(scene["id"])
         if not prev:
@@ -332,8 +335,14 @@ def _carry_audio(doc: dict[str, Any], old_file: Path, langs: Sequence[str]) -> i
             rel = prev.get("audio", {}).get(lang)
             same = prev.get("narration", {}).get(lang) == scene["narration"].get(lang)
             if rel and same and (old_file.parent / rel).is_file() and lang not in scene.get("audio", {}):
+                if prev.get("voice_seed") != scene.get("voice_seed"):
+                    retake.append(f"{scene['id']} ({lang})")
+                    continue
                 scene.setdefault("audio", {})[lang] = rel
                 carried += 1
+    if retake and needed:
+        raise PipelineError(f"voice_seed changed since the voice step for scene(s) {', '.join(retake)}; the old take is "
+                            "not used: run the voice step (drop --from, or use --from voice)")
     return carried
 
 
@@ -344,10 +353,16 @@ def cast_scenes(doc: dict[str, Any], casts: Sequence[Cast]) -> None:
         speakers.setdefault(NARRATOR, {})[cast.lang] = dict(cast.narrator)
         speakers.setdefault(GUEST, {})[cast.lang] = dict(cast.guest)
     doc.setdefault("voice_mix", {"policy": "narrator", "narrator": NARRATOR})
+    if casts and all(cast.stand_in for cast in casts):  # a voice_seed was chosen for the clone, not for its stand-in
+        for scene, speaker in zip(doc["scenes"], scene_speakers(doc)):
+            if speaker == NARRATOR and not any(cast.lang in scene.get("voice", {}) for cast in casts):
+                scene.pop("voice_seed", None)
 
 
-def prepare_job(topic: Topic, job: Path, casts: Sequence[Cast], langs: Sequence[str]) -> tuple[Path, list[str]]:
-    """Copy the script, its files and the fact check into ``job``; cast the voices. Returns (scenes.json, notes)."""
+def prepare_job(topic: Topic, job: Path, casts: Sequence[Cast], langs: Sequence[str], *,
+                needs_audio: bool = False) -> tuple[Path, list[str]]:
+    """Copy the script, its files and the fact check into ``job``; cast the voices. Returns (scenes.json, notes).
+    ``needs_audio``: steps after voice run without it (see :func:`_carry_audio`)."""
     src_dir = topic.scenes.parent
     doc = json.loads(topic.scenes.read_text(encoding="utf-8"))
     notes: list[str] = []
@@ -364,7 +379,7 @@ def prepare_job(topic: Topic, job: Path, casts: Sequence[Cast], langs: Sequence[
     cast_scenes(doc, casts)
     target = job / "scenes.json"
     if target.is_file():
-        carried = _carry_audio(doc, target, langs)
+        carried = _carry_audio(doc, target, langs, needed=needs_audio)
         if carried:
             notes.append(f"kept the narration audio of {carried} unchanged scene line(s) from the last run")
     tmp = target.with_name(".scenes.json.tmp")
@@ -708,7 +723,9 @@ class Pipeline:
         # scenes
         started = time.monotonic()
         try:
-            scenes_file, notes = prepare_job(self.topic, job, casts, langs)
+            after_voice = any(self.selected(s) for s in STEPS[STEPS.index("voice") + 1:])
+            scenes_file, notes = prepare_job(self.topic, job, casts, langs,
+                                             needs_audio=after_voice and not self.selected("voice"))
             scenes = load(scenes_file)
             summary = f"{scenes_file} validated, " + "; ".join(c.note() for c in casts)
             if notes:

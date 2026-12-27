@@ -900,7 +900,8 @@ same every time. Three actions:
 1. **Make and score** (no option). It copies each original, then runs two steps
    behind the memory gate of `render-day`, with the same limits and `--quiet`:
    `repair-takes` speaks the line with seeds 1235, 1236, ... (the voice step
-   uses 1234 unless the scene has a `voice_seed`; same voice and temperature)
+   uses 1234, or the scene's `voice_seed`, which is left out; same voice and
+   temperature)
    and `repair-score` hears every take and the original with `large-v3-turbo` and `base`. No video line changes.
 2. **`--install`** puts each chosen take under the file name of the cached line
    and forgets the finished render of that video, so `--phase render` joins the
@@ -951,6 +952,11 @@ file without the field has the same names as before. The two fit together so:
 - Setting or changing the field gives the line a new file name, so it drops an
   installed take of that line, and `repair-lines` leaves the old choice alone
   ("voiced again since").
+- After such a change the voice step must run. The `scenes` step carries a
+  scene's audio over only when its text and `voice_seed` are unchanged, and stops
+  a run that starts after voice (`--from render`) with the scenes to retake.
+  `narrate` saves nothing when the field changed while it ran.
+- A `--stand-in` narrator ignores the field: it was chosen for the clone.
 - Write it in the scenes file the topic names. The `scenes` step of a run
   replaces the job's own copy, and `lesson` and `explainer` build theirs from the
   lesson or talk, which has no such field yet: use an install there.

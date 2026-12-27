@@ -27,7 +27,7 @@ from motion_studio.narrate import (  # noqa: E402
     timing_path,
 )
 from motion_studio.render import RenderOptions, ffmpeg_available, render  # noqa: E402
-from motion_studio.schema import from_dict, load  # noqa: E402
+from motion_studio.schema import ScenesError, from_dict, load  # noqa: E402
 from motion_studio.tts import ENGINES, TTSError, adapter_class, get_adapter, read_wav, write_wav  # noqa: E402
 from motion_studio.tts.mock import MockTTS  # noqa: E402
 from motion_studio.tts.vieneu_tts import check_reference  # noqa: E402
@@ -404,8 +404,6 @@ class NarrateTest(unittest.TestCase):
         self.assertEqual(saved["scenes"][0]["audio"], {"en": "audio/tts/intro.en.wav", "vi": "audio/tts/intro.vi.wav"})
 
     def test_save_refuses_when_the_narration_changed_meanwhile(self):
-        from motion_studio.schema import ScenesError
-
         scenes = load(self.path)
         narrate(scenes, "vi", MockTTS(), "tone-220")
         disk = json.loads(self.path.read_text(encoding="utf-8"))
@@ -414,6 +412,17 @@ class NarrateTest(unittest.TestCase):
         with self.assertRaisesRegex(ScenesError, "narration changed while narrating"):
             save_scenes(scenes, self.path, "vi")
         self.assertNotIn("audio", json.loads(self.path.read_text(encoding="utf-8"))["scenes"][0])
+
+    def test_save_refuses_when_a_voice_seed_changed_meanwhile(self):
+        for made, now in ((None, 7), (7, 8), (7, None)):
+            with self.subTest(made=made, now=now):
+                scenes = self.one_line_scenes(**({} if made is None else {"b": made}))
+                narrate(scenes, "en", SeededTTS(), "tone-220")
+                disk = json.loads(json.dumps(self.one_line_scenes(**({} if now is None else {"b": now})).doc))
+                self.path.write_text(json.dumps(disk), encoding="utf-8")
+                with self.assertRaisesRegex(ScenesError, "scene 'b': voice_seed changed while narrating"):
+                    save_scenes(scenes, self.path, "en")
+                self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), disk)
 
     def test_stale_timing_is_detected(self):
         scenes = load(self.path)

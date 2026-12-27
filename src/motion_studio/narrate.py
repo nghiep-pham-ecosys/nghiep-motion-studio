@@ -333,8 +333,8 @@ def save_scenes(scenes: Scenes, path: Path, lang: str) -> Scenes:
 
     The file is read again from disk and only ``audio[lang]`` is copied over, so
     edits made while the engine was running (and other languages' entries) are
-    kept. If a scene was removed or its ``lang`` narration changed meanwhile, the
-    narration is stale and nothing is written.
+    kept. If a scene was removed or its ``lang`` narration or ``voice_seed`` changed
+    meanwhile, the narration is stale and nothing is written.
     """
     path = Path(path)
     try:
@@ -349,6 +349,9 @@ def save_scenes(scenes: Scenes, path: Path, lang: str) -> Scenes:
             continue
         if scene.get("narration", {}).get(lang) != ours[sid]["narration"][lang]:
             problems.append(f"scene {sid!r}: {lang} narration changed while narrating; run narrate again")
+            continue
+        if scene.get("voice_seed") != ours[sid].get("voice_seed"):
+            problems.append(f"scene {sid!r}: voice_seed changed while narrating; run narrate again")
             continue
         scene.setdefault("audio", {})[lang] = ours[sid]["audio"][lang]
     missing = set(ours) - {s.get("id") for s in current.get("scenes", [])}
