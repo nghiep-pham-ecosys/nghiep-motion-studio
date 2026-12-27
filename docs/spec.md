@@ -460,7 +460,9 @@ written (without it: "English for engineers: <topic>"); `Open:` in the header,
 with `- Lan: line` and `- Minh: line` under it, plays those lines first, then
 a short intro without a welcome;
 `**Scene:** line` in (c) replaces "Now a job interview. I ask, and Minh
-answers." when the question is not a job interview.
+answers." when the question is not a job interview. A `[seed N]` mark can follow
+a spoken sentence (see "`[seed N]` in a talk or lesson file"), but both voices of
+a lesson are preset voices today, so the build refuses it.
 
 **Parts, in order** (one chapter each): Intro, Words, Listen, Shadowing,
 Listen again, Model answer, Follow-up, IELTS Speaking (band 7), IELTS Writing
@@ -709,6 +711,8 @@ and specialty videos; `src/motion_studio/explainer.py`.
   Shorts cuts move with it. The line itself still ends with its speech: `line-reads` does not count the pause, and a
   silence inside the audio of a line still fails. The build refuses a mark that it cannot read (`[pause]`,
   `[pause -1]`, `[pause 8s]`), one in the middle of a line, and one on its own line; a mark is never spoken.
+- **Voice seed (issue 163).** `[seed N]` right after a sentence of a `Host:` line keeps a good take of that sentence in
+  a rebuild; see "`[seed N]` in a talk or lesson file".
 - **Look.** The illustrated look of the lessons (Lan and Minh, the chibi D and anime A library) for plain lines; a
   new `card` visual for code, program output, a bar chart, points, a flow of boxes or the post's image: the panel
   fills the left of the frame, the speaker's still is a square inset cropped at the face, the source of the panel
@@ -915,6 +919,8 @@ same every time. Three actions:
    and forgets the finished render of that video, so `--phase render` joins the
    lines again. `--pick LINE=SEED` installs a take that a person chose by ear;
    later runs keep that choice.
+   For each take it prints the sentence with its `[seed N]` mark, as it must stand
+   in the talk file, and the line where it goes.
 3. **`--undo`** puts the originals back (all, or `--lines`). A later `--install`
    leaves an undone line alone unless it is named.
 
@@ -966,8 +972,46 @@ file without the field has the same names as before. The two fit together so:
   `narrate` saves nothing when the field changed while it ran.
 - A `--stand-in` narrator ignores the field: it was chosen for the clone.
 - Write it in the scenes file the topic names. The `scenes` step of a run
-  replaces the job's own copy, and `lesson` and `explainer` build theirs from the
-  lesson or talk, which has no such field yet: use an install there.
+  replaces the job's own copy. `lesson` and `explainer` build theirs from the
+  lesson or talk: write the mark below there.
+
+**`[seed N]` in a talk or lesson file (issue 163).** The mark stands right after a
+spoken sentence, and the build writes `"voice_seed": N` to the scene that says it:
+
+```text
+Host: We count 12 numbers. [seed 1237] Their sum is 66. [seed 1240] [pause 2]
+```
+
+- **What it applies to.** One mark, one sentence: the one before it, not the whole
+  `Host:` line. The build makes one scene per sentence, and `voice_seed` belongs to
+  a scene, so the take `KIND:SCENE/0` of `repair-lines` is that sentence. In the rare
+  scene that `narrate` splits again (`/0`, `/1`, for example after a sentence that
+  ends in bold), all its lines get the seed and are made again.
+- **Never spoken or shown.** The mark is removed before the text is used, so the voice,
+  subtitles, screen, description, fact check and its `Narration:` hash are those of
+  the file without it. Only the cache key of that scene's lines changes. The build
+  refuses, with the line number, a mark it cannot read, one inside a sentence, two in
+  a row, one after the `[pause N]`, and one in a heading, header, `Short:` or
+  directive. A file without a mark builds the same scenes.json as before.
+- **Preset voices.** Kokoro takes no seed. A mark on a `Lan:` or `Minh:` line of a
+  talk is refused with the talk line and the voice. The check of scenes.json would
+  refuse it too, but it names only the scene's number, not the line to correct.
+- **Lessons.** Every line of a lesson is read by Lan or Minh, so today **no lesson
+  can use a seed**: the build reads the mark and refuses it with the lesson line. It
+  works as soon as `ENGINES` in `lesson.py` gives a character an engine that takes a
+  seed. A lesson says a sentence more than once, so the seed goes to every scene in
+  which that character says exactly this sentence at normal speed (Listen and Listen
+  again; the answer and its repeat). The slow lines and the shadowing phrases have
+  another voice or text and keep their own take. The mark can follow a sentence of
+  the script, an answer, the cue card, the writing prompt or the essay. An `Open:`
+  line, a word's example, a question (inside its quotes or bold) and the `**Scene:**`
+  line are one scene each: the mark goes at the end. A word itself (both characters
+  say it) and the builder's own lines take no mark.
+- **After an install.** `repair-lines --install` prints the text to write. The edit
+  changes the script, so run `--phase voice` again: the line is made once more from
+  its seed; listen to it. For a take made with `--say` it says that the seed alone
+  does not bring the take back, because a rebuild speaks the talk's own words: leave
+  the mark out and install the take again after a rebuild that made the line again.
 
 ## Work dir and disk (issue 22)
 

@@ -29,12 +29,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
-from . import guard, linecheck
+from . import explainer, guard, linecheck, seeds
 from .linecheck import Line
+from .narrate import split_lines
 from .pipeline import default_tts_python
 from .renderday import (BAD_INPUT, BUSY, CHECK_S, FAILED, OK, DayRun, Limits, Machine, Marks, RenderDayError, Step, Video,
                         Window, ROOT, _hangup_stops, clone_problem, clone_setting, find_videos, line_report,
-                        one_at_a_time, step_env)
+                        one_at_a_time, step_env, _arg)
 from .tts.base import TTSAdapter, TTSError, read_wav, write_wav
 from .tts.chatterbox_tts import ENGINE
 
@@ -461,6 +462,44 @@ def repair(day: Day, names: Sequence[str], takes: int | None, run: DayRun, tts_p
     return OK
 
 
+def keep_notes(day: Day, ready: Sequence[tuple[str, str, int]]) -> list[str]:
+    """For each installed ``(line, text for the voice, seed)``: what to write in the talk so that a rebuild makes the
+    take again."""
+    rows, kept = [], False
+    told: dict[str, tuple[str, dict[str, Any]]] = {}
+    for v in day.videos:
+        if v.sources:
+            told[v.kind] = _arg(v.sources[0]), explainer.spoken_sentences(explainer.load_talk(v.sources[0]))
+    for name, say, seed in ready:
+        text, mark, scene = day.lines[name].text, seeds.mark(seed), name.rpartition("/")[0]
+        if say != text:
+            rows.append(f"NOTE {name}: {mark} alone does not bring this take back, it was made from other words: {say} | do "
+                        "not add it to the talk; after a rebuild that makes the line again, install the take again")
+            continue
+        kind, _, sid = scene.partition(":")
+        path, sentences = told.get(kind, ("the talk file", {}))
+        line, number, sentence = sentences.get(sid, (None, 0, text))
+        if kind in told and (line is None or text not in split_lines(explainer.plain(sentence))):
+            rows.append(f"NOTE {name}: {path} has changed since this line was voiced; no place for {mark} there")
+            continue
+        where = f"{path}, talk line {line.lineno}" if line else path
+        old = line.seeds.get(number) if line else None
+        if old and old.value == seed:
+            rows.append(f"NOTE {name}: {where} has {mark} already")
+            continue
+        kept = True
+        last = line is not None and line.pause and number == len(split_lines(line.text)) - 1
+        others = sum(n.rpartition("/")[0] == scene for n in day.lines) - 1
+        rows.append(f"NOTE {name}: to keep this take in a rebuild, write in {where}"
+                    + (f" (in place of {seeds.mark(old.value)})" if old else "")
+                    + (f"; the seed also makes the {others} other line(s) of this scene again" if others else "")
+                    + f":\n    {sentence} {mark}" + (f" [pause {line.pause:g}]" if last else ""))
+    if kept:
+        rows.append("NOTE after such an edit run render-day --phase voice again: it makes these lines once more from their "
+                    "seeds, so listen to them")
+    return rows
+
+
 def install(day: Day, names: Sequence[str], picks: Mapping[str, int], dry_run: bool, out: Callable[[str], None]) -> int:
     """Put the chosen takes in place: the named and picked lines, else every line with a choice that was not undone."""
     wanted = list(dict.fromkeys([*names, *picks]))
@@ -486,6 +525,7 @@ def install(day: Day, names: Sequence[str], picks: Mapping[str, int], dry_run: b
         if name not in picks and digest(take) != entry["sha"]:
             raise RepairError(f"{name}: {take} is not the audio that was scored; make takes again")
         ready.append((name, entry, seed, take))
+    notes = keep_notes(day, [(name, entry["say"], seed) for name, entry, seed, _ in ready])
     for name, entry, seed, take in ready:
         if dry_run:
             out(f"PLAN install {name}: seed {seed}")
@@ -494,6 +534,8 @@ def install(day: Day, names: Sequence[str], picks: Mapping[str, int], dry_run: b
         entry.update(seed=seed, sha=digest(take), picked=name in picks or entry.get("picked", False), undone=False)
         day.save()
         out(f"{'DONE' if changed else 'SKIP'} {name}: seed {seed} {'installed' if changed else 'is in place already'}")
+    for note in notes:
+        out(note)
     return OK
 
 

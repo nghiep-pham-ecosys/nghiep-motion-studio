@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from motion_studio import explainer as E, ytcopy  # noqa: E402
 from motion_studio.gate import Limits, check_factcheck, narration_hash  # noqa: E402
+from motion_studio.narrate import narrate  # noqa: E402
 from motion_studio.pipeline import load_topic  # noqa: E402
 from motion_studio.render import count_video_frames, ffmpeg_available  # noqa: E402
 from motion_studio.schema import from_dict, validate  # noqa: E402
@@ -29,6 +30,7 @@ from motion_studio.visuals import card as C  # noqa: E402
 from motion_studio.visuals import dialogue as D  # noqa: E402
 from test_dialogue import tone_burst  # noqa: E402
 from test_images import fake_library  # noqa: E402
+from test_tts import SeededTTS  # noqa: E402
 
 HAVE_FFMPEG = ffmpeg_available()
 REQUIRE_FFMPEG = os.environ.get("MOTION_STUDIO_REQUIRE_FFMPEG") == "1"
@@ -575,6 +577,62 @@ class NarratedTests(unittest.TestCase):
         self.assertEqual(voices["narrator"], repo["narrator"])  # the clone, as the repository names it
         self.assertEqual(voices["playlists"]["presets"]["example-en"]["title"], "Example Co, unit by unit")
         self.assertIn("study notes notes.md", (self.base / "out" / "factcheck.md").read_text(encoding="utf-8"))
+
+    def test_a_seed_keeps_its_scene_in_a_rebuild_and_only_that_line_is_made_again(self) -> None:
+        def build(text: str):
+            written = E.write_source(self.unit / "notes.md", self.talk(text), self.base / "out")
+            doc = json.loads(written.scenes.read_text(encoding="utf-8"))
+            tts = SeededTTS()
+            made = narrate(from_dict(doc, written.folder), "en", tts, "tone-220")
+            texts = [(written.folder / name).read_text(encoding="utf-8") for name in ("factcheck.md", "script.md")]
+            return doc, texts, {s.id: s.lines[0].file for s in made.scenes}, tts.said
+
+        plain = NARRATED.format(lang="en")
+        seeded = plain.replace("sum is 66.", "sum is 66. [seed 1237] [pause 2]")
+        before, texts, files, _ = build(plain.replace("is 66.", "is 66. [pause 2]"))
+        doc, seeded_texts, new_files, said = build(seeded)
+        self.assertEqual([s.pop("voice_seed", None) for s in doc["scenes"]], [None, 1237, None])
+        self.assertEqual((doc, seeded_texts), (before, texts))  # nowhere else: voice, screen, description, fact check
+        self.assertEqual(said, [(1237, "Their sum is 66.")])
+        self.assertEqual([k for k in files if files[k] != new_files[k]], ["the-tensor-2"])
+        again, _, same_files, said = build(seeded)
+        self.assertEqual([s.get("voice_seed") for s in again["scenes"]], [None, 1237, None])
+        self.assertEqual((same_files, said), (new_files, []))
+
+    def test_a_seed_belongs_to_the_sentence_before_it(self) -> None:
+        head = NARRATED.format(lang="en").split("Host: We")[0]
+        for body, words, found in (
+                ("One. [seed 0] Two. [Seed 4294967295 ]", "One. Two.", {0: 0, 1: 4294967295}),
+                ("One. Two\n  goes on. [seed 7]\n  Three", "One. Two goes on. Three", {1: 7}),
+                ("Use e.g. this. [seed 7]", "Use e.g. this.", {0: 7})):
+            with self.subTest(body=body):
+                line = E.parse_talk(f"{head}Host: {body}\n").sections[0].lines[0]
+                self.assertEqual((line.text, {n: s.value for n, s in line.seeds.items()}), (words, found))
+        for body, message in {
+                "One [seed 7] two.": "right after a whole", "[seed 7] One.": "right after a whole",
+                "One. [seed 7] [seed 8]": "right after a whole", "Use e.g. [seed 7] this.": "right after a whole",
+                "One. [seed 7].": "right after a whole", "One. [seed 4294967296]": "over 4294967295",
+                "One. [seed]": "cannot read", "One. [seed -1]": "cannot read", "One. [seed1237]": "cannot read",
+                "One. [seed: 7]": "cannot read", "One. [seed 7": "cannot read", "One. [seed 7@9]": "cannot read",
+                "One. [pause 2] [seed 7]": "before the .pause"}.items():
+            with self.subTest(body=body), self.assertRaisesRegex(E.ExplainerError, f"talk line 7: .*{message}"):
+                E.parse_talk(f"{head}Host: {body}\n")
+
+    def test_a_seed_elsewhere_or_on_a_preset_voice_is_refused(self) -> None:
+        for text, line in (("Title: A [seed 7]\n## A\nLan: Hi.\n", 1), ("## A [seed 7]\nLan: Hi.\n", 1),
+                           ("## A\n[points P | x [seed 7]]\nLan: Hi.\n", 2), ("## A\nLan: Hi.\n[seed 7]\n", 3),
+                           ("## A\nShort: a | b | c [seed 7]\nLan: Hi.\n", 2)):
+            with self.subTest(text=text), self.assertRaisesRegex(E.ExplainerError, f"talk line {line}: .*spoken line"):
+                E.parse_talk(text)
+        with self.assertRaisesRegex(E.ExplainerError, r"talk line 3: \[seed 7\] .*kokoro, the voice of Minh, takes no seed"):
+            E.parse_talk("## A\nLan: Hi.\nMinh: Hello. [seed 7]\n")
+
+    def test_spoken_sentences_names_the_scenes_of_the_build(self) -> None:
+        text = NARRATED.format(lang="en") + "\n## The tensor\n[points Shape | 3 rows]\nHost: One. **Two** is it.\n"
+        talk = E.parse_talk(text)
+        doc = E.build_scenes(E.load_source(self.unit / "notes.md"), talk, None).doc
+        self.assertEqual({sid: E.plain(s) for sid, (_, _, s) in E.spoken_sentences(talk).items()},
+                         {s["id"]: s["narration"]["en"] for s in doc["scenes"]})
 
     def test_a_pose_set_inset_changes_pose_with_the_line(self) -> None:
         from unittest import mock
