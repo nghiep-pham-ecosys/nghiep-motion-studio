@@ -55,7 +55,7 @@ Host: Here is my test. For each limiter, I look for the worst minute.
 Host: Not a minute on the clock. Any 60 seconds in a row.
 Host: The first column is our trick at the edge. The fixed window: 200.
 Host: The log: 100. And it's 100 in every column.
-Host: So why doesn't everybody use the log?
+Host: So why doesn't everybody use the log? [pause 2.5]
 Host: Because it stores up to 100 times, for every single caller.
 Host: With a limit of 100, that's fine. With a big limit, it adds up.
 
@@ -70,7 +70,7 @@ Host: So take half of the old count, and add the new one.
 Host: It's a guess. It assumes that the old requests were spread evenly.
 [output rate_limiter.expected 1-4 hl 4-4 | The sliding counter: close, and then not]
 Host: At the edge, it's great: 102.
-Host: But look at the last column. 152. What happened?
+Host: But look at the last column. 152. What happened? [pause 2.5]
 Host: 100 requests came in the last second of the old minute.
 Host: 30 seconds later, all of them are still in view.
 Host: The limiter counts only half of them, and lets in 52 more.
@@ -102,7 +102,7 @@ Host: One line, two numbers, and it never holds more than its size.
 Host: Now a question. The limit is 100 per minute.
 Host: So I take a bucket of 100, and refill 100 per minute.
 Host: Now a greedy caller sends 10 requests every second.
-Host: What's the most that gets in, in one minute? [pause 5]
+Host: What's the most that gets in, in one minute? [pause 8]
 [output rate_limiter.expected 1-6 hl 5-5 | The greedy caller, in the middle column]
 Host: 199. Almost double, again.
 Host: The caller empties the full bucket. That's 100.
@@ -161,7 +161,7 @@ Host: This video leaves that question open.
 [points Your turn | A bucket of 20 tokens | 60 new tokens per minute | What's the most in one minute?]
 Host: Here's one to try. A bucket holds 20 tokens.
 Host: 60 new ones drip in every minute.
-Host: What's the most that can get in, in one minute? [pause 6]
+Host: What's the most that can get in, in one minute? [pause 10]
 Host: Size plus refill. About 80.
 Host: The script and the fact check are linked in the description.
 Host: Which limiter is in front of your API, and did you test the edge?
