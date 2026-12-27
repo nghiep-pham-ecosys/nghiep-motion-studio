@@ -113,7 +113,7 @@ class Fixture(unittest.TestCase):
         path.write_text(json.dumps(topic), encoding="utf-8")
         return path
 
-    def pipeline(self, environ=None, codes=None, **kwargs):
+    def pipeline(self, environ=None, codes=None, check_audio=False, **kwargs):
         calls = []
         codes = codes or {}
 
@@ -127,6 +127,8 @@ class Fixture(unittest.TestCase):
         pipe = Pipeline(load_topic(self.topic), runner=runner, environ=env, tts_python=self.tts, python="py",
                         out=out.append, err=out.append, **kwargs)
         pipe._length_problem = lambda scenes_file, lang: None  # no audio exists with a fake runner
+        if not check_audio:
+            pipe._audio_problem = pipe._length_problem
         with mock.patch("motion_studio.pipeline.Pipeline.preflight", return_value=[]):
             report = pipe.run()
         return report, calls, out
@@ -278,6 +280,7 @@ class StopTest(Fixture):
                 mock.patch("motion_studio.pipeline.planned_seconds", return_value=312.0):
             # the fake narrate wrote no audio, so give every scene some
             original = pipe._length_problem
+            pipe._audio_problem = lambda scenes_file, lang: None
 
             def with_audio(scenes_file, lang):
                 doc = json.loads(scenes_file.read_text())
@@ -293,8 +296,8 @@ class StopTest(Fixture):
         self.assertEqual([c[3] for c in calls], ["narrate"])
 
 
-class CarryAudioTest(Fixture):
-    """The audio of an earlier run stays only with a scene whose text and voice_seed are the same."""
+class VoicedJob(Fixture):
+    """A job as a finished voice step leaves it: every scene has audio."""
 
     def setUp(self):
         super().setUp()
@@ -307,6 +310,10 @@ class CarryAudioTest(Fixture):
         for scene in job["scenes"]:  # as the voice step leaves it
             scene["audio"] = {"en": "img/dot.svg"}
         self.job_file.write_text(json.dumps(job))
+
+
+class CarryAudioTest(VoicedJob):
+    """The audio of an earlier run stays only with a scene whose text and voice_seed are the same."""
 
     def seed(self, value):
         self.doc["scenes"][2]["voice_seed"] = value
@@ -345,6 +352,55 @@ class CarryAudioTest(Fixture):
         report, _, _ = self.pipeline(from_step="render")
         self.assertTrue(report.ok)
         self.assertEqual(self.carried(), [True] * 3)
+
+
+class MissingAudioTest(VoicedJob):
+    """Issue 164: a scene without its narration audio stops the run before a frame, with or without the gate."""
+
+    def stopped(self, first="render", until="render"):
+        report, calls, out = self.pipeline(from_step=first, until_step=until, check_audio=True)
+        self.assertFalse(report.ok)
+        self.assertEqual(calls, [], "no step command ran")
+        self.assertTrue(any("--from voice" in line and line.startswith("FAIL stopped") for line in out), out)
+        return report
+
+    def test_changed_text_after_the_scenes_step_stops_a_render_without_the_gate(self):
+        self.doc["scenes"][1]["narration"]["en"] = "New words for this scene."
+        self.write_scenes(self.doc)
+        self.assertTrue(self.pipeline(until_step="scenes")[0].ok)  # rewrites the job: s1 loses its audio
+        for until in ("render", "gate"):
+            report = self.stopped(until=until)
+            self.assertEqual(report.failed_step, "render")
+            self.assertRegex(report.steps[-1].summary, r"^1 of 3 scene\(s\) have no en narration audio: s1; .*voice step")
+
+    def test_a_named_file_that_is_gone_stops_it(self):
+        (self.job_file.parent / "gone.wav").write_bytes(b"x")
+        job = json.loads(self.job_file.read_text())
+        job["scenes"][2]["audio"]["en"] = "gone.wav"
+        self.job_file.write_text(json.dumps(job))
+        self.assertTrue(self.pipeline(from_step="render", until_step="render", check_audio=True)[0].ok)
+        (self.job_file.parent / "gone.wav").unlink()
+        self.assertIn("audio: s2;", self.stopped().steps[-1].summary)
+
+    def test_a_job_whose_voice_step_never_passed_stops_before_the_visuals(self):
+        self.job_file.unlink()
+        self.assertFalse(self.pipeline(codes={"narrate": 1}, until_step="render")[0].ok)
+        report = self.stopped(first="visuals")
+        self.assertEqual(report.failed_step, "visuals")
+        self.assertIn("audio: s0, s1, s2;", report.steps[-1].summary)
+        # the render command on that job folder refuses too: its run report says that it is a narrated job
+        err = io.StringIO()
+        with redirect_stderr(err), redirect_stdout(io.StringIO()):
+            code = cli._cmd_render(cli.build_parser().parse_args(["render", str(self.job_file)]))
+        self.assertEqual(code, 1)
+        self.assertIn("audio: s0, s1, s2;", err.getvalue())
+
+    def test_a_complete_job_renders_and_later_steps_do_not_ask(self):
+        report, calls, _ = self.pipeline(from_step="render", until_step="render", check_audio=True)
+        self.assertTrue(report.ok)
+        self.assertEqual([c[3] for c in calls], ["render"])
+        self.job_file.unlink()
+        self.assertTrue(self.pipeline(from_step="shorts", check_audio=True)[0].ok)
 
 
 class CastTest(Fixture):

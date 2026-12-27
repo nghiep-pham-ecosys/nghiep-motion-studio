@@ -183,6 +183,11 @@ narrates, a preset voice asks the question, one scene picks its own voice).
 Clone reference clips are passed at run time, never written into
 scenes.json.
 
+Missing audio (issue 164): `render` stops before the first frame when a scene of a narrated language has no audio (no
+`audio` entry, or its file is gone), and names the scenes and the voice step. A language is narrated when any scene has
+audio for it, its `timing.<lang>.json` exists, or the folder is a job of `video`, `lesson` or `explainer`; with none of
+these the render is silent on purpose and goes on. A quiet scene in a narrated video needs a WAV of silence.
+
 Timing: narration is decoded once and measured from its samples. A scene
 lasts `max(duration_s, audio length + 0.5 s)`, rounded up to a whole frame,
 so narration is never cut. Pictures are composed in RGB and encoded as BT.709
@@ -274,7 +279,7 @@ process-sim-lab, one topic file and one scenes file per language).
 | 2 | `scenes` | copy the scenes file (as `scenes.json`), every file it names and `factcheck.md` into `<job>/`, with `factcheck.origin.json` (where the reviewed fact check lives); cast the voices; validate; check the fact check against the narration (when the gate will run; with `--draft-factcheck` an unchecked one only warns) | system |
 | 3 | `voice` | first, on the CPU, a probe in the TTS venv (once per run, see "Heavy-job guard"); then `narrate <job>/scenes.json --lang <lang> --device <d>`, one process per language, so each model is closed before the next; `--device cpu` (the default) hides every GPU from torch before the first import (`cpuonly.py`), because asking torch about a GPU opens the device under WSL. On a GPU voice step (a GPU device, or a clone worker named by `MOTION_STUDIO_CLONE_EN_VENV`, which can be a bridge to a GPU outside WSL), a CUDA error (exit 75) runs the step again up to 3 times; the finished lines are kept | TTS venv |
 | 4 | `visuals` | `visuals --jobs <n>`: 3 clip builds at a time, 2 when less than 5 GB of memory is available as the step starts, or `--visual-jobs` (skipped when no scene has a generated visual) | system |
-| 5 | `render` | first the planned length from the narration audio: outside the gate's window it stops here, with how many words to add or cut; then `render --metadata comment=<cast>` | system |
+| 5 | `render` | first (before `visuals` when both run, with or without the gate) every scene must have its narration audio, else it stops and names the scenes; then the planned length from the narration audio: outside the gate's window it stops here, with how many words to add or cut; then `render --metadata comment=<cast>` | system |
 | 6 | `subtitles` | `subtitles <video> --check-drift --device <d>` (faster-whisper on the CPU by default; model and windows per language, see "Subtitles") | TTS venv |
 | 7 | `gate` | `gate <video> --scenes <job>/scenes.json` (reads the drift report of step 6; loads no model); `--draft-factcheck` is passed on | system |
 | 8 | `shorts` | `shorts <video> --scenes <job>/scenes.json --count <n>` | system |

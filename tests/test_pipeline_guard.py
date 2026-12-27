@@ -104,7 +104,7 @@ class VoiceRetry(Fixture):
         pipe = Pipeline(load_topic(self.topic), runner=runner, environ=env, tts_python=self.tts, python="py",
                         out=lambda t: None, err=lambda t: None, device=device or ("cuda" if guard.ALLOW_GPU_ENV in environ else "cpu"),
                         **NO_PROBE)
-        pipe._length_problem = lambda scenes_file, lang: None
+        pipe._audio_problem = pipe._length_problem = lambda scenes_file, lang: None
         with mock.patch("motion_studio.pipeline.Pipeline.preflight", return_value=[]):
             report = pipe.run()
         return report, calls.count("narrate")

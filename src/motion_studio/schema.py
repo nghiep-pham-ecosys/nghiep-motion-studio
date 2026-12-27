@@ -202,7 +202,9 @@ def semantic_errors(doc: dict[str, Any], base_dir: Path | None = None) -> list[s
                 errs.append(f"{where}/visual/panel/src: file not found: {visual['panel']['src']}")
             for lang, rel in audio.items():
                 if not (base_dir / rel).is_file():
-                    errs.append(f"{where}/audio/{lang}: file not found: {rel}")
+                    errs.append(f"{where}/audio/{lang}: file not found: {rel} (scene {sid!r}: restore it; or delete "
+                                f"this entry and run `motion-studio narrate --lang {lang}`; or run a video, lesson or "
+                                "explainer job again with --from voice)")
     return errs
 
 
