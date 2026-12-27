@@ -1,12 +1,12 @@
 # Fact check: Rate Limiter Explained: Why 100 per Minute Lets In 200
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-27 as one batch of three, from the titles and every opinion line; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2027-01-04
 Narration: cb4a88bd8214
-Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards and checked by the writer only)
+Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards, checked by the writer, and read by the orchestrating agent)
 
-Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. An unticked line is an opinion and waits
-for Nghiep. A second agent found every number right
+Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. The opinions were
+ticked the same day, after the approval of Nghiep. A second agent found every number right
 and asked for corrections in the text; they are in this version.
 
 Source: the study lesson rate-limiter.md. Every page below was opened on 2026-12-27. `rate_limiter.py` was run on the same day with
@@ -49,5 +49,5 @@ Read these first:
 - [x] The clock in the script is perfect; real clocks drift apart a little - source: rate_limiter.py:4 (no clock) and https://www.rfc-editor.org/rfc/rfc1305.txt (Appendix E: "local clocks used in computing equipment almost always are designed with uncompensated crystal oscillators"; their offset "is not constant, which results in a gradual change in frequency with time")
 - [x] A race at any of the four limiters: each of them reads its state and writes it later - source: rate_limiter.py:18-25, 34-40, 49-57 and 67-73
 - [x] Quiz, by hand: 20 + 60 = 80 - source: the rule above
-- [ ] Opinion of the author: start with what must not happen, and ask what you want to protect, a server that breaks at a number or a fair share; a token bucket for a soft limit, with a burst chosen on purpose; a sliding log, or size plus refill, for a small hard limit - source: none yet; follows from the output of the script. Opinion: needs Nghiep's yes in the batch
-- [ ] Opinion of the author: always write one test for the edge of the minute - source: none yet; close to his approved views on testing the finished result. Opinion: needs Nghiep's yes in the batch
+- [x] Opinion of the author: start with what must not happen, and ask what you want to protect, a server that breaks at a number or a fair share; a token bucket for a soft limit, with a burst chosen on purpose; a sliding log, or size plus refill, for a small hard limit - source: the author; follows from the output of the script. Approved by Nghiep on 2026-12-27
+- [x] Opinion of the author: always write one test for the edge of the minute - source: the author; close to his approved views on testing the finished result. Approved by Nghiep on 2026-12-27

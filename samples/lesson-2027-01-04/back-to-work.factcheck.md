@@ -1,12 +1,12 @@
 # Fact check: Back to Work English: Catch Up After a Holiday
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-27 as one batch of three, from the titles and every opinion line; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2027-01-04
 Narration: 33a015d6316f
-Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards and checked by the writer only)
+Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards, checked by the writer, and read by the orchestrating agent)
 
-Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. An unticked line is an opinion and waits
-for Nghiep. A second agent found every number right
+Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. The opinions were
+ticked the same day, after the approval of Nghiep. A second agent found every number right
 and asked for corrections in the text; they are in this version.
 
 Every page below was opened on 2026-12-27.
@@ -34,5 +34,5 @@ Read these first:
 - [x] The tool still gives the same number - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/45 ("Existing numbers do not change"); run on 2026-12-27 at a6c6287: 541.69 stages, with the warning
 - [x] The warning says that the number can be far too high - source: the text of the warning in that run ("too close to R_min = 1.94, and stages can be far too high")
 - [x] Listening item: Laura Vanderkam, "How to gain control of your free time", TEDWomen 2016, 11:44 long; next year's performance review starts at 5:20 and planning the next week at about 7:44; English and Vietnamese subtitles and a transcript are on the page - source: https://www.ted.com/talks/laura_vanderkam_how_to_gain_control_of_your_free_time
-- [ ] Opinion of the author: "What did I miss?" is a big question for your colleagues; skim first, name the one change that matters to you, and ask one small question - source: none yet; new for this lesson. Opinion: needs Nghiep's yes in the batch
-- [ ] Opinion of the author: when extra work arrives on the first day, take one task, ask which is urgent, and give a time for the other - source: none yet; new for this lesson. Opinion: needs Nghiep's yes in the batch
+- [x] Opinion of the author: "What did I miss?" is a big question for your colleagues; skim first, name the one change that matters to you, and ask one small question - source: the author; new for this lesson. Approved by Nghiep on 2026-12-27
+- [x] Opinion of the author: when extra work arrives on the first day, take one task, ask which is urgent, and give a time for the other - source: the author; new for this lesson. Approved by Nghiep on 2026-12-27

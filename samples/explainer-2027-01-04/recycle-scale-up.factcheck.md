@@ -1,12 +1,12 @@
 # Fact check: Recycle Loop Scale-Up in Python: 2x Feed, 8x Vapour
 
-Reviewed-by:
+Reviewed-by: Nghiep Pham (approved 2026-12-27 as one batch of three, from the titles and every opinion line; a second agent checked each script against its sources the same day, and the errors it found were fixed first)
 Date: 2027-01-04
 Narration: c0c9f03f2031
-Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards and checked by the writer only)
+Re-checked: 2026-12-27 a second Claude Code agent, not the writer (the text of commit 33e7a4e; the edits it asked for were applied afterwards, checked by the writer, and read by the orchestrating agent)
 
-Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. An unticked line is an opinion
-and waits for Nghiep. A second agent found every number right
+Draft of 2026-12-27, by the writer. A ticked line was compared with its source on 2026-12-27. The opinions were
+ticked the same day, after the approval of Nghiep. A second agent found every number right
 and asked for corrections in the text; they are in this version.
 
 Source: the study lesson recycle-scale-up.md, built from the merged work `psl-sizing-json` (process-sim-lab pull request 35, merged
@@ -66,6 +66,6 @@ Read these first:
 - [x] A bigger purge gives another number: with twice the feed and 2 m3, the vapour grows 10.1 times at 10 % purge, 7.9 at 20 %, 6.8 at 30 % and 5.7 at 50 %, each against the same purge with 1 x feed - source: run on 2026-12-27 with `solve_all` of double_feed.py and changed purge fractions, not stored
 - [x] Another reaction gives another number - source: the model in docs/units/cstr.md (linked above): the part of A that reacts depends on k
 - [x] Everything on the way back grows too: the recycle is a fixed 80 % of the vapour, so it also grows 7.91 times, from 2.0 to 15.8 mol/s - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/flowsheet-worked-example.md (section 1) and double_feed.expected:20
-- [ ] Opinion of the author: before you size equipment, find the flow that sets its size - source: the lab-to-prod post of 2027-01-04 (status approved) says it for one drum; "in a loop, that flow is a result, not an input" is new. Opinion: needs Nghiep's yes in the batch
-- [ ] Opinion of the author: when everything doubles exactly, be suspicious, and list the inputs that did not change - source: none yet; follows from the two runs of the video. Opinion: needs Nghiep's yes in the batch
-- [ ] Opinion of the author: even a small step, such as 10 percent more feed, deserves a run of the full loop - source: none yet; follows from double_feed.expected:17. Opinion: needs Nghiep's yes in the batch
+- [x] Opinion of the author: before you size equipment, find the flow that sets its size - source: the lab-to-prod post of 2027-01-04 (status approved) says it for one drum; "in a loop, that flow is a result, not an input" is new. Approved by Nghiep on 2026-12-27
+- [x] Opinion of the author: when everything doubles exactly, be suspicious, and list the inputs that did not change - source: the author; follows from the two runs of the video. Approved by Nghiep on 2026-12-27
+- [x] Opinion of the author: even a small step, such as 10 percent more feed, deserves a run of the full loop - source: the author; follows from double_feed.expected:17. Approved by Nghiep on 2026-12-27
