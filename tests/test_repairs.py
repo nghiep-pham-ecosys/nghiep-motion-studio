@@ -350,6 +350,29 @@ class InstallAndUndo(Base):
                       self.out)
         self.assertNotIn("to keep this take", self.out)
 
+    def test_the_note_says_which_of_two_equal_sentences(self):
+        talk = self.with_talk(f"Host: {SHORT} {GOOD} **{SHORT[:-1]}**.")
+        self.lines = self.job("en-day-b-explainer", [(f"the-peak-{n}", "clone-en", [text])
+                                                     for n, text in enumerate((SHORT, GOOD, SHORT), 1)])
+        self.assertEqual(self.go(names=["the-peak-2/0", "the-peak-3/0"]), renderday.OK, self.err)
+        self.go("install", names=["the-peak-2/0", "the-peak-3/0"])
+        self.assertIn(f"the-peak-2/0: to keep this take in a rebuild, write in {talk}, talk line 6:\n", self.out)
+        self.assertIn(f"the-peak-3/0: to keep this take in a rebuild, write in {talk}, talk line 6, sentence 3 of the "
+                      f"line:\n    **{SHORT[:-1]}**. [seed 1237]", self.out)
+
+    def test_two_takes_of_one_scene_get_one_note(self):
+        self.go(names=["s1/0", "s1/1"], machine=Machine(clean=(1235, 1237)))
+        one = "NOTE project:s1/0, project:s1/1: no single mark keeps these takes"
+        for names, picks in ((["s1/0", "s1/1"], [("s1/0", "1237"), ("s1/1", "1235")]), (["s1/1"], [])):
+            with self.subTest(names=names):  # the second time one take is there from the earlier install
+                self.assertEqual(self.go("install", names=names, picks=picks), renderday.OK, self.err)
+                self.assertEqual(self.out.count(one), 1)
+                self.assertNotIn("[seed", self.out)
+        self.go("install", picks=[("s1/0", "1235")])  # the same seed: one mark keeps both
+        self.assertEqual(self.out.count("[seed 1235]"), 1)
+        self.assertNotIn("no single mark", self.out)
+        self.assertNotIn("other line(s)", self.out)
+
     def test_the_note_counts_the_other_lines_of_the_scene(self):
         self.go("install")
         self.assertIn(f"write in the talk file; the seed also makes the 1 other line(s) of this scene again:\n    {GOOD} "

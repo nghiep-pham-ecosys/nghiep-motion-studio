@@ -621,7 +621,10 @@ class NarratedTests(unittest.TestCase):
     def test_a_seed_elsewhere_or_on_a_preset_voice_is_refused(self) -> None:
         for text, line in (("Title: A [seed 7]\n## A\nLan: Hi.\n", 1), ("## A [seed 7]\nLan: Hi.\n", 1),
                            ("## A\n[points P | x [seed 7]]\nLan: Hi.\n", 2), ("## A\nLan: Hi.\n[seed 7]\n", 3),
-                           ("## A\nShort: a | b | c [seed 7]\nLan: Hi.\n", 2)):
+                           ("## A\nShort: a | b | c [seed 7]\nLan: Hi.\n", 2),
+                           ("Title: A [seed x]\n## A\nLan: Hi.\n", 1), ("## The peak [seed]\nLan: Hi.\n", 1),
+                           ("## A\n[points P | x [seed: 7]]\nLan: Hi.\n", 2), ("## A\nLan: Hi.\n[seed1237]\n", 3),
+                           ("## A\nShort: a | b | c [seed -1]\nLan: Hi.\n", 2)):
             with self.subTest(text=text), self.assertRaisesRegex(E.ExplainerError, f"talk line {line}: .*spoken line"):
                 E.parse_talk(text)
         with self.assertRaisesRegex(E.ExplainerError, r"talk line 3: \[seed 7\] .*kokoro, the voice of Minh, takes no seed"):

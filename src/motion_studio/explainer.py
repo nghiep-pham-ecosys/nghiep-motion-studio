@@ -454,7 +454,8 @@ def parse_talk(text: str) -> Talk:
         line = raw.strip()
         if seeds.has_mark(line) and not line.startswith(("<!--", "# ")) and (
                 not sections or line.startswith("## ") or re.match(r"Short\s*:", line) or _DIRECTIVE.match(line)):
-            raise ExplainerError(f"talk line {n}: a [seed N] goes right after a sentence of a spoken line")
+            raise ExplainerError(f"talk line {n}: a [seed N] goes right after a sentence of a spoken line, not "
+                                 "here, where it would be shown")
         try:
             if not sections and not line.startswith("<!--") and reader.feed(raw, n):
                 continue

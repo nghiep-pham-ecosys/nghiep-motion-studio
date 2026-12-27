@@ -34,7 +34,8 @@ def mark(value: int) -> str:
 
 
 def has_mark(text: str) -> bool:
-    return bool(_MARK.search(text))
+    """Whether ``text`` holds a mark, or something that starts like one."""
+    return bool(_LIKE.search(text))
 
 
 def tag(line: str, lineno: int) -> str:

@@ -470,8 +470,29 @@ def keep_notes(day: Day, ready: Sequence[tuple[str, str, int]]) -> list[str]:
     for v in day.videos:
         if v.sources:
             told[v.kind] = _arg(v.sources[0]), explainer.spoken_sentences(explainer.load_talk(v.sources[0]))
+    scenes: dict[str, dict[str, tuple[str, int]]] = {}  # scene -> its takes, those of an earlier install too
+    new = {name: (say, seed) for name, say, seed in ready}
+    for name in day.lines:
+        entry = day.current(name)
+        if name in new:
+            take = new[name]
+        elif entry and entry.get("seed") is not None and digest(day.lines[name].path) == entry.get("sha"):
+            take = entry["say"], entry["seed"]
+        else:
+            continue
+        scenes.setdefault(name.rpartition("/")[0], {})[name] = take
+    done = set()
     for name, say, seed in ready:
         text, mark, scene = day.lines[name].text, seeds.mark(seed), name.rpartition("/")[0]
+        if scene in done:
+            continue
+        done.add(scene)
+        takes = scenes[scene]
+        if len({s for _, s in takes.values()}) > 1 or (
+                len(takes) > 1 and any(words != day.lines[n].text for n, (words, _) in takes.items())):
+            rows.append(f"NOTE {', '.join(takes)}: no single mark keeps these takes, they are lines of one scene with one "
+                        "seed; leave the talk as it is, and after a rebuild that makes the lines again install them again")
+            continue
         if say != text:
             rows.append(f"NOTE {name}: {mark} alone does not bring this take back, it was made from other words: {say} | do "
                         "not add it to the talk; after a rebuild that makes the line again, install the take again")
@@ -483,13 +504,15 @@ def keep_notes(day: Day, ready: Sequence[tuple[str, str, int]]) -> list[str]:
             rows.append(f"NOTE {name}: {path} has changed since this line was voiced; no place for {mark} there")
             continue
         where = f"{path}, talk line {line.lineno}" if line else path
+        if line and [explainer.plain(s) for s in split_lines(line.text)].count(explainer.plain(sentence)) > 1:
+            where += f", sentence {number + 1} of the line"
         old = line.seeds.get(number) if line else None
         if old and old.value == seed:
             rows.append(f"NOTE {name}: {where} has {mark} already")
             continue
         kept = True
         last = line is not None and line.pause and number == len(split_lines(line.text)) - 1
-        others = sum(n.rpartition("/")[0] == scene for n in day.lines) - 1
+        others = sum(n.rpartition("/")[0] == scene for n in day.lines) - len(takes)
         rows.append(f"NOTE {name}: to keep this take in a rebuild, write in {where}"
                     + (f" (in place of {seeds.mark(old.value)})" if old else "")
                     + (f"; the seed also makes the {others} other line(s) of this scene again" if others else "")

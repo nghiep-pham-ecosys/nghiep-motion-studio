@@ -1012,6 +1012,7 @@ Host: We count 12 numbers. [seed 1237] Their sum is 66. [seed 1240] [pause 2]
   its seed; listen to it. For a take made with `--say` it says that the seed alone
   does not bring the take back, because a rebuild speaks the talk's own words: leave
   the mark out and install the take again after a rebuild that made the line again.
+  The same holds for two takes in one scene with different seeds: no single mark keeps both, and one note says so.
 
 ## Work dir and disk (issue 22)
 

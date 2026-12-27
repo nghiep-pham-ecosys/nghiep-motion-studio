@@ -664,6 +664,9 @@ class SeedTests(unittest.TestCase):
                 ("Tests cost time.", "Tests [seed 7] cost time.", "right after a whole"),
                 ("Acme ships a widget. |", "Acme ships. [seed 7] It works. |", "goes at the end here"),
                 ("Tests cost time.", "Tests cost time. [seed x]", "cannot read"),
+                ("### (a) Words", "Title: Widgets [seed x]\n\n### (a) Words", "cannot read"),
+                ("### (b) Script", "### (b) Script [seed]", "cannot read"),
+                ("món đồ nhỏ", "món đồ nhỏ [seed: 7]", "cannot read"),
                 ("Yes, I do.", "Then I ship it. [seed 7] Then I ship it. [seed 8]", "gives the same sentence")):
             text = LESSON.replace(old, new, 1)
             line = next(n for n, ln in enumerate(text.splitlines(), 1) if "[seed" in ln)
