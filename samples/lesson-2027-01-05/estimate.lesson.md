@@ -47,7 +47,7 @@ Vietnamese subtitles; page opened on 2026-12-28).
 | to commit to | cam kết | I can commit to four o'clock. |
 | to overrun | kéo dài quá dự kiến | If we overrun, I'll tell you by three. |
 
-### (b) Script thu âm (\~140 từ) — đo một, rồi mới nhân
+### (b) Script thu âm (\~120 từ) — đo một, rồi mới nhân
 
 Nhóm, công việc và khoảng dự phòng là giả định (câu cuối phần mở đầu nói rõ điều đó); thời gian đo là thật: một video dài 760
 giây, bước xuất file mất 270 giây, đo ngày 10/12 (README của nghiep-motion-studio, mục "GPU encode").

@@ -2,11 +2,11 @@
 
 Reviewed-by:
 Date: 2027-01-05
-Narration: cabff8e82b0c
-Re-checked:
+Narration: 2d3798c552f1
+Re-checked: 2026-12-28 a second Claude Code agent, not the writer (the text of commit 2b76acb; it made the corrections itself)
 
-Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. No second agent has checked it yet, and
-the opinion lines wait for Nghiep.
+Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. A second agent checked every line and
+ran the script again the same day, and corrected the text. The opinion lines wait for Nghiep.
 
 Source: the study lesson hash-ring.md. Every page below was opened on 2026-12-28. `hash_ring.py` was run on the same day with Python 3.12.3, and
 its output equals hash_ring.expected.
@@ -20,7 +20,8 @@ Read these first:
 - "80 percent" is exact by hand (16 of 20). The run gives 7,962 of 10,000. "21" is the run: 2,088. The expected value is 20 %.
 - The step from 10 to 100 points brings nothing in this run. It is one draw with these names. The video says it.
 - "A database on fire" is a picture, not a measured result. No cache and no database was run.
-- The paper of 1997 was not opened, only its record at Crossref. No sentence depends on its content beyond the title and the authors.
+- The second agent opened the paper of 1997 (the copy on the page of its first author). It has the idea and several points for each server, but it
+  uses a line from 0 to 1 and the closest point, not a circle and the next point clockwise. So the video says "published the idea".
 - The picture uses the real places of the five servers with one point each.
 
 - [x] Code cards: hash_ring.py lines 15-21 and 24-31, shown unchanged - source: hash_ring.py:15
@@ -33,7 +34,7 @@ Read these first:
 - [x] The ring: servers and keys get a place on a circle, and a key belongs to the next server clockwise - source: https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html ("walking the ring clockwise to find the first node with a position larger than the item's position")
 - [x] A new server only takes keys from its neighbour - source: the same page ("departure or arrival of a node only affects its immediate neighbors")
 - [x] Picture: with one point each, s5 lies between s4 and s3, and its keys came from s3 - source: ring.typ:2 and run on 2026-12-28 (716 keys move, all from s3)
-- [x] David Karger and others, 1997, "Consistent hashing and random trees" - source: https://doi.org/10.1145/258533.258660 (title, year and authors read in the Crossref record, https://api.crossref.org/works/10.1145/258533.258660; the paper itself was not opened) and https://en.wikipedia.org/wiki/Consistent_hashing ("The term "consistent hashing" was introduced by David Karger et al. at MIT")
+- [x] David Karger and others, 1997, "Consistent hashing and random trees" - source: https://doi.org/10.1145/258533.258660 (title, year and authors read in the Crossref record, https://api.crossref.org/works/10.1145/258533.258660), the paper, section 4, https://people.csail.mit.edu/karger/Papers/web.pdf ("a special kind of hashing that we call consistent hashing"; "No items move between old buckets") and https://en.wikipedia.org/wiki/Consistent_hashing ("The term "consistent hashing" was introduced by David Karger et al. at MIT")
 - [x] Python's built-in hash of a text changes with each start of Python - source: https://docs.python.org/3/reference/datamodel.html#object.__hash__ ("'salted' with an unpredictable random value"; "not predictable between repeated invocations of Python")
 - [x] One point each: the smallest server has 716 keys, the largest 3,309, more than four times as many - source: hash_ring.expected:13
 - [x] 100 points: the largest has 2,444, which is 22 % over 2,000; 1,000 points: 2,139, which is 7 % over - source: hash_ring.expected:15-16

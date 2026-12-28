@@ -72,7 +72,7 @@ Host: Then walk clockwise. The first server that you meet has the key.
 Host: Now server 5 joins, the orange one. What changes?
 Host: Only the orange part. Before, those keys walked on to server 3.
 Host: Now they stop at server 5. Everybody else stays at home.
-Host: David Karger and others described this in 1997. They called it consistent hashing.
+Host: David Karger and others published the idea in 1997, as consistent hashing.
 [code hash_ring.py 24-31 hl 26-26, 30-30 | hash_ring.py: the ring]
 Host: In code, the circle is just a sorted list.
 Host: To find a server, a binary search looks for the next entry.
@@ -83,10 +83,10 @@ Host: Don't use the built-in hash function for the keys.
 Host: For a text, it gives another number each time you start Python.
 Host: So two programs would draw two different circles.
 Host: One writes a key to server 2, and the other one looks for it on server 4.
-Host: No error, no crash. Just a cache that never finds anything.
+Host: No error, no crash. Just a cache that misses most of the time.
 Host: That's why the script uses SHA-256. It gives the same number everywhere.
 [output hash_ring.expected 1-3 hl 3-3 | The same change, on the ring]
-Host: And the result: 2,088 keys move, in place of 7,962.
+Host: And the result: 2,088 keys move, instead of 7,962.
 Host: Every one of them goes to the new server. Between the old ones: 0.
 
 ## 716 keys here, 3,309 there
@@ -101,7 +101,7 @@ Host: How would you repair that, without moving the servers by hand? [pause 6]
 Host: Give each server many places, not one.
 Host: Then big gaps and small gaps even out.
 Host: It's like rolling dice. One roll can be very low, or very high.
-Host: But the sum of many rolls is close to the middle.
+Host: But the average of many rolls is close to the middle.
 Host: With 100 points each, the largest server has 2,444.
 Host: That's better, but it's still 22 percent over its share.
 Host: With 1,000 points, it's 7 percent.
@@ -114,7 +114,7 @@ Host: What does it cost? A longer list.
 Host: 5 servers with 100 points are 500 entries.
 Host: A binary search needs at most 9 steps for that. So it's cheap.
 Host: The harder part is the last line. Every client needs the same list.
-Host: If one of them doesn't know about the new server yet, it asks the wrong one.
+Host: If one of them doesn't know the new server yet, it asks the wrong one for some keys.
 
 ## A server dies, who pays?
 Short: One server fails, and its neighbour doubles | With one point per server, all the keys of a dead server land on a single neighbour. | Nếu mỗi server chỉ có một điểm, mọi khoá của server hỏng dồn hết vào một hàng xóm.

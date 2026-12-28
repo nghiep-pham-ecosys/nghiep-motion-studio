@@ -31,7 +31,7 @@ were in there. Since pull request 126, a long job refuses to start when an input
 ### Six paths, four checks
 
 `tmp` and `home` are two new folders that stand in for /tmp and for the home folder. The script asks each check first. Then it empties
-`tmp`, as a restart does, and looks which paths still exist.
+`tmp`, as a restart does, and checks which paths still exist.
 
 | Path | Text | Resolved | Merged | Every step | After |
 |---|---|---|---|---|---|
@@ -81,4 +81,4 @@ Links inside the venv (python to python3) and inside /usr/bin are left out here.
 2. `home/venv` is a link to `/tmp/venv`. Why does it not help to check the start and the end?
    Answer: the start is in home, and the end is in /usr/bin. Only a step in between is in /tmp.
 3. How do you find out which check is right, without trusting any of them?
-   Answer: empty a stand-in folder, and look which paths are gone.
+   Answer: empty a stand-in folder, and see which paths are gone.

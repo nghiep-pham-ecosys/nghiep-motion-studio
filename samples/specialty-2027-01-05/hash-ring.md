@@ -14,7 +14,8 @@ The links were opened on 2026-12-28. All counts come from `hash_ring.py`, with 1
   all of the mappings". https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html
 - **Consistent hashing, the hash ring:** servers and keys get a place on a circle. A key belongs to the next server, clockwise. A new server only
   takes keys from its neighbour. The name comes from a paper of 1997 by David Karger and others, "Consistent hashing and random trees".
-  https://doi.org/10.1145/258533.258660
+  The paper puts servers and keys on a line from 0 to 1, and a key belongs to the closest point. The circle with "next, clockwise" is the form in
+  Dynamo's paper. https://doi.org/10.1145/258533.258660
 - **Virtual nodes:** each server gets many places on the circle, not one. Amazon's Dynamo paper gives the reason: one random place for each node
   "leads to non-uniform data and load distribution". https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html
 - Where you meet it: in Cassandra, in nginx (`hash key consistent`) and in the Envoy proxy ("ring hash").

@@ -2,11 +2,11 @@
 
 Reviewed-by:
 Date: 2027-01-05
-Narration: 316ab341ec40
-Re-checked:
+Narration: f624d0e6c801
+Re-checked: 2026-12-28 a second Claude Code agent, not the writer (the text of commit 2b76acb; it made the corrections itself)
 
-Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. No second agent has checked it yet, and
-the opinion lines wait for Nghiep.
+Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. A second agent checked every line and
+ran the script again the same day, and corrected the text. The opinion lines wait for Nghiep.
 
 Source: the study lesson tmp-symlink.md, built from the merged work `nms-tmp-guard-upload-count` (nghiep-motion-studio pull request 126, merged
 2026-12-19). The lab-to-prod post of 2027-01-01 ("The symlink that walked past /tmp") uses the same work.
@@ -22,8 +22,10 @@ Read these first:
 - NEW, and in no post, pull request or test: the hole in the merged check, and `wipe_test.py`. The library was not changed and no issue was
   opened from here. If the guard is repaired before 2027-01-05, the video is still right about pull request 126, but wipe_test.py then
   needs commit e48be01 to give the same output.
-- "I found a second hole": it was found with a coding agent on 2026-12-28, while this script was written.
-- "The very thing that I lost in December would pass this guard" is about the first commit, which was never merged alone. The review comment itself
+- The second hole was found by a coding agent on 2026-12-28, while this script was written. The narration only says that it is there, not who found
+  it. "I emptied a test folder" in the description means the run of wipe_test.py, which a coding agent made for this video.
+- "The venv that I lost in December would pass this guard" is about the path of the venv and the first commit, which was never merged alone. The
+  inputs of that render were in /tmp too, and the first commit would have refused those. The review comment itself
   is not on GitHub. The commit "fix: address review on the upload count and tmp guard" is.
 - The folders are stand-ins. The script empties its own folder, never the real /tmp.
 - "A disk is full, so you move a big venv" is an invented example of how such a link is made. Python's documentation says that a venv is not
