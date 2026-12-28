@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "PostToolBatch": [
+      { "hooks": [
+        { "type": "command",
+          "command": "python3 .claude/hooks/context-watch.py" } ] }
+    ]
+  }
+}
