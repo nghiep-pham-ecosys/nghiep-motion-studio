@@ -1,0 +1,40 @@
+p99 in milliseconds        average  weighted  highest   true
+all healthy                    127       127      127    127
+one sick, full traffic         241       241     1268    758
+one sick, 10 requests          205       128      910    132
+
+how slow is the sick server?   average   true
+   1 times                        127    127
+   2 times                        140    163
+   5 times                        178    379
+  10 times                        241    758
+  20 times                        368   1516
+
+requests over 758 ms: 0 on each healthy server, 100 on the sick one
+
+add the counts, then read the p99 (one sick, full traffic)
+11 default buckets  between  500 and  1000, read as  886, true 758
+98 fine buckets     between  718 and   790, read as  762, true 758
+
+one day, minute by minute: 1,380 quiet minutes and 60 busy ones
+average of the minutes 167, true 1189
+
+one page needs many calls; each call is slow 1 time in 100
+   1 calls:   1 % of the pages wait for a slow one
+  10 calls:  10 % of the pages wait for a slow one
+  50 calls:  39 % of the pages wait for a slow one
+ 100 calls:  63 % of the pages wait for a slow one
+
+the ten lists added up, default buckets (one sick, full traffic)
+up to    10 ms:    27 requests,     27 so far
+up to    25 ms:  1539 requests,   1566 so far
+up to    50 ms:  4482 requests,   6048 so far
+up to   100 ms:  2658 requests,   8706 so far
+up to   250 ms:   468 requests,   9174 so far
+up to   500 ms:   498 requests,   9672 so far
+up to  1000 ms:   295 requests,   9967 so far
+up to  2500 ms:    33 requests,  10000 so far
+
+another question: which share takes more than 500 ms?
+healthy servers 0.0 %, the sick one 32.8 %, average 3.28 %
+counted over all requests: 3.28 %
