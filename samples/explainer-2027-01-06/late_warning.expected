@@ -1,0 +1,14 @@
+limit 400,000, 20 sessions of each kind: where does the warning come?
+hook at each prompt         earliest      latest   calls over, at most
+  short questions            402,000     402,000                     2
+  a normal task              400,000     442,000                    15
+  a long task                401,000     577,000                    60
+hook after each call        earliest      latest   calls over, at most
+  short questions            400,000     400,000                     1
+  a normal task              400,000     402,000                     1
+  a long task                400,000     402,000                     1
+
+300 calls            tokens read   compactions   dollars
+no limit             152,550,000             0     35.01
+limit 400,000         65,807,000             2     18.51
+limit 150,000         33,243,000            10     15.40

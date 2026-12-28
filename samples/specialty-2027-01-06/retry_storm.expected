@@ -1,0 +1,22 @@
+rule                 healthy after  calls/s, minute 5  good/s, minute 5
+one try, no retry             36 s                800               800
+3 tries, at once      not in 5 min              2,400                 0
+3 tries, backoff      not in 5 min              2,400                 0
+3 tries, + jitter     not in 5 min              2,400                 0
++ retry budget                37 s                800               800
++ skip dead work               0 s                800               800
+
+1,000 clients                calls      last one done    server at work
+backoff                      5,500              112 s              10 s
+backoff + jitter             3,589               21 s              21 s
+
+3 tries + jitter: how much traffic, and how long a stop?
+300/s, stop of 10 s           66 s
+400/s, stop of 10 s   not in 5 min
+800/s, stop of 1 s             0 s
+800/s, stop of 2 s    not in 5 min
+
+one click, 3 tries in every layer, a dead database
+1 layer                          3 calls
+2 layers                         9 calls
+3 layers                        27 calls
