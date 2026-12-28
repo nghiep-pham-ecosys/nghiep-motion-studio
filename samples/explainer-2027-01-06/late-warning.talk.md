@@ -10,28 +10,31 @@ Hook: My Claude Code hook should warn me when the context reaches 400,000 tokens
 Bullets:
 - Why a hook on your prompt misses what happens inside a long task
 - The three usage fields that make up the context, and why one of them says 3
+- Why this needs a large auto-compact window, and what the default does
 - What a big context costs, with no limit, at 400,000 and at 150,000
 - Two better places for the check, PostToolBatch and the status line
 SummaryVI: Hook Claude Code của tôi phải cảnh báo khi ngữ cảnh chạm 400.000 token. Trong bài thử với các phiên giả định, nó lên
   tiếng ở mức 577.000. Con số cộng đúng, chỉ là hook kiểm tra sai thời điểm. Video chỉ ra cách đọc ba trường usage, tính chi phí khi
-  có và không có giới hạn, rồi so sánh hai chỗ đặt kiểm tra tốt hơn là PostToolBatch và thanh trạng thái.
+  có và không có giới hạn, rồi so sánh hai chỗ đặt kiểm tra tốt hơn là PostToolBatch và thanh trạng thái. Với cài đặt mặc định, Claude Code
+  tự nén ngữ cảnh trước mức 400.000, nên bài này dành cho phiên đã mở rộng cửa sổ auto-compact.
 Links:
 - The merged hook: https://github.com/nghiep-pham-ecosys/ecosys/pull/185
 - The new limit: https://github.com/nghiep-pham-ecosys/ecosys/pull/191
 Sources:
 - Claude Code hooks: https://code.claude.com/docs/en/hooks
 - Claude Code status line: https://code.claude.com/docs/en/statusline
+- Claude Code, the auto-compact window: https://code.claude.com/docs/en/model-config
 - Claude Code and prompt caching: https://code.claude.com/docs/en/prompt-caching
 - Prompt caching, the usage fields: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 - Context windows: https://platform.claude.com/docs/en/build-with-claude/context-windows
 - Claude pricing: https://platform.claude.com/docs/en/about-claude/pricing
 
 ## A smoke alarm on a timer
-Short: My warning came 177,000 tokens late | The hook adds up the right number, but it only looks when you send a prompt. | Hook cộng đúng con số, nhưng chỉ nhìn vào lúc bạn gửi prompt.
+Short: In a test, my warning came 177,000 tokens late | The hook adds up the right number, but it only looks when you send a prompt. | Hook cộng đúng con số, nhưng chỉ nhìn vào lúc bạn gửi prompt.
 [chart Context when the warning comes, in tokens | The limit = 400000 (400k) | Short questions = 402000 (402k) | A long task, latest = 577000 (577k) | source late_warning.expected]
 Host: I have a small alarm in Claude Code.
 Host: At 400,000 tokens of context, it should tell me.
-Host: In a test, it spoke at 577,000.
+Host: In a test with made-up sessions, it spoke at 577,000.
 Host: The number was right, to the last token.
 Host: The alarm just wasn't looking. It looks when I send a prompt.
 Host: And between two prompts, an agent can work for a long time.
@@ -93,6 +96,10 @@ Host: And it does this in two ways.
 Host: Once at each prompt, like today. And once after each call.
 Host: There are three kinds of sessions: short questions, a normal task, and a long one.
 Host: Each kind runs 20 times, with a different start.
+Host: The sessions are made up. And they may grow up to one million tokens.
+Host: That's a setting. By default, on a model with a window that big,
+Host: Claude Code makes a summary by itself, at about 367,000 tokens.
+Host: Then this alarm almost never rings. The test is for the big window.
 Host: Why 20? Because luck plays a part here.
 Host: If a task ends just after the limit, the late alarm looks good.
 [output late_warning.expected 1-5 hl 5-5 | The hook as it is: once per prompt]
@@ -100,7 +107,7 @@ Host: Here is the hook as it is today.
 Host: With short questions, it's fine. 402,000, every time.
 Host: With a normal task of 15 calls, it's up to 442,000.
 Host: And with a long task, anything from 401,000 to 577,000.
-Host: In the worst case, all 60 calls were already over the limit.
+Host: In the worst case, all 60 calls were already at the limit or over it.
 [output late_warning.expected 6-9 hl 9-9 | The same hook, after each call]
 Host: And now the same file, called after each call.
 Host: 402,000 at the latest. In every kind of session.
@@ -119,7 +126,7 @@ Host: The check passed at 99 percent of the limit. And then it went to sleep.
 Host: A check tells you about now. It doesn't tell you about the next hour.
 
 ## Is a big context so bad?
-Short: 300 agent calls, 35 dollars or 18 | Every call reads the whole context again, so a limit cuts the bill in half in this example. | Mỗi lần gọi đều đọc lại toàn bộ ngữ cảnh, nên có giới hạn là giảm một nửa chi phí trong ví dụ này.
+Short: 300 agent calls, 35 dollars or 18.51 | Every call reads the whole context again, so a limit cuts the bill almost in half in this example. | Mỗi lần gọi đều đọc lại toàn bộ ngữ cảnh, nên có giới hạn là giảm gần một nửa chi phí trong ví dụ này.
 [points One call, only for reading | Claude Opus 5.5: $0.20 for a million cached tokens | 60000 tokens: about 1 cent | 577000 tokens: about 12 cents | source late-warning.md and the Claude pricing page]
 Host: You may ask: so what? It's all in the cache, and the cache is cheap.
 Host: That's true. On Opus 5.5, a million cached tokens cost 20 cents.
@@ -129,11 +136,12 @@ Host: That still sounds like nothing. But an agent doesn't make one call.
 [output late_warning.expected 11-14 hl 12-13 | One session with 300 calls]
 Host: So here's one session with 300 calls. The sizes are made up.
 Host: It starts with 60,000 tokens, and each call adds 3,000.
+Host: The price of the answers is left out. It's the same in every row.
 Host: With no limit at all, it costs 35 dollars.
 Host: With a limit of 400,000, it's 18 and a half.
 Host: At the limit, the old conversation becomes a short summary.
 Host: That's called compaction. And then the context can grow again.
-Host: Look at the column with the tokens. 152 million, for one session.
+Host: Look at the column with the tokens. More than 152 million, for one session.
 Host: It never holds more than one million at a time.
 Host: But it reads the same pages again and again. That's what adds up.
 Host: Now a question. What if the limit is much lower, at 150,000?
@@ -188,12 +196,13 @@ Host: In the middle of a repair, a forced summary can lose the one detail you ne
 Host: But that has a limit. A context that's too big is only slow and expensive.
 Host: If an agent spends real money on every step, I'd want a hard stop.
 Host: There, a warning is not enough.
-[points What this test can't show | The sessions are made up, with equal steps | The dollars are list prices of the API | Nobody measured what a summary forgets | Claude Code also compacts by itself, later | source late-warning.md]
+[points What this test can't show | The sessions are made up, with equal steps | The dollars are list prices of the API | Nobody measured what a summary forgets | By default, Claude Code compacts before 400000 | source late-warning.md]
 Host: And please read the numbers for what they are.
 Host: The sessions are made up. Real steps are not all the same size.
 Host: The dollars are API prices. With a subscription, you don't pay by the token.
 Host: And what does a summary forget? The table doesn't show that at all.
-Host: One more thing: Claude Code also compacts by itself, but near the end of the window.
+Host: And once more: with the default setting, Claude Code compacts before 400,000.
+Host: To see your own setting, type slash autocompact.
 
 ## How late is yours?
 [points Your turn | A check at each prompt, limit 200000 | One task: 30 calls | 4000 new tokens per call | How late can the warning come?]

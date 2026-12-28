@@ -5,8 +5,8 @@ Title: Retry Storm: Why Exponential Backoff Is Not Enough
 Job: en-2027-01-06-retry-storm-explainer
 Lang: en
 Narrator: Nghiep | @host
-Hook: A database stops for 10 seconds, comes back healthy, and the app stays down for good. The retries keep it down, and
-  exponential backoff with jitter doesn't change that. A small Python model shows which two rules do.
+Hook: In a small Python model, a database stops for 10 seconds, comes back healthy, and the app stays down for good. The retries
+  keep it down, and exponential backoff with jitter doesn't change that. The same model shows which two rules do.
 Bullets:
 - How three tries turn 800 requests a second into 2,400
 - Why backoff only moves the load when new clients keep coming
@@ -24,7 +24,7 @@ Sources:
 - Marc Brooker, What is backoff for?: https://brooker.co.za/blog/2022/08/11/backoff.html
 
 ## The database is fine again
-Short: Database fixed, app still down | After a 10 second stop, three tries per request keep the app down for good. | Database chỉ dừng 10 giây, nhưng mỗi request thử ba lần khiến ứng dụng không sống dậy được.
+Short: Database fixed, app still down | In a small model, after a 10 second stop, three tries per request keep the app down for good. | Trong một mô hình nhỏ, database chỉ dừng 10 giây, nhưng mỗi request thử ba lần khiến ứng dụng không sống dậy được.
 [flow A short stop with a long end | database works -> stops for 10 seconds -> works again, at full speed -> app: still down, 5 minutes later]
 Host: A database stops for 10 seconds. Then it's back, at full speed.
 Host: 5 minutes later, the app is still down.
@@ -95,7 +95,7 @@ Host: He says it in five words: deferring load does not work.
 [output retry_storm.expected 13-17 hl 14-15 | How much traffic, and how long a stop?]
 Host: How do you get out of this? The three tries must fit into 1,000.
 Host: So the new traffic has to fall below 333 a second.
-Host: With 300, the model recovers. With 400, it doesn't.
+Host: With 300 from the start, the model recovers. With 400, it doesn't.
 Host: You'd have to send away more than half of your traffic.
 [output retry_storm.expected 13-17 hl 16-17 | A stop of one second, and one of two]
 Host: And it doesn't take a big outage to get in.
@@ -115,8 +115,9 @@ Host: Then two seconds, together. Then four, together.
 Host: It's a crowd that moves in step.
 Host: It takes 112 seconds until the last one is through.
 Host: And the server only works in 10 of them. The rest of the time, it waits.
-Host: With jitter, the crowd spreads out. 21 seconds, and there's work in each one.
+Host: With jitter, the crowd spreads out. In this run, it takes 21 seconds.
 Host: And that's 3,589 calls, in place of 5,500.
+Host: Other random numbers give 19 to 28 seconds. Still far from 112.
 Host: So keep your jitter. It's good against a crowd.
 Host: It just can't help against a stream that never stops.
 
@@ -161,6 +162,8 @@ Host: But in an outage, it's empty after 100 retries.
 Host: Then the clients fail fast. One try, and an honest error.
 Host: And now the queue can shrink. After 37 seconds, all is well.
 Host: That's one second more than with no retries at all.
+Host: In the model, all clients share one account. In real life, each has its own.
+Host: Then it takes a bit longer until all of them are empty.
 Host: You don't have to build this. The AWS SDKs have it in their standard mode.
 Host: There, it's called a retry quota.
 Host: And one thing costs nothing at all: don't retry what can't work.
@@ -181,7 +184,9 @@ Host: There's a limit. If you have ten workers, and each does one job at a time,
 Host: then a worker that waits sends nothing new. There, backoff is enough.
 Host: And a budget has a price. Some calls fail that one more try would have saved.
 [points What the model leaves out | One queue, and it never ends | Every request takes the same time | The traffic is made up | No answer doesn't mean that nothing happened | source retry-storm.md]
-Host: And the model is small. Its queue never ends. A real one has a limit.
+Host: And the model is small. Its queue never ends, and that matters.
+Host: With room for 1,000 requests, it's one second of work. Then nobody waits too long,
+Host: and the app comes back. With room for 1,100, it stays down.
 Host: Every request takes the same time, and the traffic is made up.
 Host: One more thing, and it's a serious one.
 Host: The database did the work for clients who had already left.

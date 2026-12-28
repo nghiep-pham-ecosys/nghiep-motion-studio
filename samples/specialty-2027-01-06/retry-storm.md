@@ -48,8 +48,12 @@ gets an answer in time.
 Without retries, 800 arrive and 1,000 are done. The queue of the stop is about 10 x 800 = 8,000 requests. It shrinks by 200 a second. After about 36
 seconds it is short enough.
 
+The queue is what closes the trap. In this model it has no limit. With a limit of 1,000 requests, which is 1 second of work, the app is healthy 1
+second after the restart, also with 3 tries and jitter. With a limit of 1,100 it stays down. So a short queue is a third way out.
+
 The way out with 3 tries: 3 times the new traffic must fit into 1,000, so it must fall under 333 a second. In the model, 300 a second recover after 66
-seconds, and 400 do not recover in 5 minutes. A stop of 1 second does no harm at 800 a second. A stop of 2 seconds is enough for the same trap.
+seconds, and 400 do not recover in 5 minutes. Both have that traffic from the start. If 800 fall to 300 only one minute after the restart, the
+long queue still needs almost 18 minutes more. A stop of 1 second does no harm at 800 a second. A stop of 2 seconds is enough for the same trap.
 
 ### Why waiting longer does not help here
 
@@ -68,6 +72,8 @@ tries until it gets through. The waits are 1, 2, 4, 8, 16 and then 20 seconds.
 | backoff + jitter | 3,589 | 21 s | 21 s |
 
 Without jitter they all come back together, 10 times. In between, the server has nothing to do for 102 of 112 seconds.
+
+The row with jitter is one run. With 200 other seeds the last client is done after 19 to 28 seconds, and some of these seconds are empty.
 
 ### Signs, and the way out
 
@@ -92,7 +98,9 @@ database. The SRE book has the same sum with 4 attempts: 64.
 
 ## Edge cases
 
-- The model has one queue without an end, one speed and one timeout. A real queue has a limit, and that helps.
+- The model has one queue without an end, one speed and one timeout. A real queue has a limit. It helps only if it is short: see "By hand".
+- All clients share one retry account in the model. In the AWS SDKs each client has its own. With 50 accounts the app needs 61 seconds in place
+  of 37, because more retries are paid before all accounts are empty.
 - Permanent errors, such as a malformed request, never succeed on a retry. The SRE book says: do not retry them.
 - The model throws dead requests away for free. A real server needs a deadline in the request for this.
 - With a few clients that work one after the other, backoff does reduce the load, because a waiting client sends nothing new.

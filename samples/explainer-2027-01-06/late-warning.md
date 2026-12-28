@@ -47,6 +47,11 @@ In short: limit 400k, short questions 402k, a long task up to 577k. That is 177,
 whole task, that is the calls of one prompt times the new tokens per
 call. 60 x 3,000 = 180,000 tokens.
 
+The sessions may grow up to 1 million tokens. That is a setting. By default, on models with a native 1M window, Claude Code compacts on its own at
+about 367,000 tokens (the setting `auto`, a window of 400K). Then the context hardly ever reaches 400,000, and this warning stays silent. With
+`/autocompact 1M` it compacts at about 967,000. The page names a few cases that run past 400K by default, such as versions before 2.1.334.
+https://code.claude.com/docs/en/model-config
+
 The worst of the 20 long sessions, step by step. It starts at 40,000 tokens. The 60th call has 40,000 + 59 x 3,000 = 217,000. After the second
 prompt it is 397,000: 99 percent of the limit, 3,000 under it, so the hook is silent, and that is correct. The first call of the third
 prompt has 400,000. 59 more
@@ -67,7 +72,9 @@ A made-up session of 300 calls, starting at 60,000 tokens, 3,000 new tokens per 
 | 400,000 | 65,807,000 | 2 | 18.51 |
 | 150,000 | 33,243,000 | 10 | 15.40 |
 
-Without a limit, the session reads about 152 million tokens, although the context never holds more than 1 million (957,000 in the last
+The answers of the 300 calls are left out of the dollars. They cost the same in every row.
+
+Without a limit, the session reads more than 152 million tokens, although the context never holds more than 1 million (957,000 in the last
 call). Any limit saves a lot: 18 and a half dollars in place of 35. The step from 400,000 down to 150,000 halves the tokens again, but saves
 only 3 dollars more. Each
 compaction writes a summary (5,000 tokens here) and then writes the short context (65,000 tokens) into the cache again, and a cache write
@@ -80,7 +87,7 @@ to change first: the hook writes the event name `UserPromptSubmit` into its answ
 because hooks of the settings also run inside subagents. It was not tested in a live session.
 
 A simpler way: the status line. Claude Code updates it when a new assistant message arrives, and gives it the sum of the three fields
-ready-made, as `context_window.total_input_tokens`, and a percentage. https://code.claude.com/docs/en/statusline
+ready-made, as `context_window.total_input_tokens`, and a percentage (of the auto-compact window, not of the whole context window). https://code.claude.com/docs/en/statusline
 
 ## Edge cases
 
@@ -92,8 +99,8 @@ ready-made, as `context_window.total_input_tokens`, and a percentage. https://co
 - Claude Code also runs `UserPromptSubmit` on turns that it starts itself, for example when a background subagent reports back. Then the
   hook gets more chances.
 - The transcript is written asynchronously and may lag, so a hook can see a number that is one reply old.
-- Claude Code has its own automatic compaction near the end of the window. A limit of 400,000 only makes sense on a model with a larger
-  window; most Claude models have a 1M-token context window.
+- With the default setting, Claude Code compacts before 400,000 tokens. A warning at 400,000 only makes sense on a model with a 1M window, and
+  with a larger auto-compact window. `/autocompact` without a value shows the window of the session.
 
 ## Quiz
 
