@@ -1,0 +1,40 @@
+wrong answers in 4 tries                             bash  bash -e pipefail
+1 merge > log; cat log                                  3        1        1
+2 merge | tee log                                       3        3        1
+3 merge > log && cat log                                1        1        1
+4 merge > log; rc=$?; cat log; exit $rc                 1        1        1
+5 merge > log; cat log; grep MERGED log                 0        0        0
+6 merge > log || true; cat log; grep MERGED log         0        0        0
+
+can you read the refusal?                            bash  bash -e pipefail
+1 merge > log; cat log                                yes       no       no
+2 merge | tee log                                     yes      yes      yes
+3 merge > log && cat log                               no       no       no
+4 merge > log; rc=$?; cat log; exit $rc               yes       no       no
+5 merge > log; cat log; grep MERGED log               yes       no       no
+6 merge > log || true; cat log; grep MERGED log       yes      yes      yes
+
+line 1 in plain bash is wrong for: refused, typo, dry run
+line 4 in plain bash is wrong for: dry run
+
+the hook of pull request 171
+1 merge > log; cat log                            blocks it
+2 merge | tee log                                 allows it
+3 merge > log && cat log                          allows it
+4 merge > log; rc=$?; cat log; exit $rc           allows it
+5 merge > log; cat log; grep MERGED log           allows it
+6 merge > log || true; cat log; grep MERGED log   allows it
+
+it merged, then a long log follows: merge | grep MERGED
+bash     exits 0
+bash -e  exits 0
+pipefail exits 141
+
+the log of yesterday says MERGED, and today is refused
+merge >  log  exits 1, the hook allows it
+merge >> log  exits 0, the hook allows it
+
+the pipe, but ask the first command                  bash  bash -e pipefail
+1 merge | tee log; exit ${PIPESTATUS[0]}                1        1        1
+can you read the refusal?                            bash  bash -e pipefail
+1 merge | tee log; exit ${PIPESTATUS[0]}              yes      yes      yes
