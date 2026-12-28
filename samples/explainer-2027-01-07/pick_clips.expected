@@ -1,0 +1,27 @@
+first timeline     set      it thinks   it is worth
+neighbour         A - A          280           180
+whole chain       A - C          260           260
+with titles       A - C          260           260
+try all           A - C          260           260
+
+second timeline     set      it thinks   it is worth
+neighbour         A - A          280           180
+whole chain       A - A          180           180
+with titles       B - A          260           260
+try all           B - A          260           260
+
+2000 random timelines: sets that are not the best
+seed       neighbour  whole chain  with titles
+1                283           95            0
+2                314          125            0
+3                330          114            0
+4                319          113            0
+5                329          106            0
+
+6 clips, every title comes back 7 times: chains to remember
+titles     neighbour  whole chain  with titles
+2                  9            9           13
+4                 23           23          149
+6                 37           37        1,029
+8                 51           51        5,490
+10                65           65       22,505
