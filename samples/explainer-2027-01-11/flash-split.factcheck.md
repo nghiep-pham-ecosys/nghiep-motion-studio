@@ -2,11 +2,11 @@
 
 Reviewed-by:
 Date: 2027-01-11
-Narration: ad823b0468e7
-Re-checked:
+Narration: 8e7216d73cd3
+Re-checked: 2026-12-28 a second Claude Code agent, not the writer (the text of commit f832604; the edits it asked for were applied afterwards and checked by the writer)
 
-Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. No second agent has checked it yet (`Re-checked`
-is empty). The opinion lines wait for Nghiep. The date is a proposal.
+Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. A second agent
+recomputed all numbers the same day and found them right. It asked for missing conditions in the text; they are in this version. The opinion lines wait for Nghiep. The date is a proposal.
 
 Source: the study lesson flash-split.md, built from the merged work `psl-flash-rachford-rice` (process-sim-lab pull request 7, merged 2026-11-17) and
 evaluation case 06 (pull request 22, merged 2026-11-18).
@@ -38,6 +38,7 @@ Read these first:
 - [x] 10 mol/s in, 3.03 out as vapour and 6.97 as liquid; 30.3 % vapour - source: flash_split.expected:4 and :6
 - [x] The feed is half benzene, the vapour two thirds, the liquid 42.8 % - source: flash_split.expected:5
 - [x] The drum: vapour leaves at the top and liquid at the bottom, one temperature and one pressure, two outlets in equilibrium - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/docs/units/flash.md ("one equilibrium stage, vapour and liquid leave in equilibrium"); "no moving parts" and "mostly empty" are general knowledge
+- [x] The model holds the temperature and the pressure of the drum while the feed boils; in a real drum boiling takes heat, and the model does not say how much - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/src/process_sim_lab/units/flash.py (docstring: "the drum runs at the feed temperature and pressure"; it has no energy balance) and flash-split.md ("Edge cases"); that boiling takes heat is general knowledge
 - [x] 345 K is 72 degrees Celsius, and 50 kPa is about half of the normal air pressure - source: arithmetic (345 - 273.15 = 71.85; 50 / 101.325 = 0.49)
 - [x] Raoult's law: each substance pushes with its own vapour pressure, times its share of the liquid - source: https://en.wikipedia.org/wiki/Raoult%27s_law
 - [x] Benzene and toluene come fairly close to an ideal mixture - source: https://www.chemguide.co.uk/physical/phaseeqia/idealpd.html ("some liquid mixtures get fairly close to being ideal ... benzene and methylbenzene"; methylbenzene is toluene)
@@ -47,7 +48,7 @@ Read these first:
 - [x] At 345 K, pure benzene pushes with 78 kPa and pure toluene with 29; the feed with 39.0 + 14.5 = 53.5 - source: flash_split.expected:11-13
 - [x] The boiling stops when the liquid pushes with 50 kPa, at 42.8 % benzene - source: flash_split.expected:13 and :5
 - [x] At 342 K the feed pushes 48.4 kPa and nothing boils; at 350 K all is vapour, and the last drop would still push 50.4 kPa - source: flash_split.expected:29, :37 and :39
-- [x] First bubble at 342.97 K, last drop at 349.76 K, less than 7 degrees apart - source: flash_split.expected:38
+- [x] For this feed at 50 kPa: first bubble at 342.97 K, last drop at 349.76 K, less than 7 degrees apart - source: flash_split.expected:38
 - [x] Around 345 K, one degree moves the answer by about 14 points; so the drum needs a good thermometer - source: flash_split.expected:31-33 (15.8, 30.3 and 44.2 %: 14.5 and 13.9 points); the thermometer is the conclusion of the writer
 - [x] K is the share in the vapour divided by the share in the liquid: 78.023 / 50 = 1.560 and 29.074 / 50 = 0.581 - source: flash_split.expected:11-12 and docs/units/flash.md (linked above)
 - [x] The library does not work out the K-values - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/blob/main/README.md ("you give the K-values ... The library does not compute them from the Antoine data")
@@ -66,9 +67,10 @@ Read these first:
 - [x] At 345 K that liquid pushes 46.7 kPa, and the drum has 50 - source: flash_split.expected:56
 - [x] The function carries the temperature along and does not compare it with the K-values - source: flash.py (linked above): the temperature is only copied to the two outlets
 - [x] With Raoult's law, K does not depend on the mixture - source: flash_split.py:20-22 (K is the vapour pressure divided by the pressure)
-- [x] Ethanol and water are not ideal; at one mixture the vapour is the same as the liquid, and boiling separates nothing - source: https://en.wikipedia.org/wiki/Azeotrope ("the liquid and vapour have the same composition, and no further separation occurs")
-- [x] The pressure check finds a wrong temperature, but not a mixture that is not ideal - source: flash_split.py:30-32 (it uses the same law and the same curves)
+- [x] Ethanol and water are not ideal; at a given pressure there is one mixture where the vapour is the same as the liquid, and boiling separates nothing - source: https://en.wikipedia.org/wiki/Azeotrope ("the liquid and vapour have the same composition, and no further separation occurs")
+- [x] When both streams leave, the liquid must push with the pressure of the drum - source: docs/units/flash.md (linked above; follows from its equations: at the answer, the sums of x and of y = K x are both 1; with K = vapour pressure / drum pressure, the second sum is this statement). An all-liquid drum may push less: flash_split.expected:29
+- [x] When both streams leave, the pressure check finds a wrong temperature, but not a mixture that is not ideal - source: flash_split.py:30-32 (it uses the same law and the same curves)
 - [x] Exercise: at 345 K and 55 kPa nothing boils, because the feed pushes only 53.5 kPa - source: flash_split.expected:58 and :13
-- [ ] Opinion of the author: "A balance that closes doesn't convince me any more. It only says that nothing got lost. Not that the split is right. So I also check the pressure of the liquid."; the limit is that this check uses Raoult's law again, so a mixture that isn't ideal needs measured data - source: the author; new for this video. Waiting for Nghiep
+- [ ] Opinion of the author: "A balance that closes doesn't convince me. It only says that nothing got lost. Not that the split is right. So when both streams leave, I also check the pressure of the liquid."; the limit is that this check uses Raoult's law again, so a mixture that isn't ideal needs measured data - source: the author; new for this video. Waiting for Nghiep
 - [ ] Opinion of the author: "And I wouldn't say "30 percent" without the temperature next to it." - source: the author; new for this video, follows from flash_split.expected:31-33. Waiting for Nghiep
 - [ ] Opinion of the author: "For the search itself, I'd write the backwards test first."; the limit is said earlier: it tests the search and doesn't know what benzene is - source: the author; new for this video. Waiting for Nghiep

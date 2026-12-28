@@ -5,15 +5,15 @@ Title: Flash Drum in Python: How Much Boils, and What Is in It
 Job: en-2027-01-11-flash-split-explainer
 Lang: en
 Narrator: Nghiep | @host
-Hook: This drum is 13 degrees above the boiling point of benzene, and still 60 % of the benzene stays liquid. I work out why, by hand and in
-  Python, and then I show you a wrong answer whose balance is perfect.
+Hook: At 50 kPa, this drum is 13 degrees above the boiling point of benzene, and still 60 % of the benzene stays liquid. I work out why, by
+  hand and in Python, and then I show you a wrong answer whose balance is perfect.
 Bullets:
 - Why a hot mixture boils only in part, and where it stops
 - Rachford-Rice in plain words, guess a share and check two sums
 - The same split by hand, without any search
 - A test that is built backwards from its answer
 - A wrong split that balances, and the check that finds it
-SummaryVI: Bình tách này nóng hơn nhiệt độ sôi của benzene 13 độ, vậy mà 60 % benzene vẫn ở thể lỏng. Video giải thích vì sao hỗn hợp chỉ sôi một
+SummaryVI: Ở áp suất 50 kPa, bình tách này nóng hơn nhiệt độ sôi của benzene 13 độ, vậy mà 60 % benzene vẫn ở thể lỏng. Video giải thích vì sao hỗn hợp chỉ sôi một
   phần, cách code tìm ra 30,3 % hơi (phương trình Rachford-Rice, nói bằng lời), cách tính tay ra cùng con số, và một bài test được dựng ngược từ
   đáp án. Cuối cùng là một kết quả sai mà cân bằng vật chất vẫn khớp hoàn hảo.
 Links:
@@ -28,9 +28,9 @@ Sources:
 - Azeotropes: https://en.wikipedia.org/wiki/Azeotrope
 
 ## Hot enough, and still liquid
-Short: 13 degrees too hot, and still liquid | Benzene should boil in this drum. 60 percent of it doesn't. | Benzene đáng lẽ phải sôi trong bình này, vậy mà 60 % vẫn ở thể lỏng.
+Short: 13 degrees too hot, and still liquid | At 50 kPa, benzene alone would boil away in this drum. In the mixture, 60 percent of it doesn't. | Ở 50 kPa, benzene nguyên chất sẽ sôi hết trong bình này. Trong hỗn hợp, 60 % vẫn ở thể lỏng.
 [points Who boils, at 50 kPa? | Benzene alone: at 331.9 K | The drum: 345 K | Toluene alone: at 360.7 K | Benzene that stays liquid anyway: 60 % | source flash_split.expected]
-Host: At this pressure, benzene boils at 332 kelvin.
+Host: At about half the normal air pressure, benzene boils at 332 kelvin.
 Host: My drum is at 345. That's 13 degrees hotter.
 Host: So all the benzene should be gone. But 60 percent of it stays liquid.
 Host: The reason is its neighbour. It's mixed with toluene.
@@ -53,11 +53,14 @@ Host: No moving parts, and nothing inside that knows what benzene is.
 Host: You choose two things: the temperature and the pressure.
 Host: Here it's 345 kelvin. That's 72 degrees Celsius.
 Host: And 50 kilopascal. That's about half of the normal air pressure.
+Host: The model holds both of them. In a real drum, boiling takes heat.
+Host: So something has to keep it at 345. My model doesn't say how much heat.
 [points What I assume | Equilibrium: vapour and liquid have settled | Ideal mixture: Raoult's law | Vapour pressures: Antoine fits from NIST | Valid for benzene: 287.70 to 354.07 K | Valid for toluene: 308.52 to 384.66 K | source flash-split.md]
 Host: I assume three things, and I want to say them out loud.
 Host: First, equilibrium. The vapour and the liquid had time to settle.
-Host: Second, an ideal mixture. Each substance behaves as if it were alone.
-Host: It just counts less, because there's less of it. That's Raoult's law.
+Host: Second, an ideal mixture. A molecule doesn't care which neighbour it has.
+Host: So each substance pushes as usual. It just counts less.
+Host: Because there's less of it. That's Raoult's law.
 Host: Benzene and toluene are close relatives, so they come fairly close to this.
 Host: Third, the vapour pressures. They come from curves published by NIST.
 Host: Each curve is only valid in a certain range of temperatures.
@@ -86,7 +89,7 @@ Host: Now let's turn the temperature. At 342 kelvin, the feed pushes 48.4.
 Host: That's less than 50. So nothing boils at all.
 Host: At 350, it's all vapour. Even the last drop would still push too hard.
 Host: The first bubble comes at 342.97. The last drop goes at 349.76.
-Host: Everything between nothing and all happens in less than 7 degrees.
+Host: For this feed, everything between nothing and all happens in less than 7 degrees.
 Host: Around 345, one degree moves the answer by about 14 points.
 Host: So a drum like this one needs a good thermometer.
 
@@ -164,26 +167,29 @@ Host: How would you notice? [pause 5]
 [output flash_split.expected 55-56 hl 56-56 | flash_split.py: ask the liquid]
 Host: Ask the liquid how hard it pushes, at 345.
 Host: It says 46.7. But the drum has 50. That's not a draw.
+Host: And when both streams leave, it has to be a draw.
 Host: So this liquid and this drum don't belong together.
 [points The limit | The drum trusts its K-values | It never compares them with the temperature | Benzene and toluene: nearly ideal | Ethanol and water: not ideal | source flash.py and flash-split.md]
 Host: That's the limit of this model. It trusts its K-values.
 Host: It carries the temperature along, but it never compares the two.
 Host: And with Raoult's law, K doesn't depend on the mixture.
-Host: For ethanol and water, it does. There's even one mixture of the two
-  where the vapour is the same as the liquid.
+Host: For ethanol and water, it does.
+Host: At a given pressure, there's even one special mixture of the two.
+Host: Its vapour has the same composition as its liquid.
 Host: You can flash that one all day, and nothing gets separated.
 Host: My script would never tell you that.
 
 ## What I'd check first
-[points My view | A balance that closes is not enough | Check the pressure of the liquid too | Give the split together with its temperature | Limit: this can't find a mixture that isn't ideal | source my own view]
+[points My view | A balance that closes is not enough | Two streams? Check the pressure of the liquid too | Give the split together with its temperature | Limit: this can't find a mixture that isn't ideal | source my own view]
 Host: So here's what I take from this.
-Host: A balance that closes doesn't convince me any more.
+Host: A balance that closes doesn't convince me.
 Host: It only says that nothing got lost. Not that the split is right.
-Host: So I also check the pressure of the liquid. It's one line of code.
+Host: So when both streams leave, I also check the pressure of the liquid.
+Host: It's one line of code.
 Host: And I wouldn't say "30 percent" without the temperature next to it.
 Host: For the search itself, I'd write the backwards test first.
 Host: The limit: my pressure check uses Raoult's law again.
-Host: So it finds a wrong temperature. It doesn't find a wrong mixture.
+Host: So it finds a wrong temperature. It doesn't find a mixture that isn't ideal.
 Host: For that, you need measured data.
 
 ## Your turn
