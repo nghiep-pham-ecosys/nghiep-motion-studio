@@ -1,0 +1,8 @@
+path                      by_text   resolved     merged every_step   after
+tmp/job/scenes.json        in tmp     in tmp     in tmp     in tmp    gone
+tmp/venv/bin/python        in tmp          -     in tmp     in tmp    gone
+home/link.json                  -     in tmp     in tmp     in tmp    gone
+home/venv/bin/python            -          -          -     in tmp    gone
+tmp-old/scenes.json        in tmp          -          -          -   there
+home/job/scenes.json            -          -          -          -   there
+wrong answers                   3          2          1          0
