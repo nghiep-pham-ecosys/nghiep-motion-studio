@@ -3,10 +3,10 @@
 Reviewed-by:
 Date: 2027-01-07
 Narration: 85ed1bc81625
-Re-checked:
+Re-checked: 2026-12-28 a second Claude Code agent, not the writer (the text of commit db06825; the narration is unchanged, one source and two Vietnamese lines are corrected)
 
-Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. No second agent has checked it yet. The
-opinion lines wait for Nghiep.
+Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. A second agent checked every factual line
+the same day. The opinion lines wait for Nghiep.
 
 Every page below was opened on 2026-12-28.
 
@@ -23,7 +23,7 @@ Read these first:
 - [x] to mishear: "nghe nhầm"; example "I misheard the number and typed fifty." - source: https://en.wiktionary.org/wiki/mishear ("To hear wrongly")
 - [x] to speak up: "nói to lên"; example "Could you speak up a little?" - source: https://en.wiktionary.org/wiki/speak_up ("To talk more loudly or clearly")
 - [x] bear with me: "đợi tôi một chút"; example "Bear with me while I find the file." - source: https://en.wiktionary.org/wiki/bear_with ("To be patient with"; "typically followed by me")
-- [x] to read something back: "đọc lại để xác nhận"; example "Let me read the number back to you." - source: https://www.faa.gov/air_traffic/publications/atpubs/pcg_html/glossary-r.html ("READ BACK - Repeat my message back to me"; the radio phrase for pilots, the use on an office call is the writer's reading)
+- [x] to read something back: "đọc lại để xác nhận"; example "Let me read the number back to you." - source: https://www.oxfordlearnersdictionaries.com/definition/english/read-back ("to read a message, etc. to others in order to check that it is correct"; example there: "Could you just read that back to me?")
 - [x] to double-check: "kiểm tra lại cho chắc"; example "I'd like to double-check the setting." - source: https://en.wiktionary.org/wiki/double_check ("To check a second time; to check twice with extra caution or attention")
 - [x] to be on the same page: "hiểu giống nhau"; example "Now we're on the same page." - source: https://en.wiktionary.org/wiki/on_the_same_page ("sharing a common general understanding or knowledge")
 - [x] The real setting: pieces of audio of at most fifteen seconds - source: https://github.com/nghiep-pham-ecosys/nghiep-motion-studio/pull/85 ("in windows of at most 15 s"), merged 2026-12-11, and src/motion_studio/subtitles.py (`WINDOW_S = 15.0`)

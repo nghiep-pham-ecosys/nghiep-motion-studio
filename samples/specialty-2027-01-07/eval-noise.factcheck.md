@@ -2,11 +2,11 @@
 
 Reviewed-by:
 Date: 2027-01-07
-Narration: ea81c0ff1287
-Re-checked:
+Narration: 593fcd56d9ba
+Re-checked: 2026-12-28 a second Claude Code agent, not the writer (the text of commit db06825; it made the corrections itself)
 
-Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. No second agent has checked it yet. The
-opinion lines wait for Nghiep.
+Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. A second agent checked every factual line,
+computed the chances again with its own code the same day, and corrected the text. The opinion lines wait for Nghiep.
 
 Source: the study lesson eval-noise.md. Every page below was opened on 2026-12-28. `eval_noise.py` was run on the same day with Python 3.12.3, and its
 output equals eval_noise.expected.
@@ -18,9 +18,13 @@ Read these first:
 
 - No model was called. "The same prompt, run twice" is a calculation: 50 separate cases, each right with a chance of 82 %. The numbers are exact, so
   they depend on no seed.
-- The 35 % holds for that prompt. For others it is 31 to 38 %, and 12 % when 40 of 50 cases never change. The video says it.
+- The 35 % holds when each case is right with a chance of 82 %. For others it is 31 to 38 %, and 12 % when 40 of 50 cases never change. A model that always
+  gives the same answers has 0 %. The video says it. Among prompts with 82 % on average, 35 % is close to the top: easy and hard cases bring it down.
+- The 35 % compares two scores and does not use that the cases are the same. The coin test does (a paired comparison).
+- "As one-sided by a coin" means lopsided, in one direction or the other. The test is two-sided, so the 6, 8, 10 line is 2.5 % in each direction.
 - The best of ten prompts takes the ten runs as separate. Prompts that fail on the same cases have a less lucky winner.
-- "Up to 40 %" is the upper limit for 10 separate comparisons at 5 %. The coin test often stays below 5 %, so the real chance is lower.
+- "Up to 22 %" is the upper limit for 10 separate comparisons, each with at most 2.5 % for "better by luck". The first draft said 40 %, which also counts prompts
+  that look worse by luck. The real chance is lower: 8 % for ten equal prompts at 82 % against one old run on 50 cases (simulation, not stored).
 - The four counts 34, 0, 9 and 7 are an invented example. The video says it.
 
 - [x] Code cards: eval_noise.py lines 10-15, 18-21 and 40-43, shown unchanged - source: eval_noise.py:10
@@ -40,7 +44,8 @@ Read these first:
 - [x] The coin for the changed cases is the exact form of McNemar's test - source: https://en.wikipedia.org/wiki/McNemar%27s_test ("compared to a binomial distribution with size parameter n = b + c and p = 0.5")
 - [x] Anthropic recommends to compare in pairs - source: https://www.anthropic.com/research/statistical-approach-to-model-evals ("Recommendation #4: Analyze paired differences")
 - [x] 5 to 0: 6.2 %; 6 to 0: 3.1 %, which is 2 in 64; 8 fixed with one broken; 10 fixed with two broken - source: eval_noise.expected:32-37
-- [x] Ten comparisons at 5 %: at least one passes in up to 40 % - source: arithmetic, 1 - 0.95^10 = 0.401
+- [x] Ten comparisons at 5 %, half of it on each side: at least one looks better by luck in up to 22 % - source: arithmetic, 1 - 0.975^10 = 0.224
+- [x] A model that gives the same answers every time never beats itself - source: arithmetic, the two scores are equal
 - [x] A real step of 4 points: with 50 cases it shows in 5 % and 1 % of the tries, with 200 in 30 % and 81 %, with 500 in 70 % (fixes 8 %, breaks 4 %) - source: eval_noise.expected:41-43 (the first column was checked with a simulation of 20,000 tries for 50 and 200 cases, not stored: 4.4 % and 30.2 %)
 - [x] Questions about one document are not separate cases - source: https://www.anthropic.com/research/statistical-approach-to-model-evals ("consist of groups of closely related questions")
 - [x] The author's simulation library has 25 evaluation cases, 25 of 25 pass, and no LLM is called - source: https://github.com/nghiep-pham-ecosys/process-sim-lab/pull/37 ("evaluate 25/25"), pull request 45 of 2026-12-26 ("25/25 evaluation cases pass") and docs/agent.md there ("No LLM is called by the library or its tests")

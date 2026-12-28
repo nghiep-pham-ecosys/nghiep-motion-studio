@@ -3,7 +3,7 @@
 Track: LLM agents and evaluation, comparing two scores. Our own small Python code, written for this note.
 
 The question of the lesson: **you change a prompt, and the score on 50 test cases goes from 82 % to 86 %. Is the new prompt better?** From these
-two numbers alone, nobody can say. Take a prompt that is right 82 % of the time, and run it twice: in 35 % of the tries, the second score is at least 4
+two numbers alone, nobody can say. Take a prompt that gets each case right with a chance of 82 %, and run it twice: in 35 % of the tries, the second score is at least 4
 points higher.
 
 The links were opened on 2026-12-28. All chances come from `eval_noise.py`. It computes them exactly, with no random numbers. No model is called.
@@ -19,7 +19,7 @@ The links were opened on 2026-12-28. All chances come from `eval_noise.py`. It c
   it: a paired test lets you "eliminate the variance in question difficulty".
   https://www.anthropic.com/research/statistical-approach-to-model-evals
 - **The exact test for the changed cases:** if the change does nothing, a changed case is fixed or broken like the toss of a fair coin. This is the exact
-  form of McNemar's test. https://en.wikipedia.org/wiki/McNemar%27s_test
+  form of McNemar's test. It is two-sided here: "as one-sided by a coin" counts both directions, much better and much worse. https://en.wikipedia.org/wiki/McNemar%27s_test
 
 ## Worked example
 
@@ -44,7 +44,8 @@ step 50 times.
 
 It does not depend much on the 82 %. With 50 cases it is 38 % for a prompt that is right half of the time, and 31 % for one at 90 %. With 30 easy cases and 20
 hard ones it is 32 %. It falls when the model answers the same way every time: with 40 cases that are always right and 10 that are rarely
-right, it is 12 %.
+right, it is 12 %. With a model that always gives the same answers, it is 0 %. All of this is about running the same cases again. New cases bring their
+own luck.
 
 ### What a score of 86 % says
 
@@ -89,8 +90,9 @@ broken, 10 with two broken.
 
 ### If you try ten prompts
 
-The line of 5 % is for one comparison. With 10 separate comparisons of prompts that change nothing, the chance that at least one of them passes is up to
-1 - 0.95^10 = 40 %. So the winner of many tries needs a second test on cases that nobody has used.
+The line of 5 % is for one comparison, and it has two sides: at most 2.5 % for "better by luck" and 2.5 % for "worse by luck". With 10 separate
+comparisons of prompts that change nothing, the chance that at least one of them passes as better is up to 1 - 0.975^10 = 22 %. (Better or worse: up to
+1 - 0.95^10 = 40 %.) So the winner of many tries needs a second test on cases that nobody has used.
 
 ### How many cases do you need?
 

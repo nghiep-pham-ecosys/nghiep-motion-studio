@@ -1,19 +1,19 @@
 <!-- Talk file of the narrated specialty explainer for the study lesson eval-noise.md (next to this file). -->
 <!-- Build: MOTION_STUDIO_REF_WAV_EN=/path/to/own-voice.wav just explainer samples/specialty-2027-01-07/eval-noise.md --talk samples/specialty-2027-01-07/eval-noise.talk.md -->
-<!-- Thumbnail: "82% to 86%" / "I changed nothing" -->
+<!-- Thumbnail: "82% to 86%" / "Nothing changed" -->
 Title: LLM Evals: Is 86% Really Better Than 82%?
 Job: en-2027-01-07-eval-noise-explainer
 Lang: en
 Narrator: Nghiep | @host
-Hook: One prompt that is right 82 percent of the time, 50 test cases, two runs. In 35 percent of all tries, the second run looks at
-  least 4 points better, and nobody changed a word. The script computes that exactly, and shows what to count in place of the score.
+Hook: One prompt that gets each case right with a chance of 82 percent, 50 test cases, two runs. In 35 percent of all tries, the second
+  run looks at least 4 points better, and nobody changed a word. The script computes that exactly, and shows what to count in place of the score.
 Bullets:
 - How often the same prompt beats itself, from 50 to 2,000 cases
 - What a score of 86 percent on 50 cases really says
 - Ten equal prompts, and a winner with 90 percent
 - Fixed and broken cases, the count that a score hides
 - The 6, 8, 10 rule, worked out with a coin, and how many cases you need
-SummaryVI: Cùng một prompt đúng 82% số lần, 50 test case, chạy hai lần. Có 35% khả năng lần sau trông tốt hơn ít nhất 4 điểm, dù không ai sửa gì.
+SummaryVI: Cùng một prompt, mỗi case đúng với xác suất 82%, 50 test case, chạy hai lần. Có 35% khả năng lần sau trông tốt hơn ít nhất 4 điểm, dù không ai sửa gì.
   Video tính chính xác bằng Python vì sao điểm eval dao động như vậy, vì sao chọn prompt tốt nhất trong mười cái dễ bị lừa, và
   cách đếm số case được sửa, số case bị hỏng để biết thay đổi có thật hay không.
 Sources:
@@ -23,13 +23,14 @@ Sources:
 - McNemar's test: https://en.wikipedia.org/wiki/McNemar%27s_test
 
 ## The prompt that beat itself
-Short: The same prompt, 4 points better | Run it twice on 50 cases, and in 35 percent of the tries it beats itself. | Chạy hai lần trên 50 case, có 35% khả năng nó tự thắng chính nó.
-[points Is the new prompt better? | Old prompt: 82 % of 50 cases | New prompt: 86 % of 50 cases | One prompt, run twice: 4 points better in 35 % of the tries | source eval-noise.md]
+Short: The same prompt, 4 points better | Run it twice on 50 cases, and in 35 percent of the tries it beats itself by 4 points or more. | Chạy hai lần trên 50 case, có 35% khả năng nó tự thắng chính nó từ 4 điểm trở lên.
+[points Is the new prompt better? | Old prompt: 82 % of 50 cases | New prompt: 86 % of 50 cases | One prompt, run twice: at least 4 points better in 35 % of the tries | source eval-noise.md]
 Host: Your prompt had 82 percent. You change it, and now it has 86.
 Host: Is the new one better?
 Host: From these two numbers, nobody can say.
-Host: Take one prompt, and run it twice on 50 cases.
-Host: The second run can look 4 points better, and nobody changed a word.
+Host: Take one prompt that gets each case right with a chance of 82 percent.
+Host: Run it twice on 50 cases.
+Host: The second run can look 4 points better, or more, and nobody changed a word.
 Host: How often? In 35 percent of all tries.
 Host: So on 50 cases, a step of 4 points is no proof of anything.
 Host: There's a better thing to count. You can even do it by hand.
@@ -72,6 +73,7 @@ Host: Real cases are not all the same. Some are easy, some are hard.
 Host: With 30 easy ones and 20 hard ones, it's 32 percent.
 Host: The last line is different. There, 40 cases are always right.
 Host: Only 10 can move at all. And the chance falls to 12 percent.
+Host: And if a model gives the same answers every time, the chance is zero.
 Host: So it depends on one thing. How often does your model change its mind?
 Host: You can find out. Run the old prompt twice, before you touch it.
 [output eval_noise.expected 17-20 hl 18-18 | What 86 % can mean]
@@ -145,10 +147,11 @@ Host: 6, 8, 10. You can keep that in your head.
 Host: And notice what isn't in there: the number of cases.
 Host: 50 or 500, only the ones that changed count.
 Host: A bigger test helps because more cases can change.
-[points One warning | The 5 % line is for one comparison | 10 prompts that change nothing: 10 chances to be lucky | At least one passes: up to 40 % of the time | source eval-noise.md]
+[points One warning | The 5 % line is for one comparison | 10 prompts that change nothing: 10 chances to be lucky | At least one looks better by luck: up to 22 % of the time | source eval-noise.md]
 Host: One warning. 5 percent is the line for one comparison.
 Host: If you compare 10 prompts, you toss the coin ten times over.
-Host: Then the chance that one of them gets lucky is up to 40 percent.
+Host: Half of the 5 percent is for prompts that look worse. The other half is for the lucky ones.
+Host: That's 2.5 percent for each prompt. With ten of them, it's up to 22 percent.
 Host: So the second set of cases stays important. Also with this test.
 
 ## Now it really is better
@@ -188,7 +191,7 @@ Host: So if the new prompt is shorter, or cheaper, take it. You don't need a pro
 Host: But don't put the 4 points on a slide.
 [points Where the coin is wrong | 10 questions about one document are not 10 cases | More runs don't bring new questions | The grader makes mistakes, too | source eval-noise.md]
 Host: The coin has its own limits. It thinks that every case stands alone.
-Host: 10 questions about the same document fail together.
+Host: 10 questions about the same document often fail together.
 Host: That's more like one case, not 10.
 Host: And if a model gives the marks, the grader can be wrong, too.
 Host: So before I trust a broken case, I'd open it, and read both answers.

@@ -5,16 +5,16 @@ Title: Dynamic Programming State: The Bug That Counted Twice
 Job: en-2027-01-07-pick-clips-explainer
 Lang: en
 Narrator: Nghiep | @host
-Hook: My video tool picks short clips with dynamic programming. It said 280 points for a set that is worth 180, because its state
-  forgot a title. The obvious repair gives the right score, and still picks the wrong set.
+Hook: My video tool picks short clips with dynamic programming, and a review found a bug in it. In a small model of that bug, the
+  search says 280 points for a set that is worth 180. The obvious repair gives the right score, and still picks the wrong set.
 Bullets:
 - Why comparing with the clip just before is not enough
 - An obvious repair that fails on four clips, worked out by hand
 - The rule for a DP state, what can a later choice still ask?
 - A test against every possible set, 2,000 random timelines at a time
 - What the bigger state costs, 65 chains against 22,505
-SummaryVI: Công cụ làm video của tôi chọn các clip ngắn bằng quy hoạch động. Nó báo 280 điểm cho một bộ clip chỉ đáng 180, vì trạng thái
-  quên mất một tiêu đề đã dùng. Cách sửa hiển nhiên tính đúng điểm nhưng vẫn chọn sai. Video tính tay từng bước, đưa tiêu đề vào
+SummaryVI: Công cụ làm video của tôi chọn các clip ngắn bằng quy hoạch động, và một lần review đã tìm ra lỗi. Trong mô hình nhỏ của lỗi đó,
+  thuật toán báo 280 điểm cho một bộ clip chỉ đáng 180, vì tính một tiêu đề hai lần. Cách sửa hiển nhiên tính đúng điểm nhưng vẫn chọn sai. Video tính tay từng bước, đưa tiêu đề vào
   trạng thái, rồi so với cách thử hết mọi bộ clip trên 2.000 trường hợp ngẫu nhiên.
 Links:
 - The merged work: https://github.com/nghiep-pham-ecosys/nghiep-motion-studio/pull/148
@@ -32,7 +32,7 @@ Host: The search looked at it, and said no.
 Host: Nothing crashed. The numbers even look good.
 Host: It's dynamic programming, and it forgot one small fact.
 Host: The obvious repair makes the score right. And the answer stays wrong.
-Host: That second part is why I made this video.
+Host: That second part is the one to watch.
 
 ## Three clips, no overlap
 [points The job | One long video, a few short clips | Clips must not overlap | Every new title is worth 100 points | A clean cut is worth up to 30 | source pick-clips.md]
@@ -122,7 +122,7 @@ Host: In dynamic programming, that memory is called the state.
 Host: Two chains with the same state are the same, for the search.
 Host: One of them has to go.
 Host: So the question is: can a later clip tell them apart?
-Host: Here, it can. A later A is worth 100 points after B, and nothing after A.
+Host: Here, it can. A later A gets the 100 points after B, and not after A.
 Host: So the used titles belong in the state.
 [code pick_clips.py 33-38 hl 38-38 | pick_clips.py: two memories]
 Host: In the code, it's a small change. The memory was the last clip.

@@ -2,11 +2,11 @@
 
 Reviewed-by:
 Date: 2027-01-07
-Narration: b264de2d232e
-Re-checked:
+Narration: 577bf098e1e0
+Re-checked: 2026-12-28 a second Claude Code agent, not the writer (the text of commit db06825; it made the corrections itself)
 
-Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. No second agent has checked it yet. The
-opinion lines wait for Nghiep.
+Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. A second agent checked every factual line and
+ran the script again the same day, and corrected the text. The opinion lines wait for Nghiep.
 
 Source: the study lesson pick-clips.md, built from the merged pull request 148 of nghiep-motion-studio (merged 2026-12-24). `pick_clips.py` was run on
 2026-12-28 with Python 3.12.3, and its output equals pick_clips.expected.
@@ -18,6 +18,9 @@ Read these first:
 
 - `pick_clips.py` is a small model, not the real code. The points (100 for a title, up to 30 for a cut) are rounder than in the real code, which pays
   121 for a title at 3 clips. The first timeline is the one of the test in pull request 148 (A, none, A or C).
+- The 280, 180 and 260 points are from that model, not from the tool. The description says so since the second check.
+- The rates (one in 7, one in 20) belong to these random timelines, with 4 to 10 clips and 3 titles. With 10 titles they are about 5 % and 2 %. With sets of
+  2 clips, both wrong rules are never wrong. With titles that never repeat, too.
 - "The obvious repair" was never in the repository. It is an example made for this video. The narration does not say that anybody merged it.
 - The old code differs in 340 of 3,000 cases. That is not "340 worse sets": 298 have a worse score, 42 are ties in another order. The video says so.
 - The issue has another number, 29 of 3,000: a valid set was there, and the next step refused the video. It is a different count of a different run.
@@ -41,7 +44,7 @@ Read these first:
 - [x] The merged code carries the used titles with each chain - source: pick_excerpt.py:8-10
 - [x] 2,000 random timelines, seed 1: the neighbour rule is wrong in 283 (one in 7), the whole chain in 95 (one in 21), with titles in 0; the seeds 2 to 5 are close - source: pick_clips.expected:15-19
 - [x] Pull request 148: 3,000 cases against every set, 0 differences, 340 with the old code - source: https://github.com/nghiep-pham-ecosys/nghiep-motion-studio/pull/148 ("0 differences; the old code differs in 340")
-- [x] Of the 340 sets, 298 have a worse score - source: both versions run again on 2026-12-28 on the cases of the test, seed 137 (not stored; the count of 340 came out the same)
+- [x] Of the 340 sets, 298 have a worse score - source: both versions run again on 2026-12-28 on the cases of the test, seed 137 (not stored; the count of 340 came out the same; the second agent ran it again: 340, 298 worse, none better)
 - [x] The test fails when repeated titles, clips without a title or ties happen 20 times or less - source: tests/test_shorts.py at a521ba0 (`all(v > 20 for v in seen.values())`)
 - [x] 2 titles: 9 chains against 13; 10 titles: 65 against 22,505 - source: pick_clips.expected:23-27
 - [x] One more title can double the work - source: arithmetic, each title is in the group or not; the limit of 6 clips slows the growth
