@@ -17,7 +17,7 @@ The links were opened on 2026-12-28.
 - **A pipe:** "The exit status of a pipeline is the exit status of the last command in the pipeline, unless the pipefail option is enabled."
   https://www.gnu.org/software/bash/manual/html_node/Pipelines.html
 - **`set -e`:** the script stops at the first command that fails. In a pipe, only the last command counts for that. (`man bash`, the set builtin)
-- **GitHub Actions:** a step with no `shell:` line runs with `bash -e`. A step with `shell: bash` runs with `bash --noprofile --norc -eo pipefail`.
+- **GitHub Actions:** on Linux and macOS, a step with no `shell:` line runs with `bash -e`. A step with `shell: bash` runs with `bash --noprofile --norc -eo pipefail`.
   https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 
 ## Worked example
@@ -68,12 +68,13 @@ the script alive, so that `cat` can run. The verdict comes from `grep`, in the l
 it with the signal SIGPIPE, number 13. Bash reports 128 + 13 = 141. With pipefail, the line fails although the merge is done. In the other
 two shells it exits with 0. https://man7.org/linux/man-pages/man7/pipe.7.html , https://man7.org/linux/man-pages/man7/signal.7.html
 
-With a short log, the tool can be done before `grep` closes the pipe. Then the result depends on timing.
+With a short log, the tool can be done before `grep` closes the pipe. Then the result depends on timing: with 1 to 1,000 more lines, 16 to 19 of
+200 runs gave 141, and the others gave 0. Not every tool dies from the signal. A Python script ignores it, fails with `BrokenPipeError`, and gave 120.
 
 ### What pull request 171 changed
 
-1. A hook reads the shell lines of the coding agent. It blocks line 1. The merge has to come last, or its status is saved right away, or a `grep` for MERGED
-   on that log decides.
+1. A hook reads the shell lines of the coding agent. It blocks line 1. The merge has to come last (only `&&` may follow it), or its status is saved
+   right away, or a `grep` for MERGED on that log decides.
 2. A usage error now also prints a line on stdout: `VERDICT: ERROR`. Before, it went to stderr only, so the log was empty.
 
 The hook allows line 2, `merge | tee log`, although its status in plain bash is wrong 3 times. The verdict is on the screen there, so a reader sees it.
@@ -87,11 +88,14 @@ command, and it exists in bash, not in every shell. (`man bash`, PIPESTATUS)
 ## Edge cases
 
 - **Yesterday's log:** with `>>`, the old MERGED stays in the file, and `grep` finds it. The line exits with 0 on a day when the merge was refused. With `>`, the
-  file starts empty, and it exits with 1. The hook allows both.
+  file starts empty, and it exits with 1. The hook allows both, because it only
+  reads the line, not the log.
 - Line 6 trusts the words of the tool. If someone changes the word, the line always fails. That is the safe direction.
 - `|| true` without a check after it hides every failure.
+- "Never wrong" holds for this test. If the log can't be written, the tool doesn't run, and `grep` reads what was there before.
 - 4 results are 4 cases. A tool can also hang, or be killed in the middle.
-- The numbers hold for bash 5.2 on Linux. `sh` on Ubuntu is dash, not bash.
+- The numbers hold for bash 5.2 on Linux. `sh` on Ubuntu is dash, not bash. Lines 1 to 6 gave the same counts in dash and zsh. The line with `PIPESTATUS`
+  did not: zsh calls the list `pipestatus` and starts at 1, so there the line is wrong 3 times in 4.
 
 ## Quiz
 

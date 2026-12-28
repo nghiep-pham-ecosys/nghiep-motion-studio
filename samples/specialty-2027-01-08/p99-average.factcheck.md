@@ -2,11 +2,11 @@
 
 Reviewed-by:
 Date: 2027-01-08
-Narration: b75a4c4287a9
-Re-checked:
+Narration: 7cb2fea96d9c
+Re-checked: 2026-12-28 a second Claude Code agent, not the writer (the text of commit 0ca3977; it made the corrections itself)
 
-Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. No second agent has checked it yet. The
-opinion lines wait for Nghiep.
+Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. A second agent checked every line,
+ran the script again and computed the numbers with its own code the same day, and corrected the text. The opinion lines wait for Nghiep.
 
 Source: the study lesson p99-average.md. Every page below was opened on 2026-12-28. `p99.py` was run on the same day with Python 3.12.3, and its output
 equals p99.expected.
@@ -38,7 +38,7 @@ Read these first:
 - [x] The 11 default buckets, 5 ms to 10 s - source: https://pkg.go.dev/github.com/prometheus/client_golang/prometheus ("DefBuckets = []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10}"), the client for Go
 - [x] Default buckets: 886, between 500 and 1,000; fine buckets: 762; true 758 - source: p99.expected:16-17
 - [x] By hand: 9,672 up to 500 ms, 295 in the next bucket, number 228 of them, 77 percent of the way, 886 - source: p99.expected:34-35 and arithmetic (9,900 - 9,672 = 228; 228 / 295 = 0.773)
-- [x] Most of the 295 requests were near the lower edge - source: run on 2026-12-28, not stored: 224 of the 295 are at or under 750 ms
+- [x] Most of the 295 requests were in the lower half of the bucket - source: run on 2026-12-28, not stored: 224 of the 295 are at or under 750 ms
 - [x] The error is limited by the width of the bucket - source: https://prometheus.io/docs/practices/histograms/ ("Error is limited by the width of the bucket the quantile is located in")
 - [x] Prometheus has growing buckets built in as native histograms, and advises them - source: the same page ("Buckets are created dynamically following an exponential bucketing schema"; "If you can, use native histograms")
 - [x] The page writes "BAD!" behind the query that averages percentiles - source: the same page ("avg(http_request_duration_seconds{quantile="0.95"}) // BAD!"; "statistically nonsensical values")

@@ -6,7 +6,7 @@ Job: en-2027-01-08-exit-status-explainer
 Lang: en
 Narrator: Nghiep | @host
 Hook: A shell line said exit code 0, and nothing was merged. The merge failed, and cat worked. Six ways to write that line, in three
-  shells, and only one of them is never wrong and still shows you the reason. It has "|| true" in it.
+  shells, and in this test only one of them is never wrong and still shows you the reason. It has "|| true" in it.
 Bullets:
 - Why a semicolon and a pipe forget the command that failed
 - What bash -e and pipefail repair, and what GitHub Actions uses by default
@@ -15,7 +15,7 @@ Bullets:
 - When I trust the number, and when I look for a word
 SummaryVI: Một dòng lệnh shell báo exit code 0, nhưng chẳng có gì được merge. Lệnh merge hỏng, còn lệnh cat phía sau thì chạy tốt. Video thử
   sáu cách viết dòng đó trong ba kiểu shell, đếm số lần exit code trả lời sai, rồi giải thích bash -e, pipefail, mặc định của GitHub
-  Actions và mã 141. Chỉ một cách vừa không sai lần nào, vừa luôn cho bạn thấy lý do.
+  Actions và mã 141. Trong phép thử này, chỉ một cách vừa không sai lần nào, vừa luôn cho bạn thấy lý do.
 Links:
 - The merged work: https://github.com/nghiep-pham-ecosys/ecosys/pull/171
 Sources:
@@ -32,10 +32,10 @@ Host: This line says zero. In a shell, zero means: all good.
 Host: But the merge failed. Nothing was merged.
 Host: The zero belongs to the second command. Cat printed an empty file, and that worked.
 [output last_word.expected 1-7 hl 7-7 | Six ways to write it, and how often each one is wrong]
-Host: So I put six ways to write this line in a table, in three shells.
+Host: So here are six ways to write this line, in three shells.
 Host: The numbers count the wrong answers, out of 4.
-Host: Lines 5 and 6 are never wrong.
-Host: But only the last one also shows you the reason, every time.
+Host: In this test, lines 5 and 6 are never wrong.
+Host: But only the last one also shows you the reason, in all three shells.
 Host: And that's the one with "or true" in it. The thing you were told never to write.
 
 ## How I got here
@@ -47,7 +47,7 @@ Host: The tool said: wrong usage. And it stopped, with exit code 2.
 Host: A program has two channels for text. One for output, and one for errors.
 Host: The arrow only catches the first one. The usage message went to the second.
 Host: So the log was empty. Cat showed an empty log, and was happy.
-Host: No message, and a zero at the end. That looks like a quiet success.
+Host: No verdict, and a zero at the end. That looks like a quiet success.
 [points Who has the last word? | a ; b gives you the status of b | a, piped into b: the status of b | a && b stops at a, if a fails | source the Bash manual, Lists and Pipelines]
 Host: The Bash manual is clear about this.
 Host: With a semicolon, you get the status of the last command.
@@ -72,11 +72,11 @@ Host: Here's the line from my story. In plain bash, it's wrong 3 times out of 4.
 Host: It's only right when the merge works. A clock that stands still is like that, too.
 
 ## Doesn't bash -e fix this?
-[points What GitHub Actions runs | No shell line in the step: bash -e | With shell: bash, you also get pipefail | Same word, two different shells | source the GitHub Actions documentation]
+[points What GitHub Actions runs | Linux, no shell line: bash -e | With shell: bash, you also get pipefail | Same word, two different shells | source the GitHub Actions documentation]
 Host: You may know the usual answer. Set minus e.
 Host: Then the script stops at the first command that fails.
 Host: And if you use GitHub Actions, you have that already.
-Host: A step without a shell line runs with bash, minus e.
+Host: On Linux, a step without a shell line runs with bash, minus e.
 Host: But if you write shell, bash, you get something else. You get pipefail as well.
 Host: That's easy to miss. You name the default, and it changes.
 [output last_word.expected 1-7 hl 2-3 | The second column: bash -e]
@@ -149,7 +149,7 @@ Host: With a file in between, there's no pipe. So this can't happen.
 Host: So what's in my pull request? Two things.
 Host: A hook reads each shell line of the agent, before it runs.
 Host: It blocks the first line, and says how to write it.
-Host: Three endings are fine. The merge comes last, with nothing after it.
+Host: Three endings are fine. The merge comes last, or only a double "and" comes after it.
 Host: Or its status is saved right away. Or a grep looks for the word in that log.
 Host: It lets the pipe into tee go through, although we saw that its number is wrong.
 Host: There, the verdict is at least on the screen. A reader sees it. A script doesn't.
@@ -162,7 +162,8 @@ Host: This one may matter more. It helps everybody who calls the tool.
 Host: And one more trap, if you look for a word in a file.
 Host: Two arrows add to the file. So the word from yesterday is still in there.
 Host: Today is refused, grep finds yesterday, and the line says zero.
-Host: The hook lets that through as well. So: one arrow, and a new file each time.
+Host: The hook lets that through as well. It only reads the line, not the log.
+Host: So: one arrow, and a new file each time.
 
 ## Ask the first one in the pipe
 [output last_word.expected 37-40 hl 38-38, 40-40 | A pipe that remembers its first command]

@@ -3,10 +3,10 @@
 Reviewed-by:
 Date: 2027-01-08
 Narration: 463dfa2db7a4
-Re-checked:
+Re-checked: 2026-12-28 a second Claude Code agent, not the writer (the text of commit 0ca3977; the narration is unchanged)
 
-Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. No second agent has checked it yet. The
-opinion lines wait for Nghiep.
+Draft of 2026-12-28, by the writer. A ticked line was compared with its source on 2026-12-28. A second agent checked every line
+the same day. The opinion lines wait for Nghiep.
 
 Every page below was opened on 2026-12-28.
 

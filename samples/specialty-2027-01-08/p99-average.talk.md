@@ -6,7 +6,7 @@ Job: en-2027-01-08-p99-average-explainer
 Lang: en
 Narrator: Nghiep | @host
 Hook: Ten servers each report a p99. The average says 241 milliseconds, and the real p99 of all requests is 758. In another example, the
-  average is too high. A small Python script shows why, and what your servers should send in place of a p99.
+  average is too high. A small Python script with made-up requests shows why, and what your servers should send in place of a p99.
 Bullets:
 - What a p99 is, with 1,000 requests in a line
 - Why the average hides one sick server, and why weighting doesn't save it
@@ -14,7 +14,7 @@ Bullets:
 - A whole day in one number, 167 or 1,189
 - Why one page with 100 calls meets the slow 1 percent so often
 SummaryVI: Mười server, mỗi server báo một con số p99. Lấy trung bình thì được 241 ms, trong khi p99 thật của toàn bộ request là 758 ms. Ở
-  ví dụ khác, trung bình lại cao hơn sự thật. Video dùng một script Python nhỏ để giải thích vì sao không thể lấy trung bình p99, histogram
+  ví dụ khác, trung bình lại cao hơn sự thật. Video dùng một script Python nhỏ với request giả lập để giải thích vì sao không thể lấy trung bình p99, histogram
   sửa được điều gì, bucket quá rộng gây sai số ra sao, và vì sao một trang web gọi 100 lần thì hay gặp phần 1% chậm nhất.
 Sources:
 - Prometheus, histograms and summaries: https://prometheus.io/docs/practices/histograms/
@@ -22,10 +22,10 @@ Sources:
 - Google SRE book, monitoring: https://sre.google/sre-book/monitoring-distributed-systems/
 - Amazon CloudWatch, percentiles: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html
 
-## 241 on the screen, 758 in real life
+## 241 on average, 758 in truth
 Short: The average of ten p99s hides a sick server | The dashboard says 241 ms, and the real p99 is 758 ms. | Dashboard báo 241 ms, còn p99 thật là 758 ms.
 [chart One service, two answers, in milliseconds | Average of ten p99s = 241 (241) | The real p99 = 758 (758) | source p99.expected]
-Host: Ten servers. Each one reports its p99, the time of its slow requests.
+Host: Ten made-up servers. Each one reports its p99, the time of its slow requests.
 Host: You take the average, and it says 241 milliseconds. That looks fine.
 Host: The real p99 of the service is 758.
 Host: Nobody made a mistake in the math. The average is correct.
@@ -117,7 +117,7 @@ Host: That's 77 percent of the way. So we go 77 percent from 500 to 1,000.
 Host: And we land at 886.
 Host: But is number 228 really that far along? Nobody knows.
 Host: The bucket only says: 295 requests, somewhere from 500 to 1,000.
-Host: The straight line is a guess. Here, most of them were near the lower edge.
+Host: The straight line is a guess. Here, most of them were in the lower half.
 Host: So with wide buckets, don't trust the last digits. Trust the two edges.
 [output p99.expected 15-17 hl 17-17 | Finer buckets, a better answer]
 Host: Now with 98 buckets, and each one is 10 percent wider than the one before.
