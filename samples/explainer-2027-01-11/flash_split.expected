@@ -1,0 +1,58 @@
+mol/s        feed   vapour   liquid
+benzene      5.00     2.02     2.98
+toluene      5.00     1.01     3.99
+total       10.00     3.03     6.97
+benzene    50.0 %   66.7 %   42.8 %
+vapour: 30.3 % of the feed, liquid: 69.7 %
+benzene that boils: 40.4 %
+toluene that boils: 20.1 %
+
+alone            boils at 50 kPa   pushes at 345 K   K at 345 K
+benzene                331.9 K        78.023 kPa        1.560
+toluene                360.7 K        29.074 kPa        0.581
+the feed as a liquid pushes 53.5 kPa, the liquid in the drum 50.0 kPa
+
+   guess   liquid adds to   vapour adds to
+   50.00 %     102.3 %      97.7 %   less vapour
+   25.00 %      99.7 %     100.9 %   more vapour
+   37.50 %     100.6 %      99.0 %   less vapour
+   31.25 %     100.1 %      99.8 %   less vapour
+   28.12 %      99.9 %     100.4 %   more vapour
+   29.69 %     100.0 %     100.1 %   more vapour
+40 rounds in the library: 30.26 %
+
+by hand, without the search
+benzene in the liquid 42.75 %, in the vapour 66.71 %
+vapour 30.26 % of the feed
+
+  T, K   feed pushes   vapour   benzene in liquid   in vapour
+   342      48.4 kPa    0.0 %                   -           -
+   343      50.0 kPa    0.4 %              49.9 %      72.9 %
+   344      51.8 kPa   15.8 %              46.3 %      69.9 %
+   345      53.5 kPa   30.3 %              42.8 %      66.7 %
+   346      55.4 kPa   44.2 %              39.3 %      63.4 %
+   347      57.2 kPa   58.2 %              36.1 %      60.0 %
+   348      59.2 kPa   72.5 %              32.9 %      56.5 %
+   349      61.1 kPa   87.7 %              29.8 %      52.8 %
+   350      63.2 kPa  100.0 %                   -           -
+first bubble at 342.97 K, last drop at 349.76 K: 6.8 K apart
+at 350 K the last drop would push 50.4 kPa
+benzene: the fit is valid from 287.70 to 354.07 K
+toluene: the fit is valid from 308.52 to 384.66 K
+
+case 06, built backwards from its answer, mol/s
+       liquid   vapour     feed   feed in the case
+A        0.75     1.25     2.00         2.00
+B        2.25     0.75     3.00         3.00
+C        4.50     0.50     5.00         5.00
+flash-ternary: PASS, 8 checks, tolerance 1e-9
+
+the drum at 345 K, but with the K-values of 347 K
+mol/s        feed   vapour   liquid
+benzene      5.00     3.49     1.51
+toluene      5.00     2.33     2.67
+total       10.00     5.82     4.18
+vapour: 58.2 % of the feed
+the liquid pushes 46.7 kPa, the drum has 50.0 kPa
+
+345 K and 55 kPa: 0.0 % vapour (liquid)
